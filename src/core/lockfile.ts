@@ -55,6 +55,16 @@ const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
 const COMMENT_PREFIX = "#";
+// Windows editors and PowerShell start a UTF-8 file with this mark. It says
+// nothing about the content, so the file is read as if it were not there.
+const BYTE_ORDER_MARK = "\uFEFF";
+// What reading as UTF-8 gives for a file that is not UTF-8 text. A UTF-16
+// file starts with bytes that are not UTF-8, which read as this character,
+// and holds a NUL byte beside every ASCII character.
+const REPLACEMENT_CHARACTER = "\uFFFD";
+const NUL = "\u0000";
+const NOT_UTF8 =
+  "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
 const LINE_BREAK = /\r?\n/u;
 const WHITESPACE = /\s/gu;
 const ROUTE_LINE_SHAPE =
@@ -207,14 +217,27 @@ const parseLines = (lines: readonly string[]): ParsedLockfile => {
   return { ok: true, routes: [...routes.values()] };
 };
 
+const isUtf8Text = (text: string): boolean =>
+  !text.startsWith(REPLACEMENT_CHARACTER) && !text.includes(NUL);
+
+const withoutByteOrderMark = (text: string): string =>
+  text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
+
+// The lines of a lockfile as an editor shows them.
+const linesOf = (text: string): string[] =>
+  withoutByteOrderMark(text).split(LINE_BREAK);
+
 /**
  * Reads lockfile text. Accepts LF and CRLF line endings, since Git may rewrite
- * them on checkout.
+ * them on checkout, and a UTF-8 byte order mark, which some editors write.
  * @param text - The content of a lockfile.
  * @returns The routes, or the first problem found.
  */
 const parseLockfile = (text: string): ParsedLockfile => {
-  const lines = text.split(LINE_BREAK);
+  if (!isUtf8Text(text)) {
+    return fail(FIRST_LINE, NOT_UTF8);
+  }
+  const lines = linesOf(text);
   return checkHeader(textAt(lines, HEADER_INDEX)) ?? parseLines(lines);
 };
 
@@ -232,8 +255,7 @@ const leavesPathsOpen = (route: Route | undefined): route is Route =>
  * @returns Those routes, as their lines record them.
  */
 const openRoutesOf = (text: string): readonly Route[] =>
-  text
-    .split(LINE_BREAK)
+  linesOf(text)
     .map((line) => parseRouteLine(line))
     .filter((route) => leavesPathsOpen(route));
 
