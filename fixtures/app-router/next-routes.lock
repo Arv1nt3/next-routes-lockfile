@@ -10,6 +10,7 @@
 /docs/[...parts] dynamic
 /edge dynamic
 /feed.xml isr revalidate=3600
+/manifest.webmanifest dynamic
 /news isr revalidate=300
 /pricing static
 /products/[id] isr revalidate=60 paths=3

@@ -33,8 +33,8 @@ describe("update", () => {
     expect(afterFresh).toBe(committed);
     expect(afterCached).toBe(committed);
     expect([fresh.stdout, cached.stdout]).toStrictEqual([
-      "✓ fixtures/app-router/next-routes.lock is already up to date (16 routes).\n",
-      "✓ fixtures/app-router/next-routes.lock is already up to date (16 routes).\n",
+      "✓ fixtures/app-router/next-routes.lock is already up to date (17 routes).\n",
+      "✓ fixtures/app-router/next-routes.lock is already up to date (17 routes).\n",
     ]);
   });
 
@@ -68,7 +68,7 @@ describe("update", () => {
     const run = await runCli(UPDATE);
 
     expect(run.stdout).toBe(
-      "✓ Wrote fixtures/app-router/next-routes.lock (16 routes). Commit it.\n",
+      "✓ Wrote fixtures/app-router/next-routes.lock (17 routes). Commit it.\n",
     );
     await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(committed);
   });
@@ -87,7 +87,7 @@ describe("update of a lockfile that leaves a path count open", () => {
     const run = await runCli(UPDATE);
 
     expect(run.stdout).toBe(
-      "✓ fixtures/app-router/next-routes.lock is already up to date (16 routes).\n",
+      "✓ fixtures/app-router/next-routes.lock is already up to date (17 routes).\n",
     );
     await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
   });

@@ -1,4 +1,5 @@
 # next-routes-lockfile format 1
 / dynamic
 /about static
+/index static
 /visitor dynamic

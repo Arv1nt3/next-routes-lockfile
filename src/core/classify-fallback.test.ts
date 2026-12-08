@@ -4,6 +4,7 @@ import {
   buildOf,
   every,
   functionOf,
+  localizedOf,
   prerenderOf,
   routeOf,
   spanOf,
@@ -78,11 +79,7 @@ describe("classifyRoutes fallback page with i18n", () => {
 
     const build = buildOf(
       {
-        pages: [
-          functionOf(ROUTE),
-          functionOf("/en/items/[id]"),
-          functionOf("/fr/items/[id]"),
-        ],
+        pages: localizedOf(ROUTE, LOCALES),
         prerenders: [
           prerenderOf("/en/items/1", NEVER, ROUTE),
           prerenderOf("/fr/items/1", NEVER, ROUTE),

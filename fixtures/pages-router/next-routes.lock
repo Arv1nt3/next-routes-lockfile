@@ -3,6 +3,7 @@
 /about static
 /api/edge dynamic
 /api/hello dynamic
+/api/v1 dynamic
 /edge dynamic
 /items/[id] isr revalidate=30 paths=1
 /modern static
@@ -10,3 +11,4 @@
 /posts/[slug] static paths=2
 /products/[id] isr revalidate=60 paths=2
 /profile dynamic
+/shop dynamic

@@ -4,6 +4,7 @@
 /api/echo dynamic
 /api/hello dynamic
 /blog/[slug] static paths=2
+/index dynamic
 /legacy static
 /news isr revalidate=60
 /rates isr revalidate=90.5

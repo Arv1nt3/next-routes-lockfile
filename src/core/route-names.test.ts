@@ -4,6 +4,7 @@ import {
   isPublicRoute,
   pathTestOf,
   routeTestOf,
+  withPlaceholders,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
@@ -213,4 +214,18 @@ describe(withoutIndex, () => {
       expect(withoutIndex(name)).toBe(name);
     },
   );
+});
+
+describe(withPlaceholders, () => {
+  it.each<Naming>([
+    { name: "/shop/[id]/icon.png", route: "/shop/-/icon.png" },
+    { name: "/[lang]/docs/[...parts]/icon.png", route: "/-/docs/-/icon.png" },
+    { name: "/shop/[[...filters]]/icon.png", route: "/shop/-/icon.png" },
+    { name: "/a[b]c/[]", route: "/a-c/-" },
+    { name: "/sitemap.xml", route: "/sitemap.xml" },
+  ])("names $name as $route", ({ name, route }) => {
+    expect.hasAssertions();
+
+    expect(withPlaceholders(name)).toBe(route);
+  });
 });

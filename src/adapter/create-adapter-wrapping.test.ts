@@ -6,7 +6,7 @@ import {
 import { assert, describe, expect, it, vi } from "vitest";
 import { buildOf, functionsOf } from "../core/classify.fixtures.js";
 import type { Adapter } from "./create-adapter.js";
-import type { BuildContext } from "./record-routes.js";
+import type { BuildContext } from "./read-build.js";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";

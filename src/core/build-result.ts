@@ -14,6 +14,12 @@ interface FunctionOutput {
    * runtime.
    */
   readonly pathname: string;
+  /**
+   * The file the function was built from, as Next.js names it. A page of the
+   * Pages Router and its copies per locale share it: `fr/offers` for
+   * `/fr/offers`, `/en/fr/offers` and `/fr/fr/offers`.
+   */
+  readonly sourcePage: string;
 }
 
 /**
@@ -23,6 +29,8 @@ interface FunctionOutput {
  * prerendered route, or the fallback page of the Pages Router.
  */
 interface PrerenderFallback {
+  /** Absolute path of the file with what is served. */
+  readonly filePath?: string;
   /** Seconds between revalidations, or `false` for a page that never revalidates. */
   readonly initialRevalidate?: number | false;
   /** Set when part of the page is left to render on request. */
@@ -59,19 +67,43 @@ interface BuildOutputs {
  */
 type RevalidateTimes = Readonly<Record<string, number>>;
 
+/**
+ * The route of every function on the edge runtime, by the id of its output.
+ */
+type EdgeRoutes = Readonly<Record<string, string>>;
+
 /** One `next build`, as far as classification needs it. */
 interface BuildResult {
   /** The `basePath` of the config; empty without one. */
   readonly basePath: string;
   /** Absolute path of the build directory: `.next`, or the configured `distDir`. */
   readonly distDir: string;
+  /**
+   * From the middleware manifest of the build. The outputs name an index file
+   * of the Pages Router on the edge runtime by its file or by its route,
+   * depending on the version of Next.js and on the bundler, and only this
+   * manifest says which.
+   */
+  readonly edgeRoutes: EdgeRoutes;
+  /**
+   * Ids of the prerenders that left the whole page to render on request:
+   * their shell is an empty file.
+   */
+  readonly emptyShells: readonly string[];
+  /**
+   * The routes of the route handlers of the App Router, from the routes
+   * manifest of the build. Next.js 16.2 leaves a handler named like a
+   * metadata file, such as `/sitemap.xml`, out of the outputs when it runs
+   * on request.
+   */
+  readonly handlerRoutes: readonly string[];
   /** Locales of the Pages Router i18n config; empty without one. */
   readonly locales: readonly string[];
   readonly outputs: BuildOutputs;
   /**
-   * From the prerender manifest of the build. Read only for a route that is a
-   * plain file, because the outputs do not say how often such a file is
-   * rendered again.
+   * From the prerender manifest of the build. Read where the outputs do not
+   * say how often something is rendered again: for a route that is a plain
+   * file, and for a prerender without a page of its own.
    */
   readonly revalidateTimes: RevalidateTimes;
 }
@@ -79,6 +111,7 @@ interface BuildResult {
 export type {
   BuildOutputs,
   BuildResult,
+  EdgeRoutes,
   FunctionOutput,
   PrerenderFallback,
   PrerenderOutput,

@@ -62,7 +62,7 @@ describe("an app whose adapter is not wrapped in next.config", () => {
     });
 
     expect(run.stdout).toBe(
-      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (3 routes).\n",
+      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (4 routes).\n",
     );
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
       poweredByHeader: false,

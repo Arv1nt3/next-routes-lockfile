@@ -1,0 +1,48 @@
+import type { BuildOutputs, BuildResult } from "../core/build-result.js";
+import { readEdgeRoutes, readHandlerRoutes } from "./build-manifests.js";
+import { findEmptyShells } from "./shells.js";
+import { readRevalidateTimes } from "./prerender-manifest.js";
+
+/** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
+interface BuildContext {
+  readonly config: {
+    readonly basePath?: string | undefined;
+    readonly i18n?: { readonly locales: readonly string[] } | null | undefined;
+  };
+  /** Absolute path of the build directory. */
+  readonly distDir: string;
+  readonly outputs: BuildOutputs;
+  /** Absolute path of the app that was built. */
+  readonly projectDir: string;
+}
+
+/**
+ * Gathers what classification needs to know about a build: the outputs that
+ * Next.js hands to an adapter, and from the build directory the few things
+ * those outputs leave out or name differently from version to version.
+ * @param context - What Next.js reports about the build.
+ * @returns The build, ready to be classified.
+ */
+const readBuild = async (context: BuildContext): Promise<BuildResult> => {
+  const { config, distDir, outputs } = context;
+  const [edgeRoutes, emptyShells, handlerRoutes, revalidateTimes] =
+    await Promise.all([
+      readEdgeRoutes(distDir),
+      findEmptyShells(outputs.prerenders),
+      readHandlerRoutes(distDir),
+      readRevalidateTimes(distDir),
+    ]);
+  return {
+    basePath: config.basePath ?? "",
+    distDir,
+    edgeRoutes,
+    emptyShells,
+    handlerRoutes,
+    locales: config.i18n?.locales ?? [],
+    outputs,
+    revalidateTimes,
+  };
+};
+
+export { readBuild };
+export type { BuildContext };

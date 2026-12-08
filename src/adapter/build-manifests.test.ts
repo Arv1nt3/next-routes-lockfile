@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  edgeRoutesOf,
+  handlerRoutesOf,
+  readEdgeRoutes,
+  readHandlerRoutes,
+} from "./build-manifests.js";
+import fs from "node:fs/promises";
+import { makeTempDir } from "../shared/temp-dir.fixtures.js";
+import path from "node:path";
+
+vi.setConfig({ testTimeout: 5000 });
+
+interface Case {
+  readonly manifest: unknown;
+  readonly what: string;
+}
+
+// As Next.js writes it: every function under its route, with the name of its
+// entry, which is the id of its output.
+const EDGE_MANIFEST = {
+  functions: {
+    "/api/edge": { name: "pages/api/edge", page: "/api/edge" },
+    "/edge/page": { name: "app/edge/page", page: "/edge/page" },
+    "/shop": { name: "pages/shop/index", page: "/shop" },
+  },
+  middleware: {},
+  version: 3,
+};
+const EDGE_ROUTES = {
+  "pages/api/edge": "/api/edge",
+  "pages/shop/index": "/shop",
+};
+
+// As Next.js writes it: the route of every file under `app`.
+const ROUTES_MANIFEST = {
+  "/(shop)/cart/page": "/cart",
+  "/api/echo/route": "/api/echo",
+  "/page": "/",
+  "/sitemap.xml/route": "/sitemap.xml",
+};
+const HANDLER_ROUTES = ["/api/echo", "/sitemap.xml"];
+
+const writeManifest = async (
+  text: string,
+  ...segments: readonly string[]
+): Promise<string> => {
+  const distDir = await makeTempDir();
+  const file = path.join(distDir, ...segments);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text);
+  return distDir;
+};
+
+describe(edgeRoutesOf, () => {
+  it("gives the route of each function of the Pages Router by its entry", () => {
+    expect.hasAssertions();
+
+    expect(edgeRoutesOf(EDGE_MANIFEST)).toStrictEqual(EDGE_ROUTES);
+  });
+
+  it.each<Case>([
+    { manifest: JSON.parse("null"), what: "an empty document" },
+    { manifest: "text", what: "a text" },
+    { manifest: {}, what: "a manifest without functions" },
+    { manifest: { functions: "none" }, what: "functions that are not a list" },
+    {
+      manifest: { functions: { "/a": "x" } },
+      what: "a function without details",
+    },
+    {
+      manifest: { functions: { "/a": {} } },
+      what: "a function without a name",
+    },
+    {
+      manifest: { functions: { "/a": { name: 1 } } },
+      what: "a name that is not a text",
+    },
+  ])("finds no routes in $what", ({ manifest }) => {
+    expect.hasAssertions();
+
+    expect(edgeRoutesOf(manifest)).toStrictEqual({});
+  });
+});
+
+describe(handlerRoutesOf, () => {
+  it("gives the routes of the route handlers, and of nothing else", () => {
+    expect.hasAssertions();
+
+    expect(handlerRoutesOf(ROUTES_MANIFEST)).toStrictEqual(HANDLER_ROUTES);
+  });
+
+  it.each<Case>([
+    { manifest: JSON.parse("null"), what: "an empty document" },
+    { manifest: ["/api/route"], what: "a list" },
+    { manifest: { "/api/route": 1 }, what: "a route that is not a text" },
+  ])("finds no routes in $what", ({ manifest }) => {
+    expect.hasAssertions();
+
+    expect(handlerRoutesOf(manifest)).toStrictEqual([]);
+  });
+});
+
+describe(readEdgeRoutes, () => {
+  it("reads the routes from the manifest in the build directory", async () => {
+    expect.hasAssertions();
+
+    const distDir = await writeManifest(
+      JSON.stringify(EDGE_MANIFEST),
+      "server",
+      "middleware-manifest.json",
+    );
+
+    await expect(readEdgeRoutes(distDir)).resolves.toStrictEqual(EDGE_ROUTES);
+  });
+
+  it("finds no routes in a build directory without the manifest", async () => {
+    expect.hasAssertions();
+
+    const distDir = await makeTempDir();
+
+    await expect(readEdgeRoutes(distDir)).resolves.toStrictEqual({});
+  });
+
+  it("fails on a manifest that is not JSON, so nothing wrong is recorded", async () => {
+    expect.hasAssertions();
+
+    const distDir = await writeManifest(
+      "not json",
+      "server",
+      "middleware-manifest.json",
+    );
+
+    await expect(readEdgeRoutes(distDir)).rejects.toThrow(SyntaxError);
+  });
+});
+
+describe(readHandlerRoutes, () => {
+  it("reads the routes from the manifest in the build directory", async () => {
+    expect.hasAssertions();
+
+    const distDir = await writeManifest(
+      JSON.stringify(ROUTES_MANIFEST),
+      "app-path-routes-manifest.json",
+    );
+
+    await expect(readHandlerRoutes(distDir)).resolves.toStrictEqual(
+      HANDLER_ROUTES,
+    );
+  });
+
+  it("finds no routes in a build directory without the manifest", async () => {
+    expect.hasAssertions();
+
+    const distDir = await makeTempDir();
+
+    await expect(readHandlerRoutes(distDir)).resolves.toStrictEqual([]);
+  });
+});

@@ -4,4 +4,6 @@
 /api/agent dynamic
 /dashboard ppr
 /guides/[slug] static paths=2
+/live dynamic
+/live/[id] dynamic
 /shop/[id] ppr paths=2

@@ -1,0 +1,56 @@
+import type { PrerenderOutput } from "../core/build-result.js";
+import fs from "node:fs/promises";
+
+// A prerendered file together with the prerender it belongs to.
+interface Shell {
+  readonly file: string;
+  readonly id: string;
+}
+
+const EMPTY = 0;
+
+// Only a prerender that leaves part of the page to the request has a shell.
+// Any other prerender is the whole response, and an empty one is a response
+// without a body.
+const shellOf = (prerender: PrerenderOutput): readonly Shell[] => {
+  const { fallback, id } = prerender;
+  return typeof fallback?.postponedState === "string" &&
+    fallback.filePath !== undefined
+    ? [{ file: fallback.filePath, id }]
+    : [];
+};
+
+// A file that cannot be looked at counts as one with something in it: the
+// route then stays what the outputs say it is.
+const isEmptyFile = async (file: string): Promise<boolean> => {
+  try {
+    const stats = await fs.stat(file);
+    return stats.size === EMPTY;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Finds the prerenders that prerendered nothing.
+ *
+ * With Cache Components a route may leave its whole page to the request: one
+ * without a `Suspense` boundary below the `<html>` element, or one that opts
+ * out of its static shell. Next.js still reports a prerender for it, with a
+ * shell that is an empty file, and its own route table lists the route as
+ * rendered on request. Newer versions say so in the output; the file says it
+ * in every supported version.
+ * @param prerenders - The prerenders of a build.
+ * @returns The ids of those whose shell is empty.
+ */
+const findEmptyShells = async (
+  prerenders: readonly PrerenderOutput[],
+): Promise<readonly string[]> => {
+  const shells = prerenders.flatMap((prerender) => shellOf(prerender));
+  const empty = await Promise.all(
+    shells.map(async ({ file, id }) => ((await isEmptyFile(file)) ? [id] : [])),
+  );
+  return empty.flat();
+};
+
+export { findEmptyShells };

@@ -1,0 +1,119 @@
+import type { BuildOutputs, BuildResult } from "../core/build-result.js";
+import { describe, expect, it, vi } from "vitest";
+import type { BuildContext } from "./read-build.js";
+import fs from "node:fs/promises";
+import { makeTempDir } from "../shared/temp-dir.fixtures.js";
+import path from "node:path";
+import { readBuild } from "./read-build.js";
+
+vi.setConfig({ testTimeout: 5000 });
+
+const ONE_HOUR = 3600;
+const NO_OUTPUTS: BuildOutputs = {
+  appPages: [],
+  appRoutes: [],
+  pages: [],
+  pagesApi: [],
+  prerenders: [],
+  staticFiles: [],
+};
+
+const writeJson = async (
+  value: unknown,
+  ...segments: readonly string[]
+): Promise<void> => {
+  const file = path.join(...segments);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(value));
+};
+
+// A build directory with everything that is read from it.
+const writeBuildDirectory = async (): Promise<string> => {
+  const distDir = await makeTempDir();
+  await Promise.all([
+    fs.writeFile(path.join(distDir, "account.html"), ""),
+    writeJson(
+      { functions: { "/shop": { name: "pages/shop/index" } } },
+      distDir,
+      "server",
+      "middleware-manifest.json",
+    ),
+    writeJson(
+      { "/sitemap.xml/route": "/sitemap.xml" },
+      distDir,
+      "app-path-routes-manifest.json",
+    ),
+    writeJson(
+      { routes: { "/feed.xml": { initialRevalidateSeconds: ONE_HOUR } } },
+      distDir,
+      "prerender-manifest.json",
+    ),
+  ]);
+  return distDir;
+};
+
+// Outputs with one prerender, whose shell is the empty file of that directory.
+const outputsOf = (distDir: string): BuildOutputs => ({
+  ...NO_OUTPUTS,
+  prerenders: [
+    {
+      fallback: {
+        filePath: path.join(distDir, "account.html"),
+        postponedState: "state",
+      },
+      id: "/account",
+      parentOutputId: "/account",
+    },
+  ],
+});
+
+describe(readBuild, () => {
+  it("gathers the outputs and what the build directory adds to them", async () => {
+    expect.hasAssertions();
+
+    const distDir = await writeBuildDirectory();
+    const outputs = outputsOf(distDir);
+    const context: BuildContext = {
+      config: { basePath: "/docs", i18n: { locales: ["en", "fr"] } },
+      distDir,
+      outputs,
+      projectDir: path.dirname(distDir),
+    };
+
+    await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+      basePath: "/docs",
+      distDir,
+      edgeRoutes: { "pages/shop/index": "/shop" },
+      emptyShells: ["/account"],
+      handlerRoutes: ["/sitemap.xml"],
+      locales: ["en", "fr"],
+      outputs,
+      revalidateTimes: { "/feed.xml": ONE_HOUR },
+    });
+  });
+});
+
+describe("readBuild of a plain build", () => {
+  it("reads a build without a base path, locales or manifests", async () => {
+    expect.hasAssertions();
+
+    const distDir = await makeTempDir();
+    const context: BuildContext = {
+      config: {},
+      distDir,
+      outputs: NO_OUTPUTS,
+      projectDir: path.dirname(distDir),
+    };
+
+    await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+      basePath: "",
+      distDir,
+      edgeRoutes: {},
+      emptyShells: [],
+      handlerRoutes: [],
+      locales: [],
+      outputs: NO_OUTPUTS,
+      revalidateTimes: {},
+    });
+  });
+});

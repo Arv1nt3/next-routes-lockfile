@@ -19,6 +19,10 @@ const DATA_ROUTE_MARKER = "/_next/data/";
 // page. On Windows Next.js writes their names with backslashes.
 const SEGMENT_PAYLOAD = /\.segments[/\\]/u;
 const DYNAMIC_SEGMENT_START = "[";
+// The part of a segment that stands for a value: `[id]`, `[...parts]` or
+// `[[...parts]]`.
+const DYNAMIC_PART = /\[[^\]]*\]+/gu;
+const PLACEHOLDER = "-";
 const SEPARATOR = "/";
 const INDEX = "/index";
 const ROOT = "/";
@@ -102,6 +106,16 @@ const pathTestOf = (route: string): ((id: string) => boolean) => {
 };
 
 /**
+ * Gives the name under which Next.js prerenders a metadata file that lies in
+ * a dynamic segment. Every value is a dash there: `/shop/[id]/icon.png` is
+ * prerendered as `/shop/-/icon.png`.
+ * @param route - A route.
+ * @returns The route with a dash for each dynamic segment.
+ */
+const withPlaceholders = (route: string): string =>
+  route.replaceAll(DYNAMIC_PART, PLACEHOLDER);
+
+/**
  * Takes the `basePath` of the config off a pathname. Next.js puts it in front
  * of the pathname of every output, and a route is named without it, as the
  * `app` and `pages` folders name it.
@@ -141,6 +155,7 @@ export {
   isPublicRoute,
   pathTestOf,
   routeTestOf,
+  withPlaceholders,
   withoutBasePath,
   withoutIndex,
   withoutLocale,

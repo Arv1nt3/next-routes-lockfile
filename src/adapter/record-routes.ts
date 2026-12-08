@@ -1,24 +1,11 @@
-import type { BuildOutputs } from "../core/build-result.js";
+import type { BuildContext } from "./read-build.js";
 import { classifyRoutes } from "../core/classify.js";
 import { failureFileOf } from "../shared/environment.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
 import path from "node:path";
-import { readRevalidateTimes } from "./prerender-manifest.js";
+import { readBuild } from "./read-build.js";
 import { serializeLockfile } from "../core/lockfile.js";
-
-/** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
-interface BuildContext {
-  readonly config: {
-    readonly basePath?: string | undefined;
-    readonly i18n?: { readonly locales: readonly string[] } | null | undefined;
-  };
-  /** Absolute path of the build directory. */
-  readonly distDir: string;
-  readonly outputs: BuildOutputs;
-  /** Absolute path of the app that was built. */
-  readonly projectDir: string;
-}
 
 /** Where the command line wants the routes of which app. */
 interface Recording {
@@ -42,15 +29,7 @@ const isSameDirectory = async (
 };
 
 const snapshotOf = async (context: BuildContext): Promise<string> =>
-  serializeLockfile(
-    classifyRoutes({
-      basePath: context.config.basePath ?? "",
-      distDir: context.distDir,
-      locales: context.config.i18n?.locales ?? [],
-      outputs: context.outputs,
-      revalidateTimes: await readRevalidateTimes(context.distDir),
-    }),
-  );
+  serializeLockfile(classifyRoutes(await readBuild(context)));
 
 // Runs a step and returns what it threw, or undefined when it ran through.
 const failureOf = async (step: () => Promise<void>): Promise<unknown> => {
@@ -93,4 +72,4 @@ const recordRoutes = async (
 };
 
 export { recordRoutes };
-export type { BuildContext, Recording };
+export type { Recording };

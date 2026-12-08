@@ -4,6 +4,7 @@ import {
   edgeFunctionOf,
   every,
   functionOf,
+  localizedOf,
   mountedFunctionOf,
   prerenderOf,
   routeOf,
@@ -135,7 +136,7 @@ describe("classifyRoutes home page of the Pages Router", () => {
 
     const build = buildOf(
       {
-        pages: [functionOf("/index"), functionOf("/en"), functionOf("/fr")],
+        pages: localizedOf("/index", LOCALES, "/"),
         prerenders: [
           prerenderOf("/en", NEVER, "/index"),
           prerenderOf("/fr", NEVER, "/index"),
@@ -162,11 +163,7 @@ describe("classifyRoutes routes that are really at /index", () => {
 
     const build = buildOf(
       {
-        pages: [
-          functionOf("/index/index"),
-          functionOf("/en/index"),
-          functionOf("/fr/index"),
-        ],
+        pages: localizedOf("/index/index", LOCALES, "/index"),
       },
       LOCALES,
     );
@@ -222,10 +219,8 @@ describe("classifyRoutes names that look like something else", () => {
     const build = buildOf(
       {
         pages: [
-          functionOf("/404"),
-          functionOf("/en/404"),
-          functionOf("/_error"),
-          functionOf("/en/_error"),
+          ...localizedOf("/404", LOCALES),
+          ...localizedOf("/_error", LOCALES),
         ],
         prerenders: [prerenderOf("/en/404", NEVER, "/404")],
       },

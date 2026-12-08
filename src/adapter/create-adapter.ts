@@ -1,11 +1,12 @@
-import type { BuildContext, Recording } from "./record-routes.js";
 import {
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   settingOf,
 } from "../shared/environment.js";
+import type { BuildContext } from "./read-build.js";
 import type { Environment } from "../shared/environment.js";
+import type { Recording } from "./record-routes.js";
 import { createRequire } from "node:module";
 import { isRecord } from "../shared/guards.js";
 import path from "node:path";

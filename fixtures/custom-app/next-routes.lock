@@ -1,0 +1,4 @@
+# next-routes-lockfile format 1
+/ dynamic
+/gone isr revalidate=30
+/items/[id] isr revalidate=45 paths=2

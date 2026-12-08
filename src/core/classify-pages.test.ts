@@ -4,6 +4,7 @@ import {
   every,
   functionOf,
   functionsOf,
+  localizedOf,
   placeholderOf,
   prerenderOf,
   routeOf,
@@ -129,7 +130,7 @@ describe("classifyRoutes i18n", () => {
 
     const build = buildOf(
       {
-        pages: functionsOf("/legacy/ssr", "/en/legacy/ssr", "/fr/legacy/ssr"),
+        pages: localizedOf("/legacy/ssr", LOCALES),
         staticFiles: [
           staticFileOf("/en", "server", "pages", "en.html"),
           staticFileOf("/fr", "server", "pages", "fr.html"),
@@ -152,7 +153,7 @@ describe("classifyRoutes i18n", () => {
 
     const build = buildOf(
       {
-        pages: functionsOf("/legacy/ssg", "/en/legacy/ssg", "/fr/legacy/ssg"),
+        pages: localizedOf("/legacy/ssg", LOCALES),
         prerenders: [
           prerenderOf("/en/legacy/ssg", every(THIRTY_SECONDS), "/legacy/ssg"),
           prerenderOf("/fr/legacy/ssg", every(THIRTY_SECONDS), "/legacy/ssg"),
@@ -219,12 +220,8 @@ describe("classifyRoutes folders named like a locale", () => {
     const build = buildOf(
       {
         pages: [
-          functionOf("/fr/offers"),
-          functionOf("/en/fr/offers"),
-          functionOf("/fr/fr/offers"),
-          functionOf("/fr/news"),
-          functionOf("/en/fr/news"),
-          functionOf("/fr/fr/news"),
+          ...localizedOf("/fr/offers", LOCALES),
+          ...localizedOf("/fr/news", LOCALES),
         ],
         prerenders: [
           prerenderOf("/en/fr/news", every(THIRTY_SECONDS), "/fr/news"),

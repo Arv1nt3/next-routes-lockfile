@@ -23,6 +23,8 @@ const NO_OUTPUTS: BuildOutputs = {
   staticFiles: [],
 };
 
+const ROOT = "/";
+
 const NEVER: PrerenderFallback = { initialRevalidate: false };
 
 const buildOf = (
@@ -32,21 +34,66 @@ const buildOf = (
 ): BuildResult => ({
   basePath,
   distDir: DIST_DIR,
+  edgeRoutes: {},
+  emptyShells: [],
+  handlerRoutes: [],
   locales,
   outputs: { ...NO_OUTPUTS, ...outputs },
   revalidateTimes: {},
 });
 
-// A function on the Node.js runtime: its id is its route.
+// What the build directory says about a build, beside its outputs.
+type Facts = Partial<
+  Pick<
+    BuildResult,
+    "edgeRoutes" | "emptyShells" | "handlerRoutes" | "revalidateTimes"
+  >
+>;
+
+// A build whose directory says this too.
+const withFacts = (build: BuildResult, facts: Facts): BuildResult => ({
+  ...build,
+  ...facts,
+});
+
+// What Next.js calls the file of a page whose function has this name: the
+// name without its leading slash.
+const sourcePageOf = (name: string): string => name.slice(ROOT.length);
+
+// A function on the Node.js runtime: its id is its route, or for the Pages
+// Router the name of its file.
 const functionOf = (route: string): FunctionOutput => ({
   id: route,
   pathname: route,
+  sourcePage: sourcePageOf(route),
 });
+
+// The copy of a page of the Pages Router that Next.js lists for a locale: it
+// has a name of its own and the file of the page.
+const copyOf = (id: string, page: string): FunctionOutput => ({
+  id,
+  pathname: id,
+  sourcePage: sourcePageOf(page),
+});
+
+// A page with its copies, as an app with these locales lists it. The route is
+// the name of the page, except for the home page, which is `/index`.
+const localizedOf = (
+  page: string,
+  locales: readonly string[],
+  route: string = page,
+): FunctionOutput[] => [
+  functionOf(page),
+  ...locales.map((locale) =>
+    copyOf(route === ROOT ? `/${locale}` : `/${locale}${route}`, page),
+  ),
+];
 
 // A function on the edge runtime: its id is its entry, not its route.
 const edgeFunctionOf = (entry: string, route: string): FunctionOutput => ({
   id: entry,
   pathname: route,
+  sourcePage: route,
 });
 
 // A function of an app with a `basePath`: Next.js puts the base path in front
@@ -56,7 +103,8 @@ const mountedFunctionOf = (
   basePath: string,
 ): FunctionOutput => ({
   id: route,
-  pathname: route === "/" ? basePath : `${basePath}${route}`,
+  pathname: route === ROOT ? basePath : `${basePath}${route}`,
+  sourcePage: sourcePageOf(route),
 });
 
 // Next.js lists a function together with its `.rsc` twin.
@@ -111,10 +159,12 @@ export {
   every,
   functionOf,
   functionsOf,
+  localizedOf,
   mountedFunctionOf,
   placeholderOf,
   prerenderOf,
   routeOf,
   spanOf,
   staticFileOf,
+  withFacts,
 };

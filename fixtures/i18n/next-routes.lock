@@ -1,6 +1,8 @@
 # next-routes-lockfile format 1
 / static
 /about static
+/archive dynamic
+/en dynamic
 /fr/archive isr revalidate=45
 /fr/offers dynamic
 /items/[id] static paths=2

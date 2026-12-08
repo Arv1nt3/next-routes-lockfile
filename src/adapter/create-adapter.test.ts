@@ -7,10 +7,11 @@ import {
 import {
   buildOf,
   functionsOf,
+  localizedOf,
   mountedFunctionOf,
 } from "../core/classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
-import type { BuildContext } from "./record-routes.js";
+import type { BuildContext } from "./read-build.js";
 import type { Environment } from "../shared/environment.js";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
@@ -97,7 +98,7 @@ describe("loadAdapter recording", () => {
 
     const run = await startRun();
     const adapter = await loadAdapter(run.environment);
-    const pages = functionsOf("/about", "/en/about", "/fr/about");
+    const pages = localizedOf("/about", ["en", "fr"]);
     await adapter.onBuildComplete({
       ...run.context,
       config: { i18n: { locales: ["en", "fr"] } },
