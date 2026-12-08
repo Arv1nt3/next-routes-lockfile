@@ -22,19 +22,37 @@
   "license": "MIT",
   "author": "Alexandru Arvinte",
   "type": "module",
+  "exports": {
+    "./adapter": {
+      "types": "./dist/adapter.d.ts",
+      "default": "./dist/adapter.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "audit": "npm audit",
-    "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run suppressions && npm run test:unit && npm run test:mutation",
+    "build": "npm run clean && tsc --project tsconfig.build.json",
+    "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run suppressions && npm run test:unit && npm run test:mutation && npm run build && npm run package:check",
+    "clean": "node --eval \"fs.rmSync('dist', { force: true, recursive: true })\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint",
+    "package:check": "publint --strict && attw --pack --profile esm-only",
+    "prepack": "npm run build",
     "suppressions": "node scripts/check-suppressions.ts",
     "test": "npm run test:unit",
     "test:mutation": "stryker run",
     "test:unit": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
+  "peerDependencies": {
+    "next": ">=16.2.0"
+  },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
@@ -43,6 +61,7 @@
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.1",
+    "publint": "0.3.25",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

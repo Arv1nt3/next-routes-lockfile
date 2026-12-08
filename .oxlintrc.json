@@ -90,6 +90,15 @@
       "rules": { "import/no-default-export": "off" }
     },
     {
+      // Cannot apply: Next.js reads an adapter from the default export, and
+      // the adapter must be loaded before its first, synchronous hook is called.
+      "files": ["src/adapter.ts"],
+      "rules": {
+        "import/no-default-export": "off",
+        "node/no-top-level-await": "off"
+      }
+    },
+    {
       // Cannot apply: the rule protects modules that others import, and
       // nothing imports the entry point of a command.
       "files": ["scripts/check-suppressions.ts"],
