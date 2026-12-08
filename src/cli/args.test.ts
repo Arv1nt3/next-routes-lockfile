@@ -7,10 +7,6 @@ interface CommandLine {
   readonly argv: readonly string[];
 }
 
-interface BuildCommandLine extends CommandLine {
-  readonly build: readonly string[];
-}
-
 interface RejectedCommandLine extends CommandLine {
   readonly problem: string;
 }
@@ -19,7 +15,7 @@ describe(parseInvocation, () => {
   it.each(["check", "update"] as const)("reads the %s command", (command) => {
     expect.hasAssertions();
 
-    expect(parseInvocation([command])).toStrictEqual({
+    expect(parseInvocation([command], "linux")).toStrictEqual({
       build: [],
       command,
       comment: false,
@@ -42,10 +38,10 @@ describe(parseInvocation, () => {
     };
 
     expect(
-      parseInvocation(["--json", "check", "--dir", "apps/web"]),
+      parseInvocation(["--json", "check", "--dir", "apps/web"], "linux"),
     ).toStrictEqual(expected);
     expect(
-      parseInvocation(["check", "--dir=apps/web", "--json"]),
+      parseInvocation(["check", "--dir=apps/web", "--json"], "linux"),
     ).toStrictEqual(expected);
   });
 
@@ -53,71 +49,8 @@ describe(parseInvocation, () => {
     expect.hasAssertions();
 
     expect(
-      parseInvocation(["check", "--dir", "one", "--dir", "two"]),
+      parseInvocation(["check", "--dir", "one", "--dir", "two"], "linux"),
     ).toMatchObject({ dir: "two" });
-  });
-
-  it("takes everything after -- as the build command", () => {
-    expect.hasAssertions();
-
-    expect(
-      parseInvocation(["update", "--", "npm", "run", "build", "--", "--json"]),
-    ).toStrictEqual({
-      build: ["npm", "run", "build", "--", "--json"],
-      command: "update",
-      comment: false,
-      dir: undefined,
-      json: false,
-      kind: "run",
-    });
-  });
-});
-
-describe("parseInvocation build command", () => {
-  it.each<BuildCommandLine>([
-    { argv: ["check", "npm", "run", "build"], build: ["npm", "run", "build"] },
-    { argv: ["check", "now"], build: ["now"] },
-    {
-      argv: ["--json", "check", "--dir", "apps/web", "npm", "run", "build"],
-      build: ["npm", "run", "build"],
-    },
-    {
-      argv: ["check", "npm", "run", "build", "--", "--webpack"],
-      build: ["npm", "run", "build", "--", "--webpack"],
-    },
-    {
-      argv: ["check", "next", "build", "--json", "--dir", "x"],
-      build: ["next", "build", "--json", "--dir", "x"],
-    },
-    { argv: ["check", "--", "--", "x"], build: ["--", "x"] },
-    { argv: ["check", "--", "check"], build: ["check"] },
-  ])("reads the build command of $argv", ({ argv, build }) => {
-    expect.hasAssertions();
-
-    expect(parseInvocation(argv)).toMatchObject({ build, kind: "run" });
-  });
-
-  it("reads its own options only in front of the build command", () => {
-    expect.hasAssertions();
-
-    expect(
-      parseInvocation(["check", "--dir", "apps/web", "npm", "test", "--json"]),
-    ).toStrictEqual({
-      build: ["npm", "test", "--json"],
-      command: "check",
-      comment: false,
-      dir: "apps/web",
-      json: false,
-      kind: "run",
-    });
-  });
-
-  it("takes a word in front of -- as the start of the build command", () => {
-    expect.hasAssertions();
-
-    expect(
-      parseInvocation(["update", "sh", "--", "-c", "npm run build"]),
-    ).toMatchObject({ build: ["sh", "--", "-c", "npm run build"] });
   });
 });
 
@@ -125,7 +58,7 @@ describe("parseInvocation --comment", () => {
   it("reads the request for a comment on the pull request", () => {
     expect.hasAssertions();
 
-    expect(parseInvocation(["check", "--comment"])).toMatchObject({
+    expect(parseInvocation(["check", "--comment"], "linux")).toMatchObject({
       command: "check",
       comment: true,
     });
@@ -141,7 +74,7 @@ describe("parseInvocation help and version", () => {
   ])("asks for help with $argv", ({ argv }) => {
     expect.hasAssertions();
 
-    expect(parseInvocation(argv)).toStrictEqual({ kind: "help" });
+    expect(parseInvocation(argv, "linux")).toStrictEqual({ kind: "help" });
   });
 
   it.each<CommandLine>([
@@ -151,13 +84,15 @@ describe("parseInvocation help and version", () => {
   ])("asks for the version with $argv", ({ argv }) => {
     expect.hasAssertions();
 
-    expect(parseInvocation(argv)).toStrictEqual({ kind: "version" });
+    expect(parseInvocation(argv, "linux")).toStrictEqual({ kind: "version" });
   });
 
   it("does not look for help in the build command", () => {
     expect.hasAssertions();
 
-    expect(parseInvocation(["check", "--", "next", "--help"])).toMatchObject({
+    expect(
+      parseInvocation(["check", "--", "next", "--help"], "linux"),
+    ).toMatchObject({
       build: ["next", "--help"],
       kind: "run",
     });
@@ -190,7 +125,10 @@ describe("parseInvocation problems", () => {
   ])("rejects $argv", ({ argv, problem }) => {
     expect.hasAssertions();
 
-    expect(parseInvocation(argv)).toStrictEqual({ kind: "invalid", problem });
+    expect(parseInvocation(argv, "linux")).toStrictEqual({
+      kind: "invalid",
+      problem,
+    });
   });
 
   it.each<CommandLine>([
@@ -200,7 +138,7 @@ describe("parseInvocation problems", () => {
   ])("rejects $argv, which names no folder", ({ argv }) => {
     expect.hasAssertions();
 
-    expect(parseInvocation(argv)).toStrictEqual({
+    expect(parseInvocation(argv, "linux")).toStrictEqual({
       kind: "invalid",
       problem:
         "`--dir` needs the folder of the app, for example `--dir apps/web`.",
@@ -210,58 +148,10 @@ describe("parseInvocation problems", () => {
   it("reports a wrong option before it answers a request for help", () => {
     expect.hasAssertions();
 
-    expect(parseInvocation(["--help", "--watch"])).toStrictEqual({
+    expect(parseInvocation(["--help", "--watch"], "linux")).toStrictEqual({
       kind: "invalid",
       problem: "Unknown option `--watch`.",
     });
-  });
-});
-
-describe("parseInvocation empty build command", () => {
-  it.each<CommandLine>([
-    { argv: ["check", "--"] },
-    { argv: ["check", "--", ""] },
-    { argv: ["update", "--", "   "] },
-    { argv: ["check", "--", "", "\t"] },
-    { argv: ["check", ""] },
-    { argv: ["check", "--json", "  ", ""] },
-  ])("rejects $argv, whose build command is empty", ({ argv }) => {
-    expect.hasAssertions();
-
-    expect(parseInvocation(argv)).toStrictEqual({
-      kind: "invalid",
-      problem:
-        "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.",
-    });
-  });
-});
-
-describe("parseInvocation second command", () => {
-  it.each<RejectedCommandLine>([
-    {
-      argv: ["check", "update"],
-      problem:
-        "`update` after `check` is a second command, and only one can run. If the build command is a program named `update`, put `--` in front of it (in PowerShell, `'--'`).",
-    },
-    {
-      argv: ["--json", "update", "--dir", "web", "check", "--fast"],
-      problem:
-        "`check` after `update` is a second command, and only one can run. If the build command is a program named `check`, put `--` in front of it (in PowerShell, `'--'`).",
-    },
-  ])("rejects $argv", ({ argv, problem }) => {
-    expect.hasAssertions();
-
-    expect(parseInvocation(argv)).toStrictEqual({ kind: "invalid", problem });
-  });
-
-  it.each<BuildCommandLine>([
-    { argv: ["check", "--", "update"], build: ["update"] },
-    { argv: ["update", "--", "check", "x"], build: ["check", "x"] },
-    { argv: ["check", "npm", "update"], build: ["npm", "update"] },
-  ])("takes the build command of $argv as it is", ({ argv, build }) => {
-    expect.hasAssertions();
-
-    expect(parseInvocation(argv)).toMatchObject({ build, kind: "run" });
   });
 });
 

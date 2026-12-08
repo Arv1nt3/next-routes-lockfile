@@ -20,6 +20,7 @@ const PLAIN_TYPED_WINDOWS_WORD = /^(?!--$)[\w+./:-]+$/u;
 // backslash in front of another one, or in front of the closing quote,
 // escapes it in `sh` or for the program.
 const UNEVEN_IN_DOUBLE_QUOTES = /["$`%!^]|\\\\|\\$/u;
+const LINE_BREAK = /[\n\r]/u;
 
 /**
  * Writes a word so that a POSIX shell reads it back as that one word.
@@ -65,9 +66,12 @@ const quoteForProgram = (word: string): string => {
 
 // `cmd.exe` reads the line before the program does. A `^` in front of every
 // character it acts on, the quotes included, makes it hand them on untouched,
-// so an `&` or a `%NAME%` in a word stays text. One case is left: a batch
+// so an `&` or a `%NAME%` in a word stays text. Two cases are left. A batch
 // file such as `npm.cmd` reads its arguments once more, and a word with both
-// a quote and one of these characters comes apart there.
+// a quote and one of these characters comes apart there. And no quoting
+// keeps a line break: at a line feed the command ends, so the program gets
+// only what comes before it, and a carriage return is dropped. `cannotPassOn`
+// tells such a word, for the command line to refuse.
 //
 // The program itself is the exception. `cmd.exe` cuts its name at a space
 // unless real quotes hold it together, and a path on Windows has no quote in
@@ -101,6 +105,18 @@ const commandLineOf = (words: readonly string[], platform: string): string => {
 };
 
 /**
+ * Tells whether the shell that Node.js starts on a platform cannot pass a
+ * word on as it is. `cmd.exe` ends the command at a line feed and drops a
+ * carriage return; `sh` keeps a quoted line break as part of the word.
+ * @param word - A word of a command.
+ * @param platform - The platform the shell runs on, as `process.platform`
+ *   names it.
+ * @returns Whether the word would reach the program changed or cut short.
+ */
+const cannotPassOn = (word: string, platform: string): boolean =>
+  platform === WINDOWS && LINE_BREAK.test(word);
+
+/**
  * Writes a command for a person to read, the same way on every system.
  * @param words - The command, word by word.
  * @returns The command as it is typed in a POSIX shell.
@@ -108,4 +124,4 @@ const commandLineOf = (words: readonly string[], platform: string): string => {
 const commandTextOf = (words: readonly string[]): string =>
   commandLineOf(words, "posix");
 
-export { commandLineOf, commandTextOf, quoteWord, typedWordOf };
+export { cannotPassOn, commandLineOf, commandTextOf, quoteWord, typedWordOf };

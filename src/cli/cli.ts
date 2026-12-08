@@ -80,7 +80,7 @@ const run = async (
   system: StartingSystem,
 ): Promise<number> => {
   try {
-    const invocation = parseInvocation(argv);
+    const invocation = parseInvocation(argv, system.platform);
     if (invocation.kind !== "run") {
       return answer(invocation, system);
     }

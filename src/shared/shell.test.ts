@@ -1,4 +1,9 @@
-import { commandLineOf, commandTextOf, quoteWord } from "./shell.js";
+import {
+  cannotPassOn,
+  commandLineOf,
+  commandTextOf,
+  quoteWord,
+} from "./shell.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 1000 });
@@ -135,5 +140,28 @@ describe(commandTextOf, () => {
     expect(commandTextOf(["cd apps/web && npm run build"])).toBe(
       "cd apps/web && npm run build",
     );
+  });
+});
+
+describe(cannotPassOn, () => {
+  it.each(["one\ntwo", "one\r\ntwo", "\r", "\n"])(
+    "finds the line break in %j, which cmd.exe cannot pass on",
+    (word) => {
+      expect.hasAssertions();
+      expect(cannotPassOn(word, "win32")).toBe(true);
+    },
+  );
+
+  it.each(["one two", "a&b", '"quoted"', ""])(
+    "finds nothing in %j on Windows",
+    (word) => {
+      expect.hasAssertions();
+      expect(cannotPassOn(word, "win32")).toBe(false);
+    },
+  );
+
+  it("finds nothing in a line break for sh", () => {
+    expect.hasAssertions();
+    expect(cannotPassOn("one\ntwo", "linux")).toBe(false);
   });
 });

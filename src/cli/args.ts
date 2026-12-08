@@ -1,3 +1,4 @@
+import { cannotPassOn } from "../shared/shell.js";
 import { parseArgs } from "node:util";
 
 /** What the command line does with the routes of a build. */
@@ -58,6 +59,8 @@ const SEPARATOR = "--";
 const BUILD_WORD = 1;
 const OPTION_PREFIX = "-";
 const ONE_WORD = 1;
+const CUT_BUILD_COMMAND =
+  "The build command has a line break, which cmd.exe, where the build runs on Windows, cannot pass on. Put the command in a script, for example `build.cmd`, and give that as the build command.";
 const EMPTY_BUILD_COMMAND =
   "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.";
 const FLAGS: ReadonlySet<string> = new Set([
@@ -227,12 +230,25 @@ const toRunRequest = (
   };
 };
 
+// A build command that its shell would cut short would build something else
+// than what was asked for, and nothing would say so.
+const keepWhole = (invocation: Invocation, platform: string): Invocation =>
+  invocation.kind === "run" &&
+  invocation.build.some((word) => cannotPassOn(word, platform))
+    ? invalid(CUT_BUILD_COMMAND)
+    : invocation;
+
 /**
  * Reads a command line.
  * @param argv - The arguments after the program name.
+ * @param platform - The platform the build command would run on, as
+ *   `process.platform` names it.
  * @returns What was asked for, or what is wrong with the arguments.
  */
-const parseInvocation = (argv: readonly string[]): Invocation => {
+const parseInvocation = (
+  argv: readonly string[],
+  platform: string,
+): Invocation => {
   const words = splitAtBuildCommand(argv);
   const { own } = words;
   const tokens = tokenize(own);
@@ -243,7 +259,10 @@ const parseInvocation = (argv: readonly string[]): Invocation => {
   if (problem !== undefined) {
     return invalid(problem);
   }
-  return informationRequestOf(options) ?? toRunRequest(tokens, options, words);
+  return keepWhole(
+    informationRequestOf(options) ?? toRunRequest(tokens, options, words),
+    platform,
+  );
 };
 
 export { USAGE, parseInvocation };
