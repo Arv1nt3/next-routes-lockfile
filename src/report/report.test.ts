@@ -79,7 +79,10 @@ describe(driftReport, () => {
       headline: DRIFT_HEADLINE,
       status: "drift",
     });
-    expect(DRIFT_REPORT.detail).toContain("rendered on every request");
+    // Every kind of change that the lockfile records.
+    expect(DRIFT_REPORT.detail).toContain(
+      "How a route renders decides how fast it is, how fresh its data is and what it\ncosts to serve. Its mode (static, isr, ppr or dynamic), how often it is\nrevalidated and how many of its paths are prerendered can each change with a\nsmall edit to the route or to a layout above it.",
+    );
     // Two paragraphs: why it matters, then how to accept it.
     expect(DRIFT_REPORT.detail).toMatch(
       /so it has to be recorded\.\n\nIf this change is intended, record it and commit the lockfile:$/u,

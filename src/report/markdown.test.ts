@@ -59,7 +59,7 @@ describe(summarize, () => {
           "| added | <code>/pricing</code> |  | <code>static</code> |",
           "| removed | <code>/legacy</code> | <code>static</code> |  |",
         ].join("\n"),
-        "How a route renders decides how fast it is and what it costs to serve. A route that turns dynamic is rendered on every request, and a route that turns static stops showing data that differs per request. A change like that should be a decision, so it has to be recorded.",
+        "How a route renders decides how fast it is, how fresh its data is and what it costs to serve. Its mode (static, isr, ppr or dynamic), how often it is revalidated and how many of its paths are prerendered can each change with a small edit to the route or to a layout above it. A change like that should be a decision, so it has to be recorded.",
         "If this change is intended, record it and commit the lockfile:",
         "```sh\nnpx next-routes-lockfile update\n```",
         [

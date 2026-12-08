@@ -65,10 +65,13 @@ const LINE_BREAK = /\r?\n/u;
 
 const PARAGRAPH_BREAK = "\n\n";
 
-const DRIFT_REASON = `How a route renders decides how fast it is and what it costs to serve. A route
-that turns dynamic is rendered on every request, and a route that turns static
-stops showing data that differs per request. A change like that should be a
-decision, so it has to be recorded.`;
+// The lockfile records three things of a route, and the reason has to hold
+// for a change of any of them.
+const DRIFT_REASON = `How a route renders decides how fast it is, how fresh its data is and what it
+costs to serve. Its mode (static, isr, ppr or dynamic), how often it is
+revalidated and how many of its paths are prerendered can each change with a
+small edit to the route or to a layout above it. A change like that should be
+a decision, so it has to be recorded.`;
 
 const OPEN_PATHS_HINT = `The number of paths of a route follows your content when its pages come from
 a CMS or a database. To stop recording it for such a route, write \`paths=*\`
