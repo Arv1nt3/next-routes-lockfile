@@ -11,31 +11,35 @@ interface NextInstall {
   readonly version: string;
 }
 
-// The numbers of a version, which semver compares part by part.
-interface ReleaseNumber {
+// The first release of a minor line, such as 16.2.0.
+interface MinorRelease {
   readonly major: number;
   readonly minor: number;
-  readonly patch: number;
 }
 
-interface Version extends ReleaseNumber {
+// The numbers of a version, which semver compares part by part.
+interface Version extends MinorRelease {
+  readonly patch: number;
   /** The part after `-`, such as `canary.3`; undefined for a release. */
   readonly prerelease: string | undefined;
 }
 
+// The patch number of the first release of a minor line.
+const FIRST_PATCH = 0;
+
 // The Adapter API, which reports how routes render, is stable since 16.2.
-const MINIMUM_RELEASE: ReleaseNumber = { major: 16, minor: 2, patch: 0 };
+const MINIMUM_RELEASE: MinorRelease = { major: 16, minor: 2 };
 
 /** The oldest Next.js that next-routes-lockfile works with. */
 const MINIMUM_NEXT_VERSION: string = [
   MINIMUM_RELEASE.major,
   MINIMUM_RELEASE.minor,
-  MINIMUM_RELEASE.patch,
+  FIRST_PATCH,
 ].join(".");
 
 // The first release that builds, with an adapter attached, an app that has a
 // metadata file in a folder below a dynamic segment.
-const METADATA_FILES_RELEASE: ReleaseNumber = { major: 16, minor: 3, patch: 0 };
+const METADATA_FILES_RELEASE: MinorRelease = { major: 16, minor: 3 };
 
 const METADATA_FILES_FAILURE =
   'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
@@ -59,7 +63,7 @@ const versionOf = (manifest: unknown): string | undefined =>
 const readInstall = async (projectDir: string): Promise<NextInstall> => {
   const fromProject = createRequire(path.join(projectDir, "package.json"));
   const manifestFile = fromProject.resolve("next/package.json");
-  const manifest: unknown = JSON.parse(await fs.readFile(manifestFile, "utf8"));
+  const manifest: unknown = JSON.parse(String(await fs.readFile(manifestFile)));
   const version = versionOf(manifest);
   if (version === undefined) {
     throw new Error(`${manifestFile} names no version`);
@@ -110,20 +114,19 @@ const versionPartsOf = (version: string): Version | undefined => {
       };
 };
 
-// The first number that differs decides. A prerelease comes before the
-// release of its numbers, which it leads up to.
-const isAtLeast = (version: Version, minimum: ReleaseNumber): boolean => {
-  const difference = [
-    version.major - minimum.major,
-    version.minor - minimum.minor,
-    version.patch - minimum.patch,
-  ].find((part) => part !== 0);
-  return difference === undefined
-    ? version.prerelease === undefined
-    : difference > 0;
-};
+// Every release of a minor line belongs to it. A prerelease of its first
+// release comes before the line, which it leads up to.
+const isInLine = (version: Version): boolean =>
+  version.prerelease === undefined || version.patch > FIRST_PATCH;
 
-const reaches = (version: string, release: ReleaseNumber): boolean => {
+// The first number that differs decides.
+const isAtLeast = (version: Version, release: MinorRelease): boolean =>
+  version.major > release.major ||
+  (version.major === release.major &&
+    (version.minor > release.minor ||
+      (version.minor === release.minor && isInLine(version))));
+
+const reaches = (version: string, release: MinorRelease): boolean => {
   const parts = versionPartsOf(version);
   return parts !== undefined && isAtLeast(parts, release);
 };

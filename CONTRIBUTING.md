@@ -29,7 +29,7 @@ Every step blocks. None of them only reports.
 | `npm run knip`             | No unused file, export or dependency.                                                                                                             |
 | `npm run suppressions`     | No comment that switches a check off, and no skipped, focused or unfinished test.                                                                 |
 | `npm run test:unit`        | Unit tests, with 100 % of statements, branches, functions and lines covered. A test that is skipped, is retried or asserts nothing fails the run. |
-| `npm run test:mutation`    | Mutation tests of the modules in `src/core` and `src/report`, at 100 %.                                                                           |
+| `npm run test:mutation`    | Mutation tests of the modules in the folders of `src`, at 100 %.                                                                                  |
 | `npm run build`            | The package builds with `tsc`.                                                                                                                    |
 | `npm run package:check`    | The built package is what its `package.json` says, checked with publint and attw.                                                                 |
 | `npm run test:integration` | Real `next build` runs of the apps in `fixtures`, compared with their lockfiles.                                                                  |

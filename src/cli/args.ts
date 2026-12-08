@@ -58,7 +58,6 @@ const SEPARATOR = "--";
 // The one after it starts the build command.
 const BUILD_WORD = 1;
 const OPTION_PREFIX = "-";
-const ONE_WORD = 1;
 const CUT_BUILD_COMMAND =
   "The build command has a line break, which cmd.exe, where the build runs on Windows, cannot pass on. Put the command in a script, for example `build.cmd`, and give that as the build command.";
 const EMPTY_BUILD_COMMAND =
@@ -144,9 +143,10 @@ const isUsablePath = (value: string | undefined): boolean =>
 
 // The word of the command line that holds an option. `parseArgs` reads
 // `-h=1` as the three options `-h`, `-=` and `-1`, and only the whole word is
-// something the person typed.
+// something the person typed. `parseArgs` gives the place of a word that is
+// there.
 const wordOf = (option: OptionToken, words: readonly string[]): string =>
-  words.slice(option.index, option.index + ONE_WORD).join("");
+  String(words[option.index]);
 
 const optionProblem = (
   option: OptionToken,
@@ -165,7 +165,7 @@ const optionProblem = (
     : `\`${option.rawName}\` takes no value.`;
 };
 
-const isCommand = (word: string): word is Command =>
+const isCommand = (word: string | undefined): word is Command =>
   word === "check" || word === "update";
 
 const invalid = (problem: string): Invocation => ({ kind: "invalid", problem });
@@ -196,7 +196,7 @@ const buildCommandProblem = (
   if (build?.every((word) => isBlank(word)) === true) {
     return EMPTY_BUILD_COMMAND;
   }
-  const [program = ""] = build ?? [];
+  const program = build?.[0];
   return !separated && isCommand(program)
     ? `\`${program}\` after \`${command}\` is a second command, and only one can run. If the build command is a program named \`${program}\`, put \`--\` in front of it (in PowerShell, \`'--'\`).`
     : undefined;

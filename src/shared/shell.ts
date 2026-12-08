@@ -84,6 +84,18 @@ const quoteWindowsWord = (word: string, position: number): string => {
   return position === 0 ? quoted : quoted.replaceAll(CMD_SPECIAL, "^$&");
 };
 
+// Writes one word of a command for a shell.
+type Quote = (word: string, position: number) => string;
+
+// A single word is a line that someone wrote for a shell and stays as it is.
+const writeLine = (words: readonly string[], quote: Quote): string => {
+  const written =
+    words.length === SINGLE
+      ? words
+      : words.map((word, position) => quote(word, position));
+  return written.join(" ");
+};
+
 /**
  * Writes a command as one line for the shell that Node.js starts: `sh`, or
  * `cmd.exe` on Windows.
@@ -96,13 +108,8 @@ const quoteWindowsWord = (word: string, position: number): string => {
  *   names it.
  * @returns The line to give to the shell.
  */
-const commandLineOf = (words: readonly string[], platform: string): string => {
-  if (words.length === SINGLE) {
-    return words.join("");
-  }
-  const quote = platform === WINDOWS ? quoteWindowsWord : quoteWord;
-  return words.map((word, position) => quote(word, position)).join(" ");
-};
+const commandLineOf = (words: readonly string[], platform: string): string =>
+  writeLine(words, platform === WINDOWS ? quoteWindowsWord : quoteWord);
 
 /**
  * Tells whether the shell that Node.js starts on a platform cannot pass a
@@ -122,6 +129,6 @@ const cannotPassOn = (word: string, platform: string): boolean =>
  * @returns The command as it is typed in a POSIX shell.
  */
 const commandTextOf = (words: readonly string[]): string =>
-  commandLineOf(words, "posix");
+  writeLine(words, quoteWord);
 
 export { cannotPassOn, commandLineOf, commandTextOf, quoteWord, typedWordOf };

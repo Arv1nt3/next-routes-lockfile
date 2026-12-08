@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { env, execPath, platform } from "node:process";
 import type { BuildCommand } from "./run-build.js";
+import childProcess from "node:child_process";
 import { commandLineOf } from "../shared/shell.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
@@ -16,6 +17,24 @@ const scriptOf = (cwd: string, source: string): BuildCommand => ({
   file: execPath,
   shell: false,
   text: "node --eval",
+});
+
+// The file descriptor of the standard error stream.
+const STDERR = 2;
+// Where the arguments of `spawn` have the options of the process.
+const OPTIONS = 2;
+
+describe("runBuild and what the build prints", () => {
+  it("sends it to the error stream, so that the output holds only the report", async () => {
+    expect.hasAssertions();
+
+    const started = vi.spyOn(childProcess, "spawn");
+    await runBuild(scriptOf(await makeTempDir(), "process.exit(0)"), env);
+    const options: unknown = started.mock.calls.at(0)?.at(OPTIONS);
+    started.mockRestore();
+
+    expect(options).toMatchObject({ stdio: ["inherit", STDERR, STDERR] });
+  });
 });
 
 describe(runBuild, () => {

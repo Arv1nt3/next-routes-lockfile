@@ -70,3 +70,21 @@ describe(findEmptyShells, () => {
     await expect(findEmptyShells(prerenders)).resolves.toStrictEqual([]);
   });
 });
+
+describe("findEmptyShells and the files it looks at", () => {
+  it("looks only at the shells that the build names", async () => {
+    expect.hasAssertions();
+
+    const shell = await writeShell("cart.html", "<html></html>");
+    const looked = vi.spyOn(fs, "stat");
+    await findEmptyShells([
+      partialOf("/cart", shell),
+      partialOf("/nowhere"),
+      { id: "/docs", parentOutputId: "/docs" },
+    ]);
+
+    expect(looked).toHaveBeenCalledExactlyOnceWith(shell);
+
+    looked.mockRestore();
+  });
+});

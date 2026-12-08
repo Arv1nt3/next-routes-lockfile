@@ -1,6 +1,6 @@
 import type { Environment } from "../shared/environment.js";
+import childProcess from "node:child_process";
 import { once } from "node:events";
-import { spawn } from "node:child_process";
 
 /** The process that builds an app. */
 interface BuildCommand {
@@ -31,7 +31,7 @@ const STDERR = 2;
  * @returns Whether the build exited successfully.
  */
 const runBuild: RunBuild = async (command, environment) => {
-  const child = spawn(command.file, command.arguments, {
+  const child = childProcess.spawn(command.file, command.arguments, {
     cwd: command.cwd,
     env: environment,
     shell: command.shell,

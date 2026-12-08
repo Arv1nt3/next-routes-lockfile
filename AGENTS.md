@@ -12,7 +12,7 @@ A lockfile-style CI check for how Next.js routes render. Read README.md for the 
 
 ## Gates
 
-All block: npm audit, Prettier, `tsc` with every strictness option, oxlint with every category as an error, knip, the suppression check, unit tests at 100 % coverage, mutation tests at 100 % for the modules in `src/core` and `src/report`, the build, publint, attw, and the integration tests.
+All block: npm audit, Prettier, `tsc` with every strictness option, oxlint with every category as an error, knip, the suppression check, unit tests at 100 % coverage, mutation tests at 100 % for the modules in the folders of `src`, the build, publint, attw, and the integration tests.
 
 When a gate complains, change the code. Never add a comment that switches a check off, a skipped or focused test, `any`, or an exclusion. An exception goes in the configuration with a reason, and only after a maintainer agrees.
 

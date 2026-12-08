@@ -15,7 +15,7 @@ const FULL_SCORE = 100;
 // misspelt fails here: one of them could let the mutation run pass without
 // its score, mutate nothing or leave mutants out.
 describe("the configuration of the mutation run", () => {
-  it("breaks below a full score, mutates the core and the report, and leaves nothing out", async () => {
+  it("breaks below a full score, mutates every folder of the source, and leaves nothing out", async () => {
     expect.hasAssertions();
 
     const loaded: unknown = await import(CONFIG);
@@ -23,8 +23,7 @@ describe("the configuration of the mutation run", () => {
     expect(loaded).toHaveProperty("default", {
       clearTextReporter: { logTests: false },
       mutate: [
-        "src/core/*.{ts,mts,cts}",
-        "src/report/*.{ts,mts,cts}",
+        "src/*/*.{ts,mts,cts}",
         "!src/**/*.test.{ts,mts,cts}",
         "!src/**/*.fixtures.{ts,mts,cts}",
       ],

@@ -65,21 +65,16 @@ const recordRoutes = async (
   context: BuildContext,
   recording: Recording,
 ): Promise<void> => {
+  const { projectDir, snapshotFile } = recording;
   const failure = await failureOf(async () => {
-    const asked = await isSameDirectory(
-      context.projectDir,
-      recording.projectDir,
-    );
+    const asked = await isSameDirectory(context.projectDir, projectDir);
     await (asked
       ? writeSnapshot(context, recording)
       : noteOtherBuild(context, recording));
   });
   if (failure !== undefined) {
     await failureOf(async () => {
-      await fs.writeFile(
-        failureFileOf(recording.snapshotFile),
-        inspect(failure),
-      );
+      await fs.writeFile(failureFileOf(snapshotFile), inspect(failure));
     });
   }
 };

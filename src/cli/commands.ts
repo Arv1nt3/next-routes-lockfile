@@ -108,8 +108,11 @@ const update = async (
   }
   // A person wrote `paths=*` on a line, so writing the file again keeps it,
   // also when other lines of the file cannot be read.
-  const open = openRoutesOf(read.value ?? "");
-  return write(target, keepOpenPaths(open, recording.routes), before);
+  const routes =
+    read.value === undefined
+      ? recording.routes
+      : keepOpenPaths(openRoutesOf(read.value), recording.routes);
+  return write(target, routes, before);
 };
 
 export { check, update };

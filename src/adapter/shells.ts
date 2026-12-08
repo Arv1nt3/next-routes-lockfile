@@ -20,15 +20,15 @@ const shellOf = (prerender: PrerenderOutput): readonly Shell[] => {
     : [];
 };
 
-// A file that cannot be looked at counts as one with something in it: the
-// route then stays what the outputs say it is.
 const isEmptyFile = async (file: string): Promise<boolean> => {
   try {
     const stats = await fs.stat(file);
     return stats.size === EMPTY;
   } catch {
-    return false;
+    // A file that cannot be looked at counts as one with something in it:
+    // the route then stays what the outputs say it is.
   }
+  return false;
 };
 
 /**

@@ -63,6 +63,7 @@ describe("loadAdapter outside a run", () => {
     const context = contextOf(await makeTempDir());
 
     expect(adapter["name"]).toBe("next-routes-lockfile");
+    expect(adapter["modifyConfig"]).toBeUndefined();
     await expect(adapter.onBuildComplete(context)).resolves.toBeUndefined();
   });
 
@@ -72,10 +73,15 @@ describe("loadAdapter outside a run", () => {
       expect.hasAssertions();
 
       const run = await startRun();
+      const written = vi.spyOn(fs, "writeFile").mockResolvedValue();
       const adapter = await load({
         [variable]: run.environment[variable],
       });
       await adapter.onBuildComplete(run.context);
+
+      expect(written).not.toHaveBeenCalled();
+
+      written.mockRestore();
 
       await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([]);
     },

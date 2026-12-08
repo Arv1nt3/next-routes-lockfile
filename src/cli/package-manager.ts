@@ -1,11 +1,18 @@
 import type { Environment } from "../shared/environment.js";
 
-// How each package manager runs the command of an installed package.
-const RUNNERS: ReadonlyMap<string, string> = new Map([
-  ["bun", "bunx"],
-  ["pnpm", "pnpm exec"],
-  ["yarn", "yarn"],
-]);
+/** How one package manager runs the command of an installed package. */
+interface Runner {
+  /** What to put in front of the name of the command. */
+  readonly command: string;
+  /** The name that the package manager gives itself. */
+  readonly manager: string;
+}
+
+const RUNNERS: readonly Runner[] = [
+  { command: "bunx", manager: "bun" },
+  { command: "pnpm exec", manager: "pnpm" },
+  { command: "yarn", manager: "yarn" },
+];
 const NPM_RUNNER = "npx";
 
 /**
@@ -18,8 +25,11 @@ const NPM_RUNNER = "npx";
  * @returns What to put in front of `next-routes-lockfile`.
  */
 const runnerOf = (environment: Environment): string => {
-  const [name = ""] = (environment["npm_config_user_agent"] ?? "").split("/");
-  return RUNNERS.get(name) ?? NPM_RUNNER;
+  const agent = environment["npm_config_user_agent"];
+  const runner = RUNNERS.find(
+    ({ manager }) => agent?.startsWith(`${manager}/`) === true,
+  );
+  return runner?.command ?? NPM_RUNNER;
 };
 
 export { runnerOf };
