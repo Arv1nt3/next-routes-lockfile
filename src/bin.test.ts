@@ -45,4 +45,19 @@ describe("the next-routes-lockfile command", () => {
 
     expect(process.exitCode).toBe(EXIT_ERROR);
   });
+
+  it("explains a command line it cannot read on the error stream", async () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const errors = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    await runCommand("build");
+
+    expect(errors).toHaveBeenCalledWith(
+      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `npx next-routes-lockfile --help` to see how it is used.\n",
+    );
+    expect(output).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(EXIT_ERROR);
+  });
 });

@@ -107,16 +107,16 @@ const outputOf = (name: StreamName): Output => {
       showsColours(name)
         ? styleText(FORMATS[tone], text, { validateStream: false })
         : text,
-    write: (text): boolean => {
+    write: (text): void => {
       if (failed) {
-        return false;
+        return;
       }
       const stream = process[name];
       if (!watched) {
         stream.on("error", fail);
         watched = true;
       }
-      return stream.write(text);
+      stream.write(text);
     },
   };
 };

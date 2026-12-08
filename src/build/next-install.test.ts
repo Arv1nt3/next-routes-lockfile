@@ -116,6 +116,7 @@ describe(supportsAdapters, () => {
     "17.1.0-canary.3",
     "16.2.1-canary.0",
     "16.6.0-canary.9",
+    "16.2.10",
     "16.2.0+build.5",
   ])("accepts %s", (version) => {
     expect.hasAssertions();

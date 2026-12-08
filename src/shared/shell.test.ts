@@ -96,6 +96,11 @@ describe("commandLineOf on Windows", () => {
     { line: String.raw`echo ^"a\\\^"b^"`, words: ["echo", String.raw`a\"b`] },
     { line: String.raw`echo ^"my dir\\^"`, words: ["echo", "my dir\\"] },
     {
+      line: String.raw`echo ^"C:\my dir\\\\^"`,
+      words: ["echo", String.raw`C:\my dir\\`],
+    },
+    { line: String.raw`echo ^"a b\\\\\\^"`, words: ["echo", "a b\\\\\\"] },
+    {
       line: String.raw`echo ^"my\dir x^"`,
       words: ["echo", String.raw`my\dir x`],
     },
