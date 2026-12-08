@@ -1,8 +1,9 @@
+import { COMMENT_TOKEN_VARIABLE, settingOf } from "../shared/environment.js";
 import type { CallGitHub, GitHubAnswer } from "./github-api.js";
 import { isList, isRecord } from "../shared/guards.js";
 import { repositoryPathOf, warningOf } from "./github.js";
 import { Buffer } from "node:buffer";
-import { COMMENT_TOKEN_VARIABLE } from "../shared/environment.js";
+
 import type { Environment } from "../shared/environment.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
@@ -58,6 +59,18 @@ const WRITERS: ReadonlySet<unknown> = new Set([
 const NO_TOKEN = `No token is set. Give the step the token of the job as \`${COMMENT_TOKEN_VARIABLE}\` in its \`env\`.`;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
+
+// The number of the pull request is read from the ref only. A workflow that
+// runs on `pull_request_target` has it in its event too, but such a job holds
+// a token that can write while it builds the code of a fork, and this command
+// must not invite anyone to build that way.
+const ON_PULL_REQUEST =
+  "A comment is written in a job of a workflow that runs on `pull_request`.";
+
+const notForPullRequest = (ref: string | undefined): string =>
+  ref === undefined
+    ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
+    : `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}`;
 
 /**
  * Makes the mark that a comment about a lockfile starts with. It is hidden
@@ -208,6 +221,27 @@ const attemptComment = async (
   }
 };
 
+// Gives the pull request to comment on, or why there is none.
+const destinationOf = (system: System): Destination | string | undefined => {
+  const { environment } = system;
+  const ref = settingOf(environment, "GITHUB_REF");
+  const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
+  if (pull === undefined) {
+    return notForPullRequest(ref);
+  }
+  const repository = environment["GITHUB_REPOSITORY"];
+  if (repository === undefined) {
+    return undefined;
+  }
+  const api = environment["GITHUB_API_URL"] ?? DEFAULT_API;
+  return {
+    call: system.github,
+    pull,
+    repository: `${api}/repos/${repository}`,
+    token: tokenOf(environment),
+  };
+};
+
 /**
  * Writes a report as a comment on the pull request that a GitHub Actions job
  * runs for. The comment of an earlier run is written over, so a pull request
@@ -224,23 +258,18 @@ const commentOnPullRequest = async (
   lockfile: string,
   system: System,
 ): Promise<void> => {
-  const { environment } = system;
-  const pull = environment["GITHUB_REF"]?.match(PULL_REQUEST_REF)?.[PULL];
-  const repository = environment["GITHUB_REPOSITORY"];
-  if (pull === undefined || repository === undefined) {
-    // The job does not run for a pull request, so there is nowhere to comment.
+  const destination = destinationOf(system);
+  if (typeof destination === "string") {
+    system.stderr.write(warningOf(destination));
     return;
   }
-  const api = environment["GITHUB_API_URL"] ?? DEFAULT_API;
+  if (destination === undefined) {
+    return;
+  }
   const problem = await attemptComment(
     report,
     repositoryPathOf(lockfile, system),
-    {
-      call: system.github,
-      pull,
-      repository: `${api}/repos/${repository}`,
-      token: tokenOf(environment),
-    },
+    destination,
   );
   if (problem !== undefined) {
     system.stderr.write(

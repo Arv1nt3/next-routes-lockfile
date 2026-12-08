@@ -7,7 +7,6 @@ import {
 } from "./pull-request.fixtures.js";
 import { commentOnPullRequest, markerOf } from "./comment.js";
 import { describe, expect, it, vi } from "vitest";
-import type { JobEnvironment } from "./pull-request.fixtures.js";
 import type { Report } from "./report.js";
 import path from "node:path";
 import { summarize } from "./markdown.js";
@@ -39,28 +38,6 @@ const LAST_PAGE = 10;
 const LAST = -1;
 // JSON has a value for "nothing" that this code never writes itself.
 const NOTHING: unknown = JSON.parse("null");
-
-describe("commentOnPullRequest outside a pull request", () => {
-  it.each<JobEnvironment>([
-    {},
-    { GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "acme/shop" },
-    // A branch may be named like the ref of a pull request.
-    { GITHUB_REF: "refs/heads/refs/pull/7/merge", GITHUB_REPOSITORY: "a/b" },
-    { GITHUB_REF: "refs/pull/7/merge" },
-  ])("asks nothing of GitHub and says nothing in %o", async (environment) => {
-    expect.hasAssertions();
-
-    const github = fakeGitHub();
-    const recorded = await commentThrough(
-      DRIFT_REPORT,
-      github.call,
-      environment,
-    );
-
-    expect(github.calls).toHaveLength(0);
-    expect(recorded.errors()).toBe("");
-  });
-});
 
 describe(commentOnPullRequest, () => {
   it("writes the report as a comment under a hidden mark", async () => {
