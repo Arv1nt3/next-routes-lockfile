@@ -49,6 +49,7 @@ describe(matchReport, () => {
 
     expect(report).toStrictEqual({
       accept: undefined,
+      agentNote: undefined,
       command: "check",
       detail: undefined,
       diff: NO_DIFF,
@@ -83,6 +84,14 @@ describe(driftReport, () => {
     expect(DRIFT_REPORT.detail).toContain("record it and commit the lockfile");
     expect(DRIFT_REPORT.detail).not.toContain("paths=*");
     expect(exitCodeOf(DRIFT_REPORT)).toBe(EXIT_DIFFERENT);
+  });
+
+  it("tells a coding agent not to accept the change just to pass", () => {
+    expect.hasAssertions();
+
+    expect(DRIFT_REPORT.agentNote).toMatch(
+      /^For a coding agent: do not run this command only to make the check pass\./u,
+    );
   });
 
   it("counts a single route in the singular", () => {

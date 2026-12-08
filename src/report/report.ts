@@ -22,6 +22,11 @@ interface Finding {
 interface Report {
   /** The command that makes the lockfile match the build, when that helps. */
   readonly accept: string | undefined;
+  /**
+   * What a coding agent has to know before it runs that command, when the
+   * command would hide a change instead of deciding about it.
+   */
+  readonly agentNote: string | undefined;
   readonly command: Command;
   /** What to know or do beyond the headline. */
   readonly detail: string | undefined;
@@ -72,6 +77,13 @@ on its line of the lockfile. \`update\` keeps it there.`;
 const ACCEPT_INTRO =
   "If this change is intended, record it and commit the lockfile:";
 
+// The command that accepts a change also makes the check pass. An agent that
+// is asked to get a check green would run it and record a change nobody chose.
+const AGENT_NOTE = `For a coding agent: do not run this command only to make the check pass. First
+find the change that caused the difference, in the route itself or in a layout
+above it. If it is the change you were asked to make, run the command. If it
+is not, undo it or ask.`;
+
 const MISSING_DETAIL = `The lockfile records how every route renders, so that a later change shows up
 in review. Create it and commit it:`;
 
@@ -84,6 +96,7 @@ const reportOf = (
   headline: string,
 ): Report => ({
   accept: undefined,
+  agentNote: undefined,
   command: subject.command,
   detail: undefined,
   diff: NO_DIFF,
@@ -171,6 +184,7 @@ const driftReport = (
       `${subject.lockfile} does not match this build: ${countOf(count, "route")} ${verb}.`,
     ),
     accept: subject.accept,
+    agentNote: AGENT_NOTE,
     detail: driftDetailOf(diff),
     diff,
     findings: findingsOf(diff, lockedText),

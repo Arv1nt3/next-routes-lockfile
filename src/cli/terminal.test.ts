@@ -11,6 +11,7 @@ const TONES: readonly Tone[] = [
   "changed",
   "command",
   "failure",
+  "note",
   "removed",
   "success",
 ];

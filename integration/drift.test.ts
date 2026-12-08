@@ -32,7 +32,9 @@ describe("check of an app whose routes changed", () => {
     const run = await runCli(CHECK);
 
     expect(run.stdout.startsWith(DIFFERENCES)).toBe(true);
-    expect(run.stdout.endsWith(`\n  ${ACCEPT}\n`)).toBe(true);
+    expect(run.stdout).toContain(
+      `\n  ${ACCEPT}\n\nFor a coding agent: do not run this command only`,
+    );
     expect(run.code).toBe(EXIT_DIFFERENT);
   });
 
@@ -65,6 +67,9 @@ describe("check of an app whose routes changed", () => {
       status: "drift",
       version: 1,
     });
+    expect(run.stdout).toContain(
+      '"prompt": "`next-routes-lockfile check` failed for this Next.js app.',
+    );
     expect(run.code).toBe(EXIT_DIFFERENT);
   });
 });
@@ -94,8 +99,12 @@ describe("check in GitHub Actions", () => {
     expect(run.stderr).toContain(
       "::error file=fixtures/drift/next-routes.lock,line=4,title=Route removed::",
     );
-    await expect(fs.readFile(summaryFile, "utf8")).resolves.toContain(
+
+    const summary = await fs.readFile(summaryFile, "utf8");
+
+    expect(summary).toContain(
       "| changed | `/pricing` | `static` | `dynamic` |",
     );
+    expect(summary).toContain("<summary>Prompt for a coding agent</summary>");
   });
 });

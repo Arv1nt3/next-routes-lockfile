@@ -3,8 +3,8 @@ import { SUBJECT, buildThatRecords } from "../build/project.fixtures.js";
 import { annotate, publishToGitHub, summarize } from "./github.js";
 import { describe, expect, it, vi } from "vitest";
 import { driftReport, failureReport, matchReport } from "./report.js";
+import { joinSections, renderPrompt } from "./render.js";
 import fs from "node:fs/promises";
-import { joinSections } from "./render.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
 import { recordSystem } from "../cli/system.fixtures.js";
@@ -67,7 +67,7 @@ describe(summarize, () => {
     expect(summarize(DRIFT_REPORT)).toBe(
       joinSections([
         "### next-routes-lockfile",
-        DRIFT_HEADLINE,
+        `**✗ ${DRIFT_HEADLINE}**`,
         [
           "| Change | Route | Recorded | This build |",
           "| --- | --- | --- | --- |",
@@ -77,6 +77,16 @@ describe(summarize, () => {
         ].join("\n"),
         DRIFT_REPORT.detail,
         "```sh\nnpx next-routes-lockfile update\n```",
+        [
+          "<details>",
+          "<summary>Prompt for a coding agent</summary>",
+          "",
+          "````text",
+          renderPrompt(DRIFT_REPORT),
+          "````",
+          "",
+          "</details>",
+        ].join("\n"),
       ]),
     );
   });
@@ -85,7 +95,7 @@ describe(summarize, () => {
     expect.hasAssertions();
 
     expect(summarize(MATCH_REPORT)).toBe(
-      "### next-routes-lockfile\n\nnext-routes.lock matches this build (2 routes).\n",
+      "### next-routes-lockfile\n\n**✓ next-routes.lock matches this build (2 routes).**\n",
     );
   });
 

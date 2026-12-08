@@ -7,7 +7,8 @@ import { inspect } from "node:util";
  * What a piece of the text report means. A terminal shows each meaning in a
  * colour of its own.
  */
-type Tone = "added" | "changed" | "command" | "failure" | "removed" | "success";
+type Tone =
+  "added" | "changed" | "command" | "failure" | "note" | "removed" | "success";
 
 /**
  * Colours a piece of text for the place it is printed to. Where colours do
@@ -58,6 +59,9 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
   );
   return `${present.join(SECTION_BREAK)}\n`;
 };
+
+// Paints nothing: for text that is read as it is, wherever it ends up.
+const plainly: Paint = (text) => text;
 
 const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
   ...diff.changed.map(({ now, was }): ChangeLine => ({
@@ -111,7 +115,21 @@ const renderText = (report: Report, paint: Paint): string =>
     report.accept === undefined
       ? undefined
       : `  ${paint(report.accept, "command")}`,
+    report.agentNote === undefined
+      ? undefined
+      : paint(report.agentNote, "note"),
   ]);
+
+/**
+ * Renders a report as a prompt: text that can be handed to a coding agent as
+ * it is, and that says what the agent has to do about the report.
+ * @param report - The report.
+ * @returns The prompt, or undefined for a report an agent has no part in.
+ */
+const renderPrompt = (report: Report): string | undefined =>
+  report.agentNote === undefined
+    ? undefined
+    : `\`next-routes-lockfile ${report.command}\` failed for this Next.js app. This is its report:${SECTION_BREAK}${renderText(report, plainly).trimEnd()}`;
 
 /**
  * Renders a report as JSON, for scripts and other tools.
@@ -135,6 +153,7 @@ const renderJson = (report: Report): string => {
     detail: report.detail,
     lockfile: report.lockfile,
     message: report.headline,
+    prompt: renderPrompt(report),
     removed: diff.removed.map((route) => ({
       route: route.route,
       was: describeRendering(route),
@@ -175,8 +194,11 @@ export {
   ISSUES_URL,
   describeBug,
   describeUsageError,
+  headlineOf,
   joinSections,
+  plainly,
   renderJson,
+  renderPrompt,
   renderText,
 };
 export type { Paint, Tone };

@@ -84,13 +84,20 @@ decision, so it has to be recorded.
 If this change is intended, record it and commit the lockfile:
 
   npx next-routes-lockfile update
+
+For a coding agent: do not run this command only to make the check pass. First
+find the change that caused the difference, in the route itself or in a layout
+above it. If it is the change you were asked to make, run the command. If it
+is not, undo it or ask.
 ```
+
+The last paragraph is there because the command that accepts a change also makes the check pass. A coding agent that is asked to get a check green would otherwise record a change that nobody chose.
 
 A new route and a removed route fail the check in the same way, as `+ added` and `- removed` lines, so the lockfile always lists the routes the app really has.
 
 On a terminal the result is in colour. In a pipe, a file or a CI log it is the same text without colour codes, and its first line starts with `✓` when the run passed and with `✗` when it did not. The `NO_COLOR` and `FORCE_COLOR` environment variables turn the colours off and on, as in other tools.
 
-In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. It needs no token and posts no comments.
+In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token and posts no comments.
 
 ## Usage
 
@@ -183,13 +190,14 @@ With `--json`, the result is printed as one JSON document on the standard output
   "detail": "How a route renders decides how fast it is…",
   "lockfile": "next-routes.lock",
   "message": "next-routes.lock does not match this build: 3 routes differ.",
+  "prompt": "`next-routes-lockfile check` failed for this Next.js app…",
   "removed": [{ "route": "/legacy", "was": "static" }],
   "status": "drift",
   "version": 1
 }
 ```
 
-`status` is `ok`, `drift`, `missing` (there is no lockfile yet) or `error`. `accept` is the command that records the routes of this build. The `detail` text is shortened in this example.
+`status` is `ok`, `drift`, `missing` (there is no lockfile yet) or `error`. `accept` is the command that records the routes of this build. `prompt` is the whole report as text to hand to a coding agent, present when the routes differ. The `detail` and `prompt` texts are shortened in this example.
 
 ### From code
 

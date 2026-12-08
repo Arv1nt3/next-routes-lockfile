@@ -4,7 +4,9 @@ import {
   describeBug,
   describeUsageError,
   joinSections,
+  plainly,
   renderJson,
+  renderPrompt,
   renderText,
 } from "./render.js";
 import { describe, expect, it, vi } from "vitest";
@@ -17,8 +19,6 @@ vi.setConfig({ testTimeout: 1000 });
 const TWO_ROUTES = 2;
 const MATCH_REPORT = matchReport(SUBJECT, TWO_ROUTES);
 
-// Paints nothing, as for a pipe or a file.
-const plainly: Paint = (text) => text;
 // Shows which meaning every painted part of the text was given.
 const marking: Paint = (text, tone) => `<${tone}>${text}</${tone}>`;
 
@@ -50,6 +50,7 @@ describe(renderText, () => {
         ].join("\n"),
         DRIFT_REPORT.detail,
         "  npx next-routes-lockfile update",
+        DRIFT_REPORT.agentNote,
       ]),
     );
   });
@@ -76,12 +77,37 @@ describe("renderText colours", () => {
     expect(text).toContain("  <command>npx next-routes-lockfile update</");
   });
 
+  it("paints what is meant for a coding agent as a note", () => {
+    expect.hasAssertions();
+
+    expect(renderText(DRIFT_REPORT, marking)).toContain(
+      "\n\n<note>For a coding agent: do not run this",
+    );
+  });
+
   it("paints the headline of a build that matches as a success", () => {
     expect.hasAssertions();
 
     expect(renderText(MATCH_REPORT, marking)).toBe(
       "<success>✓ next-routes.lock matches this build (2 routes).</success>\n",
     );
+  });
+});
+
+describe(renderPrompt, () => {
+  it("hands the whole report, without colours, to a coding agent", () => {
+    expect.hasAssertions();
+
+    expect(renderPrompt(DRIFT_REPORT)).toBe(
+      `\`next-routes-lockfile check\` failed for this Next.js app. This is its report:\n\n${renderText(DRIFT_REPORT, plainly).trimEnd()}`,
+    );
+    expect(renderPrompt(DRIFT_REPORT)).toContain("undo it or ask.");
+  });
+
+  it("gives none for a report that asks nothing of an agent", () => {
+    expect.hasAssertions();
+
+    expect(renderPrompt(MATCH_REPORT)).toBeUndefined();
   });
 });
 
@@ -105,6 +131,7 @@ describe(renderJson, () => {
       detail: DRIFT_REPORT.detail,
       lockfile: "next-routes.lock",
       message: DRIFT_HEADLINE,
+      prompt: renderPrompt(DRIFT_REPORT),
       removed: [{ route: "/legacy", was: "static" }],
       status: "drift",
       version: 1,

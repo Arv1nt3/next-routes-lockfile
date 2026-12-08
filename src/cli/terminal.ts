@@ -15,6 +15,7 @@ const FORMATS: Readonly<Record<Tone, Format>> = {
   changed: "yellow",
   command: "bold",
   failure: ["bold", "red"],
+  note: "dim",
   removed: "red",
   success: ["bold", "green"],
 };

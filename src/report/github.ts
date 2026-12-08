@@ -1,15 +1,17 @@
 import type { Finding, Report } from "./report.js";
+import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
 import type { RouteDiff } from "../core/diff.js";
 import type { System } from "../cli/system.js";
 import { describeRendering } from "../core/lockfile.js";
 import fs from "node:fs/promises";
-import { joinSections } from "./render.js";
 import path from "node:path";
 import { toPosix } from "../shared/files.js";
 
 const TABLE_HEAD =
   "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
 const NOTHING = "";
+// One backtick more than a block of code has, because the prompt quotes code.
+const PROMPT_FENCE = "````";
 
 // GitHub reads a workflow command up to the end of the line, and splits its
 // properties at `,` and `:`. These characters are sent in their escaped form.
@@ -84,21 +86,38 @@ const tableOf = (diff: RouteDiff): string => {
   return rows.length > 0 ? [TABLE_HEAD, ...rows].join("\n") : NOTHING;
 };
 
+// A person reads the table. The prompt is for the agent they hand the failure
+// to, so it stays folded away until they ask for it.
+const promptBlock = (prompt: string): string =>
+  [
+    "<details>",
+    "<summary>Prompt for a coding agent</summary>",
+    "",
+    `${PROMPT_FENCE}text`,
+    prompt,
+    PROMPT_FENCE,
+    "",
+    "</details>",
+  ].join("\n");
+
 /**
  * Renders a report as Markdown for the summary page of a GitHub Actions job.
  * @param report - The report.
  * @returns The Markdown to append to the summary.
  */
-const summarize = (report: Report): string =>
-  joinSections([
+const summarize = (report: Report): string => {
+  const prompt = renderPrompt(report);
+  return joinSections([
     "### next-routes-lockfile",
-    report.headline,
+    `**${headlineOf(report.status, report.headline, plainly)}**`,
     tableOf(report.diff),
     report.detail,
     report.accept === undefined
       ? undefined
       : `\`\`\`sh\n${report.accept}\n\`\`\``,
+    prompt === undefined ? undefined : promptBlock(prompt),
   ]);
+};
 
 /**
  * Shows a report in GitHub Actions: as annotations on the lockfile and on the
