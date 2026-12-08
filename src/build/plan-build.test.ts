@@ -132,7 +132,8 @@ describe("planBuild for an app that cannot be built", () => {
         planBuild({ command, cwd: CWD, projectDir }),
       ).resolves.toStrictEqual({
         failure: {
-          detail: "Older versions do not report how their routes render.",
+          detail:
+            "Older versions do not report how their routes render. Upgrade Next.js to 16.2.0 or newer, then run this again.",
           headline:
             "This app uses Next.js 15.5.4, and next-routes-lockfile needs 16.2.0 or newer.",
         },
