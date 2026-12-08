@@ -66,6 +66,14 @@ describe(warningOf, () => {
       "::warning title=next-routes-lockfile::No answer at 100%25.%0ATry again.\n",
     );
   });
+
+  it("ends the words of an error with a full stop", () => {
+    expect.hasAssertions();
+
+    expect(warningOf("Could not write it. EISDIR: open 'a'")).toBe(
+      "::warning title=next-routes-lockfile::Could not write it. EISDIR: open 'a'.\n",
+    );
+  });
 });
 
 describe(publishToGitHub, () => {

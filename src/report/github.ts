@@ -75,14 +75,20 @@ const annotate = (report: Report, file: string): string => {
   return `${annotations.join("\n")}\n`;
 };
 
+// A warning often ends with the words of an error, such as one of the file
+// system, which has no full stop of its own.
+const FULL_STOP = ".";
+const asSentence = (text: string): string =>
+  text.endsWith(FULL_STOP) ? text : `${text}${FULL_STOP}`;
+
 /**
  * Writes a warning for the log of a GitHub Actions job. It is for what went
  * wrong beside the check itself, and never changes how the run ends.
  * @param text - What went wrong.
- * @returns The workflow command to print.
+ * @returns The workflow command to print, which ends as a sentence.
  */
 const warningOf = (text: string): string =>
-  `::warning title=next-routes-lockfile::${escapeMessage(text)}\n`;
+  `::warning title=next-routes-lockfile::${escapeMessage(asSentence(text))}\n`;
 
 /**
  * Gives the paths of a lockfile and of the folder the command ran in as

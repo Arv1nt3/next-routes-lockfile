@@ -95,7 +95,7 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
     await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
 
     expect(job.recorded.errors()).toMatch(
-      /^::warning title=next-routes-lockfile::Could not write the summary of the job\. E[A-Z]+: .+\n$/u,
+      /^::warning title=next-routes-lockfile::Could not write the summary of the job\. E[A-Z]+: .+[^.]\.\n$/u,
     );
   });
 });
