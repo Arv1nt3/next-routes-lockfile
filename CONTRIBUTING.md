@@ -101,7 +101,7 @@ There is no changelog file. The [releases](https://github.com/Arv1nt3/next-route
 A maintainer makes a release in two steps:
 
 1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in the example of the README. A test fails while they differ.
-2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs the gate, publishes the package to npm, and creates the tag and the release.
+2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs every job of CI on that commit, builds the package once, publishes that file to npm, and creates the tag and the release.
 
 ## Reporting a bug
 
