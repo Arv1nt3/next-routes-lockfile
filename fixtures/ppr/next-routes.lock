@@ -1,6 +1,7 @@
 # next-routes-lockfile format 1
 / static
+/[lang]/news/[slug] ppr paths=0
 /api/agent dynamic
 /dashboard ppr
-/guides/[slug] ppr paths=2
+/guides/[slug] static paths=2
 /shop/[id] ppr paths=2

@@ -97,7 +97,7 @@ describe("loadAdapter recording", () => {
 
     const run = await startRun();
     const adapter = await loadAdapter(run.environment);
-    const pages = functionsOf("/en/about", "/fr/about");
+    const pages = functionsOf("/about", "/en/about", "/fr/about");
     await adapter.onBuildComplete({
       ...run.context,
       config: { i18n: { locales: ["en", "fr"] } },

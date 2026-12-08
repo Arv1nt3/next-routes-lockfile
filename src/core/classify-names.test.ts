@@ -188,10 +188,69 @@ describe("classifyRoutes routes that are really at /index", () => {
     expect.hasAssertions();
 
     const build = buildOf({
-      appPages: [functionOf("/index")],
-      prerenders: [prerenderOf("/index", NEVER)],
+      appPages: [functionOf("/index"), functionOf("/index/index.rsc")],
+      prerenders: [
+        prerenderOf("/index", NEVER),
+        prerenderOf("/index/index.rsc", NEVER, "/index"),
+      ],
     });
 
     expect(classifyRoutes(build)).toStrictEqual([routeOf("/index", "static")]);
+  });
+});
+
+describe("classifyRoutes names that look like something else", () => {
+  it("keeps a page of the App Router at `/404` or `/500`", () => {
+    expect.hasAssertions();
+
+    const build = buildOf({
+      appPages: [functionOf("/404"), functionOf("/500")],
+      pages: [functionOf("/_error")],
+      prerenders: [prerenderOf("/500", NEVER)],
+      staticFiles: [staticFileOf("/404", "server", "pages", "404.html")],
+    });
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf("/404", "dynamic"),
+      routeOf("/500", "static"),
+    ]);
+  });
+
+  it("leaves out the error pages that the Pages Router renders itself", () => {
+    expect.hasAssertions();
+
+    const build = buildOf(
+      {
+        pages: [
+          functionOf("/404"),
+          functionOf("/en/404"),
+          functionOf("/_error"),
+          functionOf("/en/_error"),
+        ],
+        prerenders: [prerenderOf("/en/404", NEVER, "/404")],
+      },
+      LOCALES,
+    );
+
+    expect(classifyRoutes(build)).toStrictEqual([]);
+  });
+
+  it("keeps a route handler whose name ends in .rsc", () => {
+    expect.hasAssertions();
+
+    const build = buildOf(
+      {
+        appPages: [mounted("/"), mounted("/index.rsc")],
+        appRoutes: [mounted("/data.rsc"), mounted("/data.rsc.rsc")],
+        prerenders: [prerenderOf("/data.rsc", every(ONE_MINUTE))],
+      },
+      NO_LOCALES,
+      BASE_PATH,
+    );
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf("/", "dynamic"),
+      routeOf("/data.rsc", "isr", { revalidate: spanOf(ONE_MINUTE) }),
+    ]);
   });
 });

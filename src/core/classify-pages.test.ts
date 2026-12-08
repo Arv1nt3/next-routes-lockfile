@@ -2,6 +2,7 @@ import {
   NEVER,
   buildOf,
   every,
+  functionOf,
   functionsOf,
   placeholderOf,
   prerenderOf,
@@ -70,20 +71,24 @@ describe("classifyRoutes static file locations", () => {
 });
 
 describe("classifyRoutes files that are not routes", () => {
-  it("ignores assets, public files and payload files", () => {
+  it("ignores assets, public files and the payload files of pages", () => {
     expect.hasAssertions();
 
     const build = buildOf({
+      pages: [functionOf("/legacy")],
       staticFiles: [
         staticFileOf("/_next/static/chunks/a.js", "static", "chunks", "a.js"),
         staticFileOf("/robots.txt", "..", "public", "robots.txt"),
         staticFileOf("/legacy.rsc", "server", "rsc-fallback.json"),
-        staticFileOf("/about.rsc", "server", "app", "about.rsc"),
+        staticFileOf("/old", "server", "pages", "old.html"),
         staticFileOf("/old.rsc", "server", "pages", "old.rsc"),
       ],
     });
 
-    expect(classifyRoutes(build)).toStrictEqual([]);
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf("/legacy", "dynamic"),
+      routeOf("/old", "static"),
+    ]);
   });
 });
 
@@ -203,6 +208,35 @@ describe("classifyRoutes locale-like segments", () => {
       routeOf("/en-gb/about", "dynamic"),
       routeOf("/english", "dynamic"),
       routeOf("/french", "static"),
+    ]);
+  });
+});
+
+describe("classifyRoutes folders named like a locale", () => {
+  it("keeps a page in a folder named like a locale under its own route", () => {
+    expect.hasAssertions();
+
+    const build = buildOf(
+      {
+        pages: [
+          functionOf("/fr/offers"),
+          functionOf("/en/fr/offers"),
+          functionOf("/fr/fr/offers"),
+          functionOf("/fr/news"),
+          functionOf("/en/fr/news"),
+          functionOf("/fr/fr/news"),
+        ],
+        prerenders: [
+          prerenderOf("/en/fr/news", every(THIRTY_SECONDS), "/fr/news"),
+          prerenderOf("/fr/fr/news", every(THIRTY_SECONDS), "/fr/news"),
+        ],
+      },
+      LOCALES,
+    );
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf("/fr/news", "isr", { revalidate: spanOf(THIRTY_SECONDS) }),
+      routeOf("/fr/offers", "dynamic"),
     ]);
   });
 

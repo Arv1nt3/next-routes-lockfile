@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   hasDynamicSegment,
   isPublicRoute,
-  isRouteName,
+  pathTestOf,
+  routeTestOf,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
 } from "./route-names.js";
+import type { Router } from "./route-names.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -25,42 +27,111 @@ interface Localized extends Naming {
 
 const LOCALES = ["en", "fr"];
 
-describe(isRouteName, () => {
+describe(routeTestOf, () => {
+  const isRoute = routeTestOf([
+    "/",
+    "/blog",
+    "/index",
+    "/feed.rsc",
+    "/feed.rsc.rsc",
+  ]);
+
   it.each(["/", "/blog/[slug]", "/a.rsc/b", "/_next/static/chunk"])(
     "takes %s for a route",
     (name) => {
       expect.hasAssertions();
-      expect(isRouteName(name)).toBe(true);
+      expect(isRoute(name)).toBe(true);
     },
   );
 
   it.each([
     "/blog.rsc",
     "/blog/a.segments/_tree.segment.rsc",
+    String.raw`\blog\a.segments\_tree.segment.rsc`,
     "/_next/data/build-id/blog.json",
     "/docs/_next/data/build-id/blog.json",
   ])("takes %s for a payload of a route", (name) => {
     expect.hasAssertions();
-    expect(isRouteName(name)).toBe(false);
+    expect(isRoute(name)).toBe(false);
+  });
+
+  it("takes a name that ends in .rsc for a route when no page has that payload", () => {
+    expect.hasAssertions();
+    expect(isRoute("/feed.rsc")).toBe(true);
+    expect(isRoute("/feed.rsc.rsc")).toBe(false);
+    expect(isRoute("/other.segments.rsc")).toBe(true);
+  });
+
+  it("knows the payloads of the home page and of a page at /index", () => {
+    expect.hasAssertions();
+    expect(isRoute("/index.rsc")).toBe(false);
+    expect(isRoute("/index/index.rsc")).toBe(false);
+    expect(routeTestOf(["/"])("/index.rsc")).toBe(false);
+    expect(routeTestOf(["/about"])("/index.rsc")).toBe(true);
   });
 });
 
 describe(isPublicRoute, () => {
-  it.each(["/404", "/500", "/_error", "/_global-error", "/_not-found"])(
-    "leaves out %s, which Next.js adds on its own",
-    (route) => {
+  it.each<[string, Router | undefined]>([
+    ["/404", "pages"],
+    ["/500", "pages"],
+    ["/_error", "pages"],
+    ["/_global-error", "app"],
+    ["/_not-found", "app"],
+    ["/404", undefined],
+    ["/500", undefined],
+    ["/_error", undefined],
+    ["/_global-error", undefined],
+    ["/_not-found", undefined],
+  ])(
+    "leaves out %s of the router %s, which Next.js adds on its own",
+    (route, router) => {
       expect.hasAssertions();
-      expect(isPublicRoute(route)).toBe(false);
+      expect(isPublicRoute(route, router)).toBe(false);
     },
   );
 
-  it.each(["/", "/about", "/404/help", "/errors/_error"])(
-    "keeps %s",
-    (route) => {
-      expect.hasAssertions();
-      expect(isPublicRoute(route)).toBe(true);
-    },
-  );
+  it.each<[string, Router | undefined]>([
+    ["/", "app"],
+    ["/about", "pages"],
+    ["/404/help", undefined],
+    ["/errors/_error", "pages"],
+    ["/404", "app"],
+    ["/500", "app"],
+    ["/_not-found", "pages"],
+  ])("keeps %s of the router %s", (route, router) => {
+    expect.hasAssertions();
+    expect(isPublicRoute(route, router)).toBe(true);
+  });
+});
+
+describe(pathTestOf, () => {
+  it.each<[string, string]>([
+    ["/blog/[slug]", "/blog/a"],
+    ["/blog/[slug]", "/en/blog/a"],
+    ["/docs/[...parts]", "/docs/a/b"],
+    ["/shop/[[...filters]]", "/shop"],
+    ["/[lang]/news/[slug]", "/en/news/first"],
+    ["/feed/(..)photo/[id]", "/feed/(..)photo/1"],
+    ["/blog/[slug]", "/blog/[draft]"],
+    ["/about", "/about"],
+    ["/about", "/en/about"],
+  ])("takes %s rendered as %s for a path", (route, id) => {
+    expect.hasAssertions();
+    expect(pathTestOf(route)(id)).toBe(true);
+  });
+
+  it.each<[string, string]>([
+    ["/blog/[slug]", "/blog/[slug]"],
+    ["/blog/[slug]", "/en/blog/[slug]"],
+    ["/docs/[...parts]", "/docs/[...parts]"],
+    ["/shop/[[...filters]]", "/shop/[[...filters]]"],
+    ["/[lang]/news/[slug]", "/en/news/[slug]"],
+    ["/[lang]/news/[slug]", "/[lang]/news/first"],
+  ])("takes %s listed as %s for the route itself", (route, id) => {
+    expect.hasAssertions();
+    expect(pathTestOf(route)(id)).toBe(false);
+  });
 });
 
 describe(hasDynamicSegment, () => {

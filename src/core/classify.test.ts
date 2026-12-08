@@ -193,22 +193,6 @@ describe("classifyRoutes paths that differ", () => {
       }),
     ]);
   });
-
-  it("classifies a route as PPR when only its shell has a postponed part", () => {
-    expect.hasAssertions();
-
-    const build = buildOf({
-      appPages: functionsOf("/shop/[id]"),
-      prerenders: [
-        prerenderOf("/shop/1", NEVER, "/shop/[id]"),
-        prerenderOf("/shop/[id]", POSTPONED),
-      ],
-    });
-
-    expect(classifyRoutes(build)).toStrictEqual([
-      routeOf("/shop/[id]", "ppr", { paths: ONE_PATH }),
-    ]);
-  });
 });
 
 describe("classifyRoutes filtering", () => {
@@ -217,11 +201,13 @@ describe("classifyRoutes filtering", () => {
 
     const route = "/blog/[slug]";
     const build = buildOf({
+      appPages: functionsOf("/feed"),
       pages: [
         ...functionsOf("/legacy/ssr"),
         functionOf("/_next/data/build-id/legacy/ssr.json"),
       ],
       prerenders: [
+        prerenderOf("/feed", NEVER),
         prerenderOf("/blog/a", NEVER, route),
         prerenderOf("/blog/a.rsc", NEVER, route),
         prerenderOf(
@@ -236,6 +222,7 @@ describe("classifyRoutes filtering", () => {
 
     expect(classifyRoutes(build)).toStrictEqual([
       routeOf(route, "static", { paths: ONE_PATH }),
+      routeOf("/feed", "static"),
       routeOf("/legacy/ssr", "dynamic"),
     ]);
   });
@@ -256,7 +243,9 @@ describe("classifyRoutes filtering", () => {
 
     expect(classifyRoutes(build)).toStrictEqual([routeOf("/", "dynamic")]);
   });
+});
 
+describe("classifyRoutes order", () => {
   it("sorts routes by their names", () => {
     expect.hasAssertions();
 

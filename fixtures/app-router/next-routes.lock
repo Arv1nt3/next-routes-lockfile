@@ -1,10 +1,12 @@
 # next-routes-lockfile format 1
 / static
+/404 dynamic
 /account dynamic
 /api/echo dynamic
 /api/edge dynamic
 /api/health static
 /blog/[slug] static paths=2
+/data.rsc static
 /docs/[...parts] dynamic
 /edge dynamic
 /feed.xml isr revalidate=3600

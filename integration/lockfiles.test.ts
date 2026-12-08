@@ -10,10 +10,10 @@ interface Case {
 
 describe("check against the committed lockfile of a fixture", () => {
   it.each<Case>([
-    { fixture: "app-router", routes: 14 },
-    { fixture: "ppr", routes: 5 },
+    { fixture: "app-router", routes: 16 },
+    { fixture: "ppr", routes: 6 },
     { fixture: "pages-router", routes: 11 },
-    { fixture: "i18n", routes: 6 },
+    { fixture: "i18n", routes: 8 },
     { fixture: "base-path", routes: 8 },
     { fixture: "custom-dist-dir", routes: 3 },
   ])("passes for $fixture", async ({ fixture, routes }) => {
