@@ -1,13 +1,14 @@
 import type { Invocation, RunRequest } from "./args.js";
+import type { StartingSystem, System } from "./system.js";
 import { USAGE, parseInvocation } from "./args.js";
 import {
   describeBug,
   describeUsageError,
+  headlineOf,
   renderJson,
   renderText,
 } from "../report/render.js";
 import type { Report } from "../report/report.js";
-import type { System } from "./system.js";
 import { VERSION } from "./version.js";
 import { commentOnPullRequest } from "../report/comment.js";
 import { examine } from "./examine.js";
@@ -43,10 +44,19 @@ const execute = async (
   return exitCodeOf(report);
 };
 
+// A build and its lockfile are found from the folder the command was run in,
+// so without that folder there is nothing to run.
+const refuseWithoutFolder = (system: StartingSystem): number => {
+  system.stderr.write(
+    `${headlineOf("error", "The current folder no longer exists.", system.stderr.paint)}\nIt was deleted or moved after the shell went into it. Go to the folder of the app with \`cd\`, then run this again.\n`,
+  );
+  return EXIT_ERROR;
+};
+
 // Answers a command line that asks for no build.
 const answer = (
   invocation: Exclude<Invocation, RunRequest>,
-  system: System,
+  system: StartingSystem,
 ): number => {
   if (invocation.kind === "invalid") {
     system.stderr.write(
@@ -67,13 +77,17 @@ const answer = (
  */
 const run = async (
   argv: readonly string[],
-  system: System,
+  system: StartingSystem,
 ): Promise<number> => {
   try {
     const invocation = parseInvocation(argv);
-    return invocation.kind === "run"
-      ? await execute(invocation, system)
-      : answer(invocation, system);
+    if (invocation.kind !== "run") {
+      return answer(invocation, system);
+    }
+    const { cwd } = system;
+    return cwd === undefined
+      ? refuseWithoutFolder(system)
+      : await execute(invocation, { ...system, cwd });
   } catch (error) {
     system.stderr.write(describeBug(error, system.stderr.paint));
     return EXIT_ERROR;

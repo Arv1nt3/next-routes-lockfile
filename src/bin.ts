@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { callGitHub } from "./report/github-api.js";
+import { currentFolder } from "./cli/current-folder.js";
 import { outputOf } from "./cli/terminal.js";
 import process from "node:process";
 import { run } from "./cli/cli.js";
@@ -10,7 +11,7 @@ const FIRST_ARGUMENT = 2;
 
 const exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   build: runBuild,
-  cwd: process.cwd(),
+  cwd: currentFolder(),
   environment: process.env,
   github: callGitHub,
   stderr: outputOf("stderr"),

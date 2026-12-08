@@ -22,4 +22,13 @@ interface System {
   readonly stdout: Output;
 }
 
-export type { Output, System };
+/**
+ * The system as the command line finds it when it starts. Its folder can be
+ * gone: a shell stays in a folder that another program deleted.
+ */
+interface StartingSystem extends Omit<System, "cwd"> {
+  /** The folder the command line was run in; undefined when it is gone. */
+  readonly cwd: string | undefined;
+}
+
+export type { Output, StartingSystem, System };

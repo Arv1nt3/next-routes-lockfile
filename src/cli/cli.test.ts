@@ -3,7 +3,6 @@ import { buildThatRecords, makeProject } from "../build/project.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "../shared/environment.js";
 import type { RecordedSystem } from "./system.fixtures.js";
-import { USAGE } from "./args.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { recordSystem } from "./system.fixtures.js";
@@ -31,39 +30,6 @@ const appWith = async (
   }
   return recordSystem(projectDir, buildThatRecords(BUILT_TEXT), environment);
 };
-
-describe("run without a build", () => {
-  it("prints how the command is used", async () => {
-    expect.hasAssertions();
-
-    const app = await appWith();
-
-    await expect(run(["--help"], app.system)).resolves.toBe(0);
-    expect(app.output()).toBe(USAGE);
-    expect(app.builds).toHaveLength(0);
-  });
-
-  it("prints the version", async () => {
-    expect.hasAssertions();
-
-    const app = await appWith();
-
-    await expect(run(["--version"], app.system)).resolves.toBe(0);
-    expect(app.output()).toMatch(/^\d+\.\d+\.\d+\n$/u);
-  });
-
-  it("explains a command line it cannot read and points at the help", async () => {
-    expect.hasAssertions();
-
-    const app = await appWith();
-
-    await expect(run(["build"], app.system)).resolves.toBe(EXIT_ERROR);
-    expect(app.errors()).toBe(
-      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
-    );
-    expect(app.output()).toBe("");
-  });
-});
 
 describe("run check", () => {
   it("passes when the build has the routes of the lockfile", async () => {

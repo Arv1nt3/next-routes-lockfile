@@ -1,0 +1,73 @@
+import { buildThatRecords, makeProject } from "../build/project.fixtures.js";
+import { describe, expect, it, vi } from "vitest";
+import type { RecordedSystem } from "./system.fixtures.js";
+import { USAGE } from "./args.js";
+import { recordSystem } from "./system.fixtures.js";
+import { run } from "./cli.js";
+
+vi.setConfig({ testTimeout: 5000 });
+
+const EXIT_ERROR = 2;
+
+// An app whose build would record nothing: these command lines build nothing.
+const appWith = async (): Promise<RecordedSystem> =>
+  recordSystem(await makeProject(), buildThatRecords());
+
+describe("run without a build", () => {
+  it("prints how the command is used", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+
+    await expect(run(["--help"], app.system)).resolves.toBe(0);
+    expect(app.output()).toBe(USAGE);
+    expect(app.builds).toHaveLength(0);
+  });
+
+  it("prints the version", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+
+    await expect(run(["--version"], app.system)).resolves.toBe(0);
+    expect(app.output()).toMatch(/^\d+\.\d+\.\d+\n$/u);
+  });
+
+  it("explains a command line it cannot read and points at the help", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+
+    await expect(run(["build"], app.system)).resolves.toBe(EXIT_ERROR);
+    expect(app.errors()).toBe(
+      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
+    );
+    expect(app.output()).toBe("");
+  });
+});
+
+describe("run in a folder that is gone", () => {
+  it("still prints the help and the version", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+    const system = { ...app.system, cwd: undefined };
+
+    await expect(run(["--help"], system)).resolves.toBe(0);
+    await expect(run(["--version"], system)).resolves.toBe(0);
+    expect(app.output()).toMatch(/^Usage: [^]+\n\d+\.\d+\.\d+\n$/u);
+  });
+
+  it("says that the folder is gone instead of building", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+    const system = { ...app.system, cwd: undefined };
+
+    await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
+    expect(app.errors()).toBe(
+      "✗ The current folder no longer exists.\nIt was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.\n",
+    );
+    expect(app.builds).toHaveLength(0);
+  });
+});
