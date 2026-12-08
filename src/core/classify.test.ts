@@ -257,7 +257,7 @@ describe("classifyRoutes filtering", () => {
     expect(classifyRoutes(build)).toStrictEqual([routeOf("/", "dynamic")]);
   });
 
-  it("sorts routes and encodes whitespace in their names", () => {
+  it("sorts routes by their names", () => {
     expect.hasAssertions();
 
     const build = buildOf({ appPages: functionsOf("/b", "/my page", "/a") });
@@ -265,7 +265,7 @@ describe("classifyRoutes filtering", () => {
     expect(classifyRoutes(build).map((route) => route.route)).toStrictEqual([
       "/a",
       "/b",
-      "/my%20page",
+      "/my page",
     ]);
   });
 });

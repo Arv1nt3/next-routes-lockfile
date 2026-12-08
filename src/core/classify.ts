@@ -8,7 +8,6 @@ import {
   hasDynamicSegment,
   isPublicRoute,
   isRouteName,
-  toRouteName,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
@@ -176,7 +175,7 @@ const classify = (evidence: Evidence, build: BuildResult): Route => {
     mode: modeOf(evidence, revalidate),
     paths: countPaths(evidence, build.locales),
     revalidate,
-    route: toRouteName(evidence.route),
+    route: evidence.route,
   };
 };
 

@@ -1,6 +1,6 @@
+import type { Revalidate, Route } from "./lockfile.js";
 import { describe, expect, it, vi } from "vitest";
 import { parseLockfile, serializeLockfile } from "./lockfile.js";
-import type { Route } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -8,6 +8,12 @@ const HEADER = "# next-routes-lockfile format 1";
 const FIVE_MINUTES = 300;
 const ONE_MINUTE = 60;
 const TWELVE_PATHS = 12;
+const A_QUARTER = 0.25;
+const HALF_A_SECOND = 0.5;
+const NINETY_AND_THREE_QUARTERS = 90.75;
+const NINETY_AND_A_HALF = 90.5;
+const SEXTILLION = 1e21;
+const FRACTION_OF_A_MICROSECOND = 1.5e-7;
 
 const home: Route = {
   mode: "static",
@@ -117,6 +123,68 @@ describe(parseLockfile, () => {
   });
 });
 
+describe("revalidation times that are not whole seconds", () => {
+  it.each([
+    ["half a second", "0.5", HALF_A_SECOND],
+    ["a minute and a half", "90.5", NINETY_AND_A_HALF],
+    ["a time too long to write out", "1e+21", SEXTILLION],
+    ["a time too short to write out", "1.5e-7", FRACTION_OF_A_MICROSECOND],
+  ])("writes %s as %s and reads it back", (_name, text, seconds) => {
+    expect.hasAssertions();
+
+    const route: Route = {
+      ...blog,
+      revalidate: { max: seconds, min: seconds },
+    };
+    const written = serializeLockfile([route]);
+
+    expect(written).toBe(
+      `${HEADER}\n/blog/[slug] isr revalidate=${text} paths=12\n`,
+    );
+    expect(parseLockfile(written)).toStrictEqual({ ok: true, routes: [route] });
+  });
+
+  it.each<readonly [string, Revalidate]>([
+    ["0.5..1e+21", { max: SEXTILLION, min: HALF_A_SECOND }],
+    ["0.25..90.75", { max: NINETY_AND_THREE_QUARTERS, min: A_QUARTER }],
+  ])("reads the range %s between two such times", (range, revalidate) => {
+    expect.hasAssertions();
+
+    const text = `${HEADER}
+/blog/[slug] isr revalidate=${range} paths=12
+`;
+
+    expect(parseLockfile(text)).toStrictEqual({
+      ok: true,
+      routes: [{ ...blog, revalidate }],
+    });
+    expect(serializeLockfile([{ ...blog, revalidate }])).toBe(text);
+  });
+});
+
+describe("routes with white space in their names", () => {
+  it("writes the white space encoded, so the route stays one field", () => {
+    expect.hasAssertions();
+
+    const route: Route = { ...home, route: "/my page/a\tb c" };
+
+    expect(serializeLockfile([route])).toBe(
+      `${HEADER}\n/my%20page/a%09b%20c static\n`,
+    );
+  });
+
+  it("reads such a route back in its encoded form", () => {
+    expect.hasAssertions();
+
+    const written = serializeLockfile([{ ...home, route: "/my page" }]);
+
+    expect(parseLockfile(written)).toStrictEqual({
+      ok: true,
+      routes: [{ ...home, route: "/my%20page" }],
+    });
+  });
+});
+
 describe("parseLockfile header problems", () => {
   it("rejects a file without the header", () => {
     expect.hasAssertions();
@@ -165,6 +233,17 @@ describe("parseLockfile line problems", () => {
     ["a route that does not start with a slash", "about static"],
     ["details in the wrong order", "/a isr paths=2 revalidate=60"],
     ["a revalidate value that is not a number", "/a isr revalidate=soon"],
+    ["a revalidate value that ends in a point", "/a isr revalidate=90."],
+    ["a revalidate value that starts with a point", "/a isr revalidate=.5"],
+    ["a revalidate value with two points", "/a isr revalidate=1.5.5"],
+    ["a revalidate value below zero", "/a isr revalidate=-5"],
+    ["an exponent without a sign", "/a isr revalidate=1e21"],
+    ["an exponent without digits", "/a isr revalidate=1e+"],
+    ["an exponent in capitals", "/a isr revalidate=1E+21"],
+    ["a range with three points", "/a isr revalidate=1...2"],
+    ["a range without an end", "/a isr revalidate=1.."],
+    ["a range that ends in a point", "/a isr revalidate=1..2."],
+    ["a range that ends in a bare exponent", "/a isr revalidate=1..2e+"],
     ["a path count that is not a number", "/a static paths=many"],
     ["a path count with two stars", "/a static paths=**"],
     ["a path count with a number and a star", "/a static paths=2*"],
@@ -178,7 +257,7 @@ describe("parseLockfile line problems", () => {
       problem: {
         line: 3,
         reason:
-          'expected "<route> <mode> [revalidate=<seconds>] [paths=<count or *>]"',
+          'expected "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]"',
       },
     });
   });

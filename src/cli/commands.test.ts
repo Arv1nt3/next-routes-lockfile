@@ -168,7 +168,7 @@ describe(check, () => {
 
     await expect(check(target, recordingOf([PRICING]))).resolves.toMatchObject({
       headline:
-        'Cannot read next-routes.lock:4: expected "<route> <mode> [revalidate=<seconds>] [paths=<count or *>]".',
+        'Cannot read next-routes.lock:4: expected "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]".',
       status: "error",
     });
   });

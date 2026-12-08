@@ -3,7 +3,6 @@ import {
   hasDynamicSegment,
   isPublicRoute,
   isRouteName,
-  toRouteName,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
@@ -143,16 +142,4 @@ describe(withoutIndex, () => {
       expect(withoutIndex(name)).toBe(name);
     },
   );
-});
-
-describe(toRouteName, () => {
-  it("encodes every white space, so the route stays one field of a line", () => {
-    expect.hasAssertions();
-    expect(toRouteName("/a b\tc d")).toBe("/a%20b%09c%20d");
-  });
-
-  it("leaves a route without white space as it is", () => {
-    expect.hasAssertions();
-    expect(toRouteName("/blog/[slug]")).toBe("/blog/[slug]");
-  });
 });

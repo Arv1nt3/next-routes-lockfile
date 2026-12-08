@@ -15,7 +15,6 @@ const DATA_ROUTE_MARKER = "/_next/data/";
 const DYNAMIC_SEGMENT_START = "[";
 const INDEX = "/index";
 const ROOT = "/";
-const WHITESPACE = /\s/gu;
 
 // Takes a leading part off a name: `/docs` off `/docs/news` leaves `/news`,
 // and off `/docs` it leaves `/`. A name that does not start with that part
@@ -88,20 +87,10 @@ const withoutLocale = (name: string, locales: readonly string[]): string =>
 const withoutIndex = (name: string): string =>
   hasDynamicSegment(name) ? name : (withoutPrefix(name, INDEX) ?? name);
 
-/**
- * Makes a route fit on a line of a lockfile. A line separates its fields with
- * spaces, so a route cannot hold any.
- * @param route - The route.
- * @returns The route with its white space percent-encoded.
- */
-const toRouteName = (route: string): string =>
-  route.replaceAll(WHITESPACE, (space) => encodeURIComponent(space));
-
 export {
   hasDynamicSegment,
   isPublicRoute,
   isRouteName,
-  toRouteName,
   withoutBasePath,
   withoutIndex,
   withoutLocale,

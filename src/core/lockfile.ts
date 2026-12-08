@@ -51,10 +51,14 @@ const HEADER_INDEX = 0;
 const FIRST_LINE = 1;
 const COMMENT_PREFIX = "#";
 const LINE_BREAK = /\r?\n/u;
+const WHITESPACE = /\s/gu;
 const ROUTE_LINE_SHAPE =
-  "<route> <mode> [revalidate=<seconds>] [paths=<count or *>]";
+  "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
+// Seconds are a number as JavaScript writes it, such as `300`, `0.5` or
+// `1e+21`: Next.js takes any number for a revalidation time, not only a
+// whole one, and a build has to be able to read back what it recorded.
 const ROUTE_LINE =
-  /^(?<route>\/\S*) (?<mode>\S+)(?: revalidate=(?<min>\d+)(?:\.\.(?<max>\d+))?)?(?: paths=(?<paths>\d+|\*))?$/u;
+  /^(?<route>\/\S*) (?<mode>\S+)(?: revalidate=(?<min>\d+(?:\.\d+)?(?:e[+-]\d+)?)(?:\.\.(?<max>\d+(?:\.\d+)?(?:e[+-]\d+)?))?)?(?: paths=(?<paths>\d+|\*))?$/u;
 // Capture group positions in ROUTE_LINE. Groups are read by position because
 // a match always has every position, while the type of named groups does not
 // say so.
@@ -86,12 +90,18 @@ const describeRendering = (route: Route): string => {
   return parts.join(" ");
 };
 
+// A line separates its fields with spaces, so a route cannot hold any. It is
+// written, and later read back, with its white space percent-encoded.
+const encodeRoute = (route: string): string =>
+  route.replaceAll(WHITESPACE, (space) => encodeURIComponent(space));
+
 const serializeRoute = (route: Route): string =>
-  `${route.route} ${describeRendering(route)}`;
+  `${encodeRoute(route.route)} ${describeRendering(route)}`;
 
 /**
  * Renders routes as lockfile text. Lines are sorted, so the same routes always
- * give the same bytes.
+ * give the same bytes. White space in the name of a route is percent-encoded,
+ * and the route is read back in that form.
  * @param routes - The routes of one build, in any order.
  * @returns The lockfile text, ending in a newline.
  */
