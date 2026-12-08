@@ -17,7 +17,7 @@ const readAdapterReport = async (distDir: string): Promise<unknown> => {
   return report;
 };
 
-describe("an app that already has an adapter", () => {
+describe("an app whose next.config wraps its adapter", () => {
   it("keeps an adapter set in next.config working, through withRoutesLockfile", async () => {
     expect.hasAssertions();
 
@@ -33,6 +33,25 @@ describe("an app that already has an adapter", () => {
     });
   });
 
+  it("does the same for a next.config that exports a function", async () => {
+    expect.hasAssertions();
+
+    const distDir = path.join(fixtureDir("existing-adapter"), ".next");
+    await fs.rm(distDir, { force: true, recursive: true });
+    const run = await runCli(["check", "--dir", "fixtures/existing-adapter"], {
+      environment: { FIXTURE_CONFIG_FUNCTION: "1" },
+    });
+
+    expect(run.stdout).toBe(
+      "✓ fixtures/existing-adapter/next-routes.lock matches this build (2 routes).\n",
+    );
+    await expect(readAdapterReport(distDir)).resolves.toMatchObject({
+      poweredByHeader: false,
+    });
+  });
+});
+
+describe("an app whose adapter is not wrapped in next.config", () => {
   it("keeps an adapter set with NEXT_ADAPTER_PATH working", async () => {
     expect.hasAssertions();
 

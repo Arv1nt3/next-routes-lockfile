@@ -252,7 +252,7 @@ export default withRoutesLockfile({
 });
 ```
 
-`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it.
+`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it. A config that is a function, plain or `async`, is wrapped the same way: `withRoutesLockfile(async (phase) => ({ … }))`.
 
 ### JSON output
 
@@ -308,7 +308,6 @@ Only what Next.js has reported since 16.2.0 is used, so the fixtures of this rep
 - **Static exports have nothing to lock.** With `output: "export"` every route is static and Next.js already fails the build when one cannot be. `next-routes-lockfile` says so and exits with 2.
 - **Fallback behaviour is not recorded.** For a route with dynamic segments, the lockfile has the paths rendered at build time, not what happens for the other paths (`dynamicParams`, or `fallback` in the Pages Router).
 - **Some things are not routes.** The proxy, redirects, rewrites, headers, the runtime of a route and the size of a prerendered shell are not recorded.
-- **`withRoutesLockfile` takes a config object.** A config written as a function has to call it on the object that it returns.
 - **Builds on a hosting platform are not tested.** A platform may attach an adapter of its own during its build. Run `check` in CI.
 
 ## Why not `dynamic = "error"` or `ensureStatic`?

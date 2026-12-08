@@ -11,6 +11,27 @@ interface AdapterConfig {
 }
 
 /**
+ * A `next.config` that is a function: Next.js calls it with the phase of the
+ * run and takes what it returns, or what that resolves to, as the config.
+ */
+type ConfigFunction<
+  Context extends readonly unknown[],
+  Config extends AdapterConfig,
+> = (...context: Context) => Config | Promise<Config>;
+
+// The adapter is loaded later in this same process, so the environment is
+// how it learns which adapter to wrap.
+const wrapAdapterOf = <Config extends AdapterConfig>(
+  config: Config,
+): Config => {
+  if (config.adapterPath === undefined) {
+    return config;
+  }
+  env[INNER_ADAPTER_VARIABLE] = config.adapterPath;
+  return { ...config, adapterPath: ADAPTER_PATH };
+};
+
+/**
  * Lets next-routes-lockfile record routes in a project whose `next.config` sets
  * `adapterPath`.
  *
@@ -27,23 +48,27 @@ interface AdapterConfig {
  * export default withRoutesLockfile({
  *   adapterPath: fileURLToPath(new URL("./my-adapter.mjs", import.meta.url)),
  * });
- * @param config - The Next.js config.
+ * @param config - The Next.js config, or the function that returns it.
  * @returns The config to export.
  */
-const withRoutesLockfile = <Config extends AdapterConfig>(
+function withRoutesLockfile<Config extends AdapterConfig>(
   config: Config,
-): Config => {
-  if (
-    env[SNAPSHOT_FILE_VARIABLE] === undefined ||
-    config.adapterPath === undefined
-  ) {
+): Config;
+function withRoutesLockfile<
+  Context extends readonly unknown[],
+  Config extends AdapterConfig,
+>(config: ConfigFunction<Context, Config>): ConfigFunction<Context, Config>;
+function withRoutesLockfile(
+  config: AdapterConfig | ConfigFunction<readonly unknown[], AdapterConfig>,
+): AdapterConfig | ConfigFunction<readonly unknown[], AdapterConfig> {
+  if (env[SNAPSHOT_FILE_VARIABLE] === undefined) {
     return config;
   }
-  // The adapter is loaded later in this same process, so the environment is
-  // how it learns which adapter to wrap.
-  env[INNER_ADAPTER_VARIABLE] = config.adapterPath;
-  return { ...config, adapterPath: ADAPTER_PATH };
-};
+  return typeof config === "function"
+    ? async (...context: readonly unknown[]): Promise<AdapterConfig> =>
+        wrapAdapterOf(await config(...context))
+    : wrapAdapterOf(config);
+}
 
 export { withRoutesLockfile };
 export type { AdapterConfig };
