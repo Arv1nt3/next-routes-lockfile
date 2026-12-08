@@ -1,0 +1,30 @@
+# next-routes-lock
+
+A lockfile-style CI check for how Next.js routes render. Read README.md for the product and CONTRIBUTING.md for the full rules.
+
+## Commands
+
+- `npm ci` installs. Node.js and npm versions are pinned in `.node-version` and `package.json`.
+- `npm run check` runs every gate. A change is done when it passes.
+- `npm run test:unit` runs the unit tests with coverage. `npx vitest run src/<file>.test.ts` runs one file.
+- `npm run build && npm run test:integration` runs real `next build` runs of the apps in `fixtures`.
+- `npm run format` formats.
+
+## Gates
+
+All block: npm audit, Prettier, `tsc` with every strictness option, oxlint with every category as an error, knip, the suppression check, unit tests at 100 % coverage, mutation tests at 100 % for `src/lockfile.ts`, `src/diff.ts` and `src/classify.ts`, the build, publint, attw, and the integration tests.
+
+When a gate complains, change the code. Never add a comment that switches a check off, a skipped or focused test, `any`, or an exclusion. An exception goes in the configuration with a reason, and only after a maintainer agrees.
+
+## Conventions
+
+- Source is in `src`, one flat folder, ESM, with `.js` in import paths. `scripts` and `integration` use `.ts` in import paths.
+- `src/bin.ts` and `src/adapter.ts` are thin entry points. Logic goes in modules with unit tests next to them (`*.test.ts`, helpers in `*.fixtures.ts`).
+- No runtime dependencies. Every dependency is pinned to an exact version.
+- Everything is async: `node:fs/promises`, no `*Sync` calls.
+- Use only the adapter output fields that exist since Next.js 16.2.0, so a lockfile does not depend on the Next.js version.
+- A user-facing message says what happened, why it matters and the exact command to run next.
+- Each fixture has a committed `next-routes.lock`. Read a lockfile before committing it. `fixtures/drift` is out of date on purpose.
+- Comments explain why. No commented-out code and no placeholder text.
+- Conventional Commits, small commits, each passing `npm run check`. Add a line to CHANGELOG.md for a change users will notice.
+- Keep notes, plans and logs out of the repository.
