@@ -115,6 +115,56 @@ describe(recordBuild, () => {
   });
 });
 
+// A build command may run the command line once more. That second run starts
+// with the variables the first one gave to its build.
+describe("recordBuild inside the build of another run", () => {
+  const OUTER_ADAPTER = "/npx/next-routes-lockfile/dist/adapter.js";
+  const OUTER_SNAPSHOT = "/tmp/outer/routes.lock";
+
+  it("keeps the adapter of the project that the first run put aside", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      NEXT_ADAPTER_PATH: OUTER_ADAPTER,
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
+      NEXT_ROUTES_LOCKFILE_SNAPSHOT: OUTER_SNAPSHOT,
+    });
+
+    expect(seen).toMatchObject({
+      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
+    });
+    expect(seen[SNAPSHOT_FILE_VARIABLE]).not.toBe(OUTER_SNAPSHOT);
+  });
+
+  it("wraps no adapter when the project has none", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      NEXT_ADAPTER_PATH: OUTER_ADAPTER,
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "",
+      NEXT_ROUTES_LOCKFILE_SNAPSHOT: OUTER_SNAPSHOT,
+    });
+
+    expect(seen).toMatchObject({
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: undefined,
+    });
+  });
+
+  it("takes an empty snapshot variable for no other run", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      NEXT_ADAPTER_PATH: "/deploy/adapter.js",
+      NEXT_ROUTES_LOCKFILE_SNAPSHOT: "",
+    });
+
+    expect(seen).toMatchObject({
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
+    });
+  });
+});
+
 describe("recordBuild cleanup", () => {
   it("removes its working folder when the build is done", async () => {
     expect.hasAssertions();

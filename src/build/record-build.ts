@@ -80,6 +80,18 @@ const readRecording = async (
   return toRecording(text);
 };
 
+// An adapter that was already set with `NEXT_ADAPTER_PATH` keeps running: the
+// adapter of next-routes-lockfile loads it and hands every hook on to it.
+//
+// A build command may run this command once more. That run starts inside the
+// build of the first one, where `NEXT_ADAPTER_PATH` names the adapter of
+// next-routes-lockfile and the adapter of the project is already put aside.
+// It stays the one to wrap.
+const innerAdapterOf = (environment: Environment): string | undefined =>
+  settingOf(environment, SNAPSHOT_FILE_VARIABLE) === undefined
+    ? settingOf(environment, ADAPTER_PATH_VARIABLE)
+    : settingOf(environment, INNER_ADAPTER_VARIABLE);
+
 // What the build is started with: the environment of this command, and what
 // the adapter needs to record the app.
 const environmentOf = (
@@ -91,12 +103,7 @@ const environmentOf = (
   // The token for the comment is not handed on. A build runs the code of
   // many packages, and none of them has a use for it.
   [COMMENT_TOKEN_VARIABLE]: undefined,
-  // An adapter that was already set this way keeps running: the adapter
-  // of next-routes-lockfile loads it and hands every hook on to it.
-  [INNER_ADAPTER_VARIABLE]: settingOf(
-    session.environment,
-    ADAPTER_PATH_VARIABLE,
-  ),
+  [INNER_ADAPTER_VARIABLE]: innerAdapterOf(session.environment),
   [PROJECT_DIR_VARIABLE]: session.projectDir,
   [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
 });
