@@ -1,6 +1,6 @@
-import type { Adapter } from "./create-adapter.js";
+import type { Adapter } from "./adapter/create-adapter.js";
 import { env } from "node:process";
-import { loadAdapter } from "./create-adapter.js";
+import { loadAdapter } from "./adapter/create-adapter.js";
 
 // Next.js imports this module and uses its default export as the adapter.
 const adapter: Adapter = await loadAdapter(env);

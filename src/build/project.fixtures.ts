@@ -1,0 +1,49 @@
+import type { Recording } from "./record-build.js";
+import type { Route } from "../core/lockfile.js";
+import type { RunBuild } from "./run-build.js";
+import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
+import type { Subject } from "../report/report.js";
+import fs from "node:fs/promises";
+import { makeTempDir } from "../shared/temp-dir.fixtures.js";
+import path from "node:path";
+
+// Stand-ins for what a run works on: an app on disk and its build.
+
+const SUBJECT: Subject = {
+  accept: "npx next-routes-lockfile update",
+  command: "check",
+  lockfile: "next-routes.lock",
+};
+
+const recordingOf = (routes: readonly Route[]): Recording => ({ routes });
+
+// Puts a package that calls itself Next.js into a folder.
+const installNext = async (
+  directory: string,
+  manifest: string,
+): Promise<string> => {
+  const packageDir = path.join(directory, "node_modules", "next");
+  await fs.mkdir(packageDir, { recursive: true });
+  await fs.writeFile(path.join(packageDir, "package.json"), manifest);
+  return packageDir;
+};
+
+// Creates the folder of an app that has a supported Next.js installed.
+const makeProject = async (): Promise<string> => {
+  const projectDir = await makeTempDir();
+  await installNext(projectDir, '{"version":"16.2.0"}');
+  return projectDir;
+};
+
+// A build that succeeds and leaves `text` where the adapter would write the
+// routes; with no text it reports nothing, like a build without the adapter.
+const buildThatRecords =
+  (text?: string): RunBuild =>
+  async (_command, environment): Promise<boolean> => {
+    if (text !== undefined) {
+      await fs.writeFile(String(environment[SNAPSHOT_FILE_VARIABLE]), text);
+    }
+    return true;
+  };
+
+export { SUBJECT, buildThatRecords, installNext, makeProject, recordingOf };

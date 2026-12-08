@@ -1,0 +1,42 @@
+import path from "node:path";
+
+/** Environment variables, the way `process.env` holds them. */
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** Next.js loads the adapter at this path, unless next.config sets `adapterPath`. */
+const ADAPTER_PATH_VARIABLE = "NEXT_ADAPTER_PATH";
+
+/** The adapter that was configured before next-routes-lockfile took its place. */
+const INNER_ADAPTER_VARIABLE = "NEXT_ROUTES_LOCKFILE_INNER_ADAPTER";
+
+/**
+ * The app whose routes are recorded. One build command may build several apps,
+ * and only this one may write the snapshot.
+ */
+const PROJECT_DIR_VARIABLE = "NEXT_ROUTES_LOCKFILE_DIR";
+
+/** The file the adapter writes the routes of the build to. */
+const SNAPSHOT_FILE_VARIABLE = "NEXT_ROUTES_LOCKFILE_SNAPSHOT";
+
+/**
+ * Absolute path of the adapter module that Next.js loads. It is an entry
+ * point of the package, one folder above this one.
+ */
+const ADAPTER_PATH: string = path.join(import.meta.dirname, "..", "adapter.js");
+
+/**
+ * Names the file that explains why a snapshot could not be written.
+ * @param snapshotFile - The file the snapshot was meant for.
+ * @returns The path of the file beside it.
+ */
+const failureFileOf = (snapshotFile: string): string => `${snapshotFile}.error`;
+
+export {
+  ADAPTER_PATH,
+  ADAPTER_PATH_VARIABLE,
+  INNER_ADAPTER_VARIABLE,
+  PROJECT_DIR_VARIABLE,
+  SNAPSHOT_FILE_VARIABLE,
+  failureFileOf,
+};
+export type { Environment };

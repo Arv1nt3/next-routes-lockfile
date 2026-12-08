@@ -5,9 +5,9 @@ export type {
   Revalidate,
   Route,
   RouteMode,
-} from "./lockfile.js";
-export type { RouteChange, RouteDiff } from "./diff.js";
-export { parseLockfile, serializeLockfile } from "./lockfile.js";
-export type { AdapterConfig } from "./with-routes-lockfile.js";
-export { diffRoutes } from "./diff.js";
-export { withRoutesLockfile } from "./with-routes-lockfile.js";
+} from "./core/lockfile.js";
+export type { RouteChange, RouteDiff } from "./core/diff.js";
+export { parseLockfile, serializeLockfile } from "./core/lockfile.js";
+export type { AdapterConfig } from "./adapter/with-routes-lockfile.js";
+export { diffRoutes } from "./core/diff.js";
+export { withRoutesLockfile } from "./adapter/with-routes-lockfile.js";

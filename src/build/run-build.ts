@@ -1,0 +1,44 @@
+import type { Environment } from "../shared/environment.js";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+
+/** The process that builds an app. */
+interface BuildCommand {
+  readonly arguments: readonly string[];
+  readonly cwd: string;
+  /** A program, or a whole command line when `shell` is set. */
+  readonly file: string;
+  /** Whether a shell runs the command, as it must for `npm run build`. */
+  readonly shell: boolean;
+}
+
+/** Runs a build and tells whether it succeeded. */
+type RunBuild = (
+  command: BuildCommand,
+  environment: Environment,
+) => Promise<boolean>;
+
+// What the build prints goes to the standard error stream, so the standard
+// output carries nothing but the report and stays readable for other tools.
+const STDERR = 2;
+
+/**
+ * Runs a build to its end, showing what it prints.
+ * @param command - The process to start.
+ * @param environment - Its environment variables.
+ * @returns Whether the build exited successfully.
+ */
+const runBuild: RunBuild = async (command, environment) => {
+  const child = spawn(command.file, command.arguments, {
+    cwd: command.cwd,
+    env: environment,
+    shell: command.shell,
+    stdio: ["inherit", STDERR, STDERR],
+  });
+  // A build that a signal ended has no exit status, which is not a success.
+  const closed: readonly unknown[] = await once(child, "close");
+  return closed[0] === 0;
+};
+
+export { runBuild };
+export type { BuildCommand, RunBuild };

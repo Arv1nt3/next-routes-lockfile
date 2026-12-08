@@ -70,8 +70,18 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 ## Code
 
-- Source files are in `src`, one folder, with `.js` in import paths.
-- The two entry points, `src/bin.ts` and `src/adapter.ts`, only start things. Logic lives in modules that tests can call.
+- Source files are in `src`, with `.js` in import paths. Each folder holds one part of the tool, and a test sits next to the module it tests:
+
+  | Folder    | What it holds                                                         |
+  | --------- | --------------------------------------------------------------------- |
+  | `core`    | The lockfile format, the comparison of two builds, the classification |
+  | `adapter` | The Next.js adapter that records the routes during `next build`       |
+  | `build`   | Starting the build of an app and collecting what the adapter wrote    |
+  | `report`  | What a run prints: text, JSON, GitHub annotations                     |
+  | `cli`     | The command: its arguments, `check` and `update`                      |
+  | `shared`  | Small helpers that several folders use                                |
+
+- The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
 - Every dependency is pinned to an exact version.
 - Comments explain why, not what.

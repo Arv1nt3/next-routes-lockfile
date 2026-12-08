@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { VERSION } from "./version.js";
+import { VERSION } from "./cli/version.js";
 import process from "node:process";
 
 vi.setConfig({ testTimeout: 5000 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import process from "node:process";
-import { run } from "./cli.js";
-import { runBuild } from "./run-build.js";
+import { run } from "./cli/cli.js";
+import { runBuild } from "./build/run-build.js";
 
 // The arguments start after the path of Node.js and the path of this script.
 const FIRST_ARGUMENT = 2;
