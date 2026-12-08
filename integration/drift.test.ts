@@ -103,7 +103,7 @@ describe("check in GitHub Actions", () => {
     const summary = await fs.readFile(summaryFile, "utf8");
 
     expect(summary).toContain(
-      "| changed | `/pricing` | `static` | `dynamic` |",
+      "| changed | <code>/pricing</code> | <code>static</code> | <code>dynamic</code> |",
     );
     expect(summary).toContain("<summary>Prompt for a coding agent</summary>");
   });

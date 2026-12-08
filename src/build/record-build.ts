@@ -9,10 +9,10 @@ import {
   settingOf,
 } from "../shared/environment.js";
 import type { BuildCommand, RunBuild } from "./run-build.js";
+import { ISSUES_URL, quoteBlock } from "../report/render.js";
 import { failed, succeeded } from "./attempt.js";
 import type { Attempt } from "./attempt.js";
 import type { Environment } from "../shared/environment.js";
-import { ISSUES_URL } from "../report/render.js";
 import type { Route } from "../core/lockfile.js";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -46,7 +46,7 @@ const NOT_REPORTED_DETAIL = `The usual causes:
 const recordingBug = (details: string): Attempt<Recording> =>
   failed(
     "next-routes-lockfile could not record the routes of this build.",
-    `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${details}`,
+    `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${quoteBlock(details.trimEnd())}`,
   );
 
 const NO_ROUTES_DETAIL = `An app with \`output: "export"\` is the usual cause. All of its routes are
@@ -120,7 +120,7 @@ const recordBuild = async (
       ? await readRecording(snapshotFile)
       : failed(
           "The build failed, so its routes could not be recorded.",
-          `This command failed:\n\n  ${command.text}\n\nFix the build and run this again.`,
+          `This command failed:\n\n${quoteBlock(command.text)}\n\nFix the build and run this again.`,
         );
   } finally {
     await fs.rm(scratchDir, { force: true, recursive: true });

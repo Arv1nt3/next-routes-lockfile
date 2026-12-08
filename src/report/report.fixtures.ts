@@ -35,6 +35,21 @@ const DRIFT_REPORT: Report = driftReport(SUBJECT, DRIFT, LOCKED_TEXT);
 const DRIFT_HEADLINE =
   "next-routes.lock does not match this build: 3 routes differ.";
 
+// A drift of many routes that a build added, for what GitHub takes only up
+// to a size.
+const driftOfMany = (count: number): Report =>
+  driftReport(
+    SUBJECT,
+    {
+      added: Array.from({ length: count }, (_route, index) =>
+        routeOf(`/added/${String(index)}`, "static"),
+      ),
+      changed: [],
+      removed: [],
+    },
+    "",
+  );
+
 // A build with two routes, both as the lockfile records them.
 const MATCH_REPORT: Report = matchReport(SUBJECT, [BLOG_WAS, LEGACY].length);
 
@@ -48,4 +63,5 @@ export {
   LOCKED_TEXT,
   MATCH_REPORT,
   PRICING,
+  driftOfMany,
 };

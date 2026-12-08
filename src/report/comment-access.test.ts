@@ -12,7 +12,10 @@ import type { JobEnvironment } from "./pull-request.fixtures.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
+/** An answer of GitHub that says no, and what the warning says about it. */
 interface Refusal {
+  readonly body: unknown;
+  readonly said: string;
   readonly status: number;
 }
 
@@ -24,7 +27,10 @@ interface TokenCase {
 
 const OK = 200;
 const FORBIDDEN = 403;
+const NOT_FOUND = 404;
 const UNAVAILABLE = 503;
+const PERMISSION_HINT =
+  "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
 
 // A GitHub that lists the comments and takes none: what a token without
 // `pull-requests: write` meets in a public repository.
@@ -32,15 +38,20 @@ const readOnly: CallGitHub = async (call) => {
   const answer = await Promise.resolve(
     call.method === "GET"
       ? { body: [], status: OK }
-      : { body: {}, status: FORBIDDEN },
+      : {
+          body: { message: "Resource not accessible by integration" },
+          status: FORBIDDEN,
+        },
   );
   return answer;
 };
 
-// A GitHub that cannot be reached.
+// A GitHub that cannot be reached. The error says little, and its cause why.
 const unreachable: CallGitHub = async () => {
   await Promise.resolve();
-  throw new TypeError("fetch failed");
+  throw new TypeError("fetch failed", {
+    cause: new Error("getaddrinfo ENOTFOUND api.github.com"),
+  });
 };
 
 describe("commentOnPullRequest with a token", () => {
@@ -60,7 +71,7 @@ describe("commentOnPullRequest with a token", () => {
   });
 });
 
-describe("commentOnPullRequest that cannot comment", () => {
+describe("commentOnPullRequest without a token it can send", () => {
   it.each(["", undefined])("warns when the token is %o", async (token) => {
     expect.hasAssertions();
 
@@ -76,48 +87,74 @@ describe("commentOnPullRequest that cannot comment", () => {
     expect(github.calls).toHaveLength(0);
   });
 
-  it.each<Refusal>([{ status: 403 }, { status: 404 }])(
-    "names the permission when GitHub answers $status",
-    async ({ status }) => {
+  // Such a token cannot be sent, and the error about it would show the token.
+  it.each(["to ken", "token\n", "\ttoken", "tökén"])(
+    "warns without a request when the token is %o",
+    async (token) => {
       expect.hasAssertions();
 
-      const github = githubThatAnswers({ body: {}, status });
-      const recorded = await commentThrough(DRIFT_REPORT, github);
+      const github = fakeGitHub();
+      const recorded = await commentThrough(DRIFT_REPORT, github.call, {
+        ...PULL_REQUEST,
+        NEXT_ROUTES_LOCKFILE_TOKEN: token,
+      });
 
       expect(recorded.errors()).toBe(
-        `${WARNING} GitHub answered ${String(status)}. The job needs the permission \`pull-requests: write\`, and a pull request from a fork does not get it.\n`,
+        `${WARNING} The token has a character that no token has, such as a space or a line break. Check how the step sets it.\n`,
       );
+      expect(github.calls).toHaveLength(0);
     },
   );
 });
 
-describe("commentOnPullRequest with a token that may only read", () => {
-  it("names the permission when GitHub does not take the comment", async () => {
+describe("commentOnPullRequest that GitHub refuses", () => {
+  it.each<Refusal>([
+    { body: {}, said: `403. ${PERMISSION_HINT}`, status: FORBIDDEN },
+    { body: {}, said: `404. ${PERMISSION_HINT}`, status: NOT_FOUND },
+    {
+      body: { message: "Resource not accessible by integration" },
+      said: `403 (Resource not accessible by integration). ${PERMISSION_HINT}`,
+      status: FORBIDDEN,
+    },
+    { body: { message: 7 }, said: "503.", status: UNAVAILABLE },
+    { body: undefined, said: "503.", status: UNAVAILABLE },
+    { body: "Bad gateway", said: "503.", status: UNAVAILABLE },
+    {
+      body: { message: "Validation Failed" },
+      said: "422 (Validation Failed).",
+      status: 422,
+    },
+  ])(
+    "says $said when GitHub answers $status with $body",
+    async ({ body, said, status }) => {
+      expect.hasAssertions();
+
+      const github = githubThatAnswers({ body, status });
+      const recorded = await commentThrough(DRIFT_REPORT, github);
+
+      expect(recorded.errors()).toBe(`${WARNING} GitHub answered ${said}\n`);
+    },
+  );
+
+  it("names the permission when a token may only read", async () => {
     expect.hasAssertions();
 
     const recorded = await commentThrough(DRIFT_REPORT, readOnly);
 
     expect(recorded.errors()).toBe(
-      `${WARNING} GitHub answered 403. The job needs the permission \`pull-requests: write\`, and a pull request from a fork does not get it.\n`,
+      `${WARNING} GitHub answered 403 (Resource not accessible by integration). ${PERMISSION_HINT}\n`,
     );
   });
 });
 
-describe("commentOnPullRequest when GitHub is not well", () => {
-  it("reports a refusal by its status", async () => {
-    expect.hasAssertions();
-
-    const github = githubThatAnswers({ body: undefined, status: UNAVAILABLE });
-    const recorded = await commentThrough(DRIFT_REPORT, github);
-
-    expect(recorded.errors()).toBe(`${WARNING} GitHub answered 503.\n`);
-  });
-
+describe("commentOnPullRequest when GitHub cannot be reached", () => {
   it("reports why a request got no answer, and leaves the run alone", async () => {
     expect.hasAssertions();
 
     const recorded = await commentThrough(DRIFT_REPORT, unreachable);
 
-    expect(recorded.errors()).toBe(`${WARNING} fetch failed\n`);
+    expect(recorded.errors()).toBe(
+      `${WARNING} fetch failed: getaddrinfo ENOTFOUND api.github.com\n`,
+    );
   });
 });

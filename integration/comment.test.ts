@@ -35,7 +35,7 @@ describe("check --comment in a job of a pull request", () => {
       path: "/repos/acme/shop/issues/7/comments",
     });
     expect(written.body).toContain(
-      String.raw`<!-- next-routes-lockfile fixtures/drift/next-routes.lock -->\n### next-routes-lockfile`,
+      String.raw`<!-- next-routes-lockfile fixtures/drift/next-routes.lock -->\n### next-routes-lockfile: <code>fixtures/drift/next-routes&#46;lock</code>`,
     );
     expect(finished.code).toBe(EXIT_DIFFERENT);
   });

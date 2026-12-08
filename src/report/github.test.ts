@@ -1,14 +1,9 @@
-import {
-  DRIFT_HEADLINE,
-  DRIFT_REPORT,
-  MATCH_REPORT,
-  PRICING,
-} from "./report.fixtures.js";
+import { DRIFT_REPORT, MATCH_REPORT, PRICING } from "./report.fixtures.js";
 import { SUBJECT, buildThatRecords } from "../build/project.fixtures.js";
-import { annotate, publishToGitHub, summarize } from "./github.js";
+import { annotate, publishToGitHub, warningOf } from "./github.js";
 import { describe, expect, it, vi } from "vitest";
 import { driftReport, failureReport } from "./report.js";
-import { joinSections, renderPrompt } from "./render.js";
+import type { Environment } from "../shared/environment.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -63,75 +58,34 @@ describe(annotate, () => {
   });
 });
 
-describe(summarize, () => {
-  it("shows the changes as a table with the command to accept them", () => {
+describe(warningOf, () => {
+  it("writes a warning on one line of the log", () => {
     expect.hasAssertions();
 
-    expect(summarize(DRIFT_REPORT)).toBe(
-      joinSections([
-        "### next-routes-lockfile",
-        `**✗ ${DRIFT_HEADLINE}**`,
-        [
-          "| Change | Route | Recorded | This build |",
-          "| --- | --- | --- | --- |",
-          "| changed | `/blog/[slug]` | `isr revalidate=300 paths=2` | `dynamic` |",
-          "| added | `/pricing` |  | `static` |",
-          "| removed | `/legacy` | `static` |  |",
-        ].join("\n"),
-        DRIFT_REPORT.detail,
-        "```sh\nnpx next-routes-lockfile update\n```",
-        [
-          "<details>",
-          "<summary>Prompt for a coding agent</summary>",
-          "",
-          "````text",
-          renderPrompt(DRIFT_REPORT),
-          "````",
-          "",
-          "</details>",
-        ].join("\n"),
-      ]),
-    );
-  });
-
-  it("shows only the headline of a run that went well", () => {
-    expect.hasAssertions();
-
-    expect(summarize(MATCH_REPORT)).toBe(
-      "### next-routes-lockfile\n\n**✓ next-routes.lock matches this build (2 routes).**\n",
-    );
-  });
-
-  it("keeps a route with a table separator in one cell", () => {
-    expect.hasAssertions();
-
-    const diff = {
-      added: [{ ...PRICING, route: "/a|b" }],
-      changed: [],
-      removed: [],
-    };
-
-    expect(summarize(driftReport(SUBJECT, diff, ""))).toContain(
-      "| added | `/a\\|b` |  | `static` |",
+    expect(warningOf("No answer at 100%.\nTry again.")).toBe(
+      "::warning title=next-routes-lockfile::No answer at 100%25.%0ATry again.\n",
     );
   });
 });
 
 describe(publishToGitHub, () => {
-  it("does nothing outside GitHub Actions", async () => {
-    expect.hasAssertions();
+  it.each<Environment>([{}, { GITHUB_STEP_SUMMARY: "" }])(
+    "does nothing outside GitHub Actions, with %o",
+    async (environment) => {
+      expect.hasAssertions();
 
-    const cwd = await makeTempDir();
-    const recorded = recordSystem(cwd, buildThatRecords());
-    await publishToGitHub(
-      DRIFT_REPORT,
-      path.join(cwd, "next-routes.lock"),
-      recorded.system,
-    );
+      const cwd = await makeTempDir();
+      const recorded = recordSystem(cwd, buildThatRecords(), environment);
+      await publishToGitHub(
+        DRIFT_REPORT,
+        path.join(cwd, "next-routes.lock"),
+        recorded.system,
+      );
 
-    expect(recorded.errors()).toBe("");
-    await expect(fs.readdir(cwd)).resolves.toStrictEqual([]);
-  });
+      expect(recorded.errors()).toBe("");
+      await expect(fs.readdir(cwd)).resolves.toStrictEqual([]);
+    },
+  );
 
   it("annotates the lockfile by its path from where the command ran", async () => {
     expect.hasAssertions();
@@ -148,9 +102,7 @@ describe(publishToGitHub, () => {
 
     expect(recorded.errors()).toBe(DRIFT_ANNOTATIONS);
   });
-});
 
-describe("publishToGitHub in a job", () => {
   it("annotates the lockfile by its path in the repository", async () => {
     expect.hasAssertions();
 
@@ -169,23 +121,5 @@ describe("publishToGitHub in a job", () => {
     expect(recorded.errors()).toContain(
       "::error file=apps/web/next-routes.lock,line=2,",
     );
-  });
-
-  it("adds every report to the summary of the job", async () => {
-    expect.hasAssertions();
-
-    const cwd = await makeTempDir();
-    const summaryFile = path.join(cwd, "summary.md");
-    const recorded = recordSystem(cwd, buildThatRecords(), {
-      GITHUB_STEP_SUMMARY: summaryFile,
-    });
-    const lockfile = path.join(cwd, "next-routes.lock");
-    await publishToGitHub(MATCH_REPORT, lockfile, recorded.system);
-    await publishToGitHub(DRIFT_REPORT, lockfile, recorded.system);
-
-    await expect(fs.readFile(summaryFile, "utf8")).resolves.toBe(
-      summarize(MATCH_REPORT) + summarize(DRIFT_REPORT),
-    );
-    expect(recorded.errors()).toBe("");
   });
 });

@@ -151,7 +151,7 @@ describe("recordBuild failures", () => {
     expect(attempt).toStrictEqual({
       failure: {
         detail:
-          "This command failed:\n\n  next build\n\nFix the build and run this again.",
+          "This command failed:\n\n    next build\n\nFix the build and run this again.",
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,
@@ -190,13 +190,16 @@ describe("recordBuild defects", () => {
 
     const { attempt } = await record(async (_command, environment) => {
       const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
-      await fs.writeFile(failureFileOf(snapshotFile), "TypeError: boom");
+      await fs.writeFile(
+        failureFileOf(snapshotFile),
+        "TypeError: boom\n\n    at record\n",
+      );
       return true;
     });
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\nTypeError: boom`,
+        detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n    TypeError: boom\n\n        at record`,
         headline:
           "next-routes-lockfile could not record the routes of this build.",
       },

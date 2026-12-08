@@ -31,6 +31,9 @@ const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
 const JSON_FORMAT_VERSION = 1;
 const JSON_INDENT = 2;
 const SECTION_BREAK = "\n\n";
+const BLOCK_INDENT = "    ";
+// The start of every line that has something on it.
+const LINE_START = /^(?=.)/gmu;
 
 // A run that ends with exit code 0 gets a check mark, every other run a cross.
 const PASSED = "✓";
@@ -59,6 +62,17 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
   );
   return `${present.join(SECTION_BREAK)}\n`;
 };
+
+/**
+ * Sets text that comes from outside, such as a command or the words of an
+ * error, apart from the words around it. A terminal shows it indented.
+ * Markdown takes four spaces for a block that it shows as it is, so that
+ * nothing in the text is read as syntax.
+ * @param text - The text, of one line or more.
+ * @returns The text with every line indented.
+ */
+const quoteBlock = (text: string): string =>
+  text.replaceAll(LINE_START, BLOCK_INDENT);
 
 // Paints nothing: for text that is read as it is, wherever it ends up.
 const plainly: Paint = (text) => text;
@@ -197,6 +211,7 @@ export {
   headlineOf,
   joinSections,
   plainly,
+  quoteBlock,
   renderJson,
   renderPrompt,
   renderText,

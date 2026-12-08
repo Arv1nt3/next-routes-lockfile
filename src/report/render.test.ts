@@ -9,6 +9,7 @@ import {
   describeUsageError,
   joinSections,
   plainly,
+  quoteBlock,
   renderJson,
   renderPrompt,
   renderText,
@@ -194,5 +195,16 @@ describe(describeBug, () => {
       "\nPlease report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with the output below.\n",
     );
     expect(text).toContain("Error: disk on fire");
+  });
+});
+
+describe(quoteBlock, () => {
+  it("indents every line that has something on it", () => {
+    expect.hasAssertions();
+
+    expect(quoteBlock("npm run build")).toBe("    npm run build");
+    expect(quoteBlock("TypeError: boom\n\n  at record\n")).toBe(
+      "    TypeError: boom\n\n      at record\n",
+    );
   });
 });

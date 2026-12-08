@@ -1,3 +1,4 @@
+import { BY_A_JOB, fakeGitHub, githubThatLists } from "./comment.fixtures.js";
 import { DRIFT_REPORT, MATCH_REPORT } from "./report.fixtures.js";
 import {
   PULL_REQUEST,
@@ -6,10 +7,10 @@ import {
 } from "./pull-request.fixtures.js";
 import { commentOnPullRequest, markerOf } from "./comment.js";
 import { describe, expect, it, vi } from "vitest";
-import { fakeGitHub, githubThatLists } from "./comment.fixtures.js";
 import type { JobEnvironment } from "./pull-request.fixtures.js";
+import type { Report } from "./report.js";
 import path from "node:path";
-import { summarize } from "./github.js";
+import { summarize } from "./markdown.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -17,7 +18,21 @@ interface Listing {
   readonly comments: unknown;
 }
 
+/** Who GitHub says wrote a comment, and whether it is taken for an earlier one. */
+interface Author {
+  readonly association: string;
+  readonly methods: readonly string[];
+  readonly type: string;
+}
+
 const MARKER = markerOf("next-routes.lock");
+// The comment of an earlier run.
+const OLD = `${MARKER}\nold`;
+// More than any report of these tests needs.
+const ROOMY = Number.MAX_SAFE_INTEGER;
+
+const summaryOf = (report: Report): string =>
+  summarize(report, "next-routes.lock", ROOMY);
 const COMMENTS = "https://api.github.com/repos/acme/shop/issues/7/comments";
 const PAGE_SIZE = 100;
 const LAST_PAGE = 10;
@@ -55,7 +70,7 @@ describe(commentOnPullRequest, () => {
     const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
-      `<!-- next-routes-lockfile next-routes.lock -->\n${summarize(DRIFT_REPORT)}`,
+      `<!-- next-routes-lockfile next-routes.lock -->\n${summaryOf(DRIFT_REPORT)}`,
     ]);
     expect(github.calls.at(LAST)).toMatchObject({
       method: "POST",
@@ -68,12 +83,12 @@ describe(commentOnPullRequest, () => {
   it("writes over the comment of an earlier run", async () => {
     expect.hasAssertions();
 
-    const github = fakeGitHub(["Looks good to me.", `${MARKER}\nold`]);
+    const github = fakeGitHub(["Looks good to me.", OLD]);
     await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
       "Looks good to me.",
-      `${MARKER}\n${summarize(DRIFT_REPORT)}`,
+      `${MARKER}\n${summaryOf(DRIFT_REPORT)}`,
     ]);
     expect(github.calls.at(LAST)).toMatchObject({
       method: "PATCH",
@@ -90,7 +105,7 @@ describe(commentOnPullRequest, () => {
 
     expect(github.bodies()).toStrictEqual([
       other,
-      `${MARKER}\n${summarize(DRIFT_REPORT)}`,
+      `${MARKER}\n${summaryOf(DRIFT_REPORT)}`,
     ]);
   });
 });
@@ -109,11 +124,11 @@ describe("commentOnPullRequest when the routes match", () => {
   it("writes over an earlier comment, which no longer holds", async () => {
     expect.hasAssertions();
 
-    const github = fakeGitHub([`${MARKER}\nold`]);
+    const github = fakeGitHub([OLD]);
     await commentThrough(MATCH_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
-      `${MARKER}\n${summarize(MATCH_REPORT)}`,
+      `${MARKER}\n${summaryOf(MATCH_REPORT)}`,
     ]);
   });
 });
@@ -167,10 +182,10 @@ describe("commentOnPullRequest on a long pull request", () => {
     expect.hasAssertions();
 
     const others = Array.from({ length: PAGE_SIZE }, () => "Looks good to me.");
-    const github = fakeGitHub([...others, `${MARKER}\nold`]);
+    const github = fakeGitHub([...others, OLD]);
     await commentThrough(DRIFT_REPORT, github.call);
 
-    expect(github.bodies().at(LAST)).toContain(summarize(DRIFT_REPORT));
+    expect(github.bodies().at(LAST)).toContain(summaryOf(DRIFT_REPORT));
     expect(github.calls.map((call) => call.method)).toStrictEqual([
       "GET",
       "GET",
@@ -182,7 +197,7 @@ describe("commentOnPullRequest on a long pull request", () => {
     expect.hasAssertions();
 
     const others = Array.from({ length: PAGE_SIZE }, () => "Looks good to me.");
-    const github = fakeGitHub([`${MARKER}\nold`, ...others]);
+    const github = fakeGitHub([OLD, ...others]);
     await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual([
@@ -208,17 +223,51 @@ describe("commentOnPullRequest on a long pull request", () => {
 describe("commentOnPullRequest with an answer it cannot read", () => {
   it.each<Listing>([
     { comments: {} },
-    { comments: [NOTHING, "text", { body: 7, id: 1 }, { body: MARKER }] },
-    { comments: [{ body: `${MARKER}\nold`, id: "2" }] },
+    { comments: [NOTHING, "text", { ...BY_A_JOB, body: 7, id: 1 }] },
+    { comments: [{ ...BY_A_JOB, body: MARKER }] },
+    { comments: [{ ...BY_A_JOB, body: OLD, id: "2" }] },
+    // A comment that does not say who wrote it.
+    { comments: [{ body: OLD, id: 2 }] },
+    { comments: [{ body: OLD, id: 2, user: "ghost" }] },
   ])("takes $comments for no comment of its own", async ({ comments }) => {
     expect.hasAssertions();
 
     const github = githubThatLists(comments);
-    await commentThrough(DRIFT_REPORT, github.call);
+    const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual([
       "GET",
       "POST",
     ]);
+    expect(recorded.errors()).toBe("");
   });
+});
+
+describe("commentOnPullRequest and who wrote the earlier comment", () => {
+  // Anyone can write a comment that starts with the mark.
+  it.each<Author>([
+    { association: "NONE", methods: ["GET", "PATCH"], type: "Bot" },
+    { association: "OWNER", methods: ["GET", "PATCH"], type: "User" },
+    { association: "MEMBER", methods: ["GET", "PATCH"], type: "User" },
+    { association: "COLLABORATOR", methods: ["GET", "PATCH"], type: "User" },
+    { association: "CONTRIBUTOR", methods: ["GET", "POST"], type: "User" },
+    { association: "NONE", methods: ["GET", "POST"], type: "User" },
+  ])(
+    "asks $methods when a $type with the role $association wrote it",
+    async ({ association, methods, type }) => {
+      expect.hasAssertions();
+
+      const github = githubThatLists([
+        {
+          author_association: association,
+          body: OLD,
+          id: 2,
+          user: { type },
+        },
+      ]);
+      await commentThrough(DRIFT_REPORT, github.call);
+
+      expect(github.calls.map((call) => call.method)).toStrictEqual(methods);
+    },
+  );
 });

@@ -16,7 +16,7 @@ describe("a run that cannot tell how the routes render", () => {
       "✗ The build failed, so its routes could not be recorded.\n",
     );
     expect(run.stderr).toContain(
-      "This command failed:\n\n  node no-such-script.js\n",
+      "This command failed:\n\n    node no-such-script.js\n",
     );
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);

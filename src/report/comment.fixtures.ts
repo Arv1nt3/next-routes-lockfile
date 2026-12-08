@@ -19,15 +19,18 @@ const FIRST = 1;
 const idIn = (url: string): number =>
   Number(url.slice(url.lastIndexOf("/") + FIRST));
 
-// A GitHub with the comments of one pull request. The id of a comment is its
-// position, starting at one.
+// Who wrote a comment that a job wrote with its token.
+const BY_A_JOB = { user: { type: "Bot" } } as const;
+
+// A GitHub with the comments of one pull request, each written by a job. The
+// id of a comment is its position, starting at one.
 const fakeGitHub = (written: readonly string[] = []): FakeGitHub => {
   const bodies = [...written];
   const calls: GitHubCall[] = [];
   const pageOf = (url: string): readonly unknown[] => {
     const end = Number(new URL(url).searchParams.get("page")) * PAGE_SIZE;
     return bodies
-      .map((body, index) => ({ body, id: index + FIRST }))
+      .map((body, index) => ({ ...BY_A_JOB, body, id: index + FIRST }))
       .slice(end - PAGE_SIZE, end);
   };
   // Answers like GitHub: a page of comments, a new comment, a changed one.
@@ -75,4 +78,4 @@ const githubThatLists = (comments: unknown): FakeGitHub => {
   };
 };
 
-export { fakeGitHub, githubThatAnswers, githubThatLists };
+export { BY_A_JOB, fakeGitHub, githubThatAnswers, githubThatLists };

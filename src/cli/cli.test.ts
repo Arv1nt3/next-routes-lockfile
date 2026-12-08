@@ -285,7 +285,7 @@ describe("run in GitHub Actions", () => {
       "::error file=next-routes.lock,line=2,title=Route renders differently::",
     );
     await expect(fs.readFile(summaryFile, "utf8")).resolves.toContain(
-      "| changed | `/blog/[slug]` | `isr revalidate=300 paths=2` | `dynamic` |",
+      "| changed | <code>/blog/&#91;slug&#93;</code> | <code>isr revalidate=300 paths=2</code> | <code>dynamic</code> |",
     );
   });
 });

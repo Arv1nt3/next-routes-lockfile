@@ -1,0 +1,168 @@
+import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
+import { Buffer } from "node:buffer";
+import type { Report } from "./report.js";
+import type { RouteDiff } from "../core/diff.js";
+import { countOf } from "./report.js";
+import { describeRendering } from "../core/lockfile.js";
+
+const TABLE_HEAD =
+  "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
+const NOTHING = "";
+const LINE_BREAK = "\n";
+const SECTION_BREAK = "\n\n";
+// What `findIndex` gives when no element was found.
+const NOT_FOUND = -1;
+
+// Letters, digits and a few signs mean nothing to Markdown or HTML wherever
+// they stand. Every other character is written as a character reference:
+// GitHub shows it as the character and never reads it as syntax.
+const NOT_PLAIN = /[^\d ,/=A-Za-z✓✗-]/gu;
+
+const BACKTICK = "`";
+const BACKTICKS = /`+/gu;
+const SHORTEST_FENCE = 3;
+const ONE_MORE = 1;
+
+/**
+ * Writes text that comes from outside, such as the name of a route or a line
+ * of a lockfile, so that GitHub shows it as it is. Unescaped, a `<` would
+ * start a tag, a `|` would end a cell and a `*` would start bold text.
+ * @param text - Any text.
+ * @returns The text for use in Markdown.
+ */
+const escapeMarkdown = (text: string): string =>
+  text.replaceAll(
+    NOT_PLAIN,
+    (character) => `&#${String(character.codePointAt(0))};`,
+  );
+
+const code = (text: string): string => `<code>${escapeMarkdown(text)}</code>`;
+
+// A fence has to be longer than every run of backticks in what it holds, or
+// that run would end the block early.
+const fenced = (text: string, language: string): string => {
+  const runs = text.match(BACKTICKS) ?? [];
+  const length = Math.max(
+    SHORTEST_FENCE,
+    ...runs.map((run) => run.length + ONE_MORE),
+  );
+  const fence = BACKTICK.repeat(length);
+  return `${fence}${language}\n${text}\n${fence}`;
+};
+
+const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
+
+const rowsOf = (diff: RouteDiff): readonly string[] => [
+  ...diff.changed.map(({ now, was }) =>
+    row([
+      "changed",
+      code(was.route),
+      code(describeRendering(was)),
+      code(describeRendering(now)),
+    ]),
+  ),
+  ...diff.added.map((route) =>
+    row(["added", code(route.route), NOTHING, code(describeRendering(route))]),
+  ),
+  ...diff.removed.map((route) =>
+    row([
+      "removed",
+      code(route.route),
+      code(describeRendering(route)),
+      NOTHING,
+    ]),
+  ),
+];
+
+// A person reads the table. The prompt is for the agent they hand the failure
+// to, so it stays folded away until they ask for it.
+const promptBlock = (prompt: string): string =>
+  [
+    "<details>",
+    "<summary>Prompt for a coding agent</summary>",
+    "",
+    fenced(prompt, "text"),
+    "",
+    "</details>",
+  ].join(LINE_BREAK);
+
+const leftOutNote = (routes: number): string =>
+  `This report is too long for GitHub, so it leaves out ${countOf(routes, "route")}. The output of the command lists every route that differs.`;
+
+// What a summary shows of its report. The rows and the prompt are the parts
+// that grow with the app, so they are the parts that can be left out.
+interface Shown {
+  /** How many routes that differ have no row. */
+  readonly leftOut: number;
+  readonly prompt: string | undefined;
+  readonly rows: readonly string[];
+}
+
+const compose = (report: Report, file: string, shown: Shown): string => {
+  const { leftOut, prompt, rows } = shown;
+  const sections = joinSections([
+    `### next-routes-lockfile: ${code(file)}`,
+    `**${escapeMarkdown(headlineOf(report.status, report.headline, plainly))}**`,
+    rows.length > 0 ? [TABLE_HEAD, ...rows].join(LINE_BREAK) : NOTHING,
+    leftOut > 0 ? leftOutNote(leftOut) : NOTHING,
+    report.detail,
+    report.accept === undefined ? undefined : fenced(report.accept, "sh"),
+    prompt === undefined ? undefined : promptBlock(prompt),
+  ]);
+  // The blank line at the end keeps a report that is added after this one,
+  // in the same summary, from running into it.
+  return `${sections}${LINE_BREAK}`;
+};
+
+const sizeOf = (text: string): number => Buffer.byteLength(text);
+
+// Counts the rows that fit in a number of bytes, one line each.
+const countFitting = (rows: readonly string[], room: number): number => {
+  let used = 0;
+  const firstOver = rows.findIndex((line) => {
+    used += sizeOf(line) + LINE_BREAK.length;
+    return used > room;
+  });
+  return firstOver === NOT_FOUND ? rows.length : firstOver;
+};
+
+/**
+ * Renders a report as Markdown, for the summary page of a GitHub Actions job
+ * and for a comment on a pull request.
+ *
+ * GitHub takes neither of them beyond a size, and a change in a root layout
+ * can make every route of a large app differ at once. A report that is too
+ * long loses its prompt first, then the rows that do not fit, and says how
+ * many it left out.
+ * @param report - The report.
+ * @param file - Path of the lockfile inside the repository.
+ * @param room - The size in bytes that the Markdown may have.
+ * @returns The Markdown.
+ */
+const summarize = (report: Report, file: string, room: number): string => {
+  const rows = rowsOf(report.diff);
+  const whole = compose(report, file, {
+    leftOut: 0,
+    prompt: renderPrompt(report),
+    rows,
+  });
+  if (sizeOf(whole) <= room) {
+    return whole;
+  }
+  const frame = compose(report, file, {
+    leftOut: rows.length,
+    prompt: undefined,
+    rows: [],
+  });
+  const fitting = countFitting(
+    rows,
+    room - sizeOf(frame) - TABLE_HEAD.length - SECTION_BREAK.length,
+  );
+  return compose(report, file, {
+    leftOut: rows.length - fitting,
+    prompt: undefined,
+    rows: rows.slice(0, fitting),
+  });
+};
+
+export { summarize };

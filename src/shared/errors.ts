@@ -7,4 +7,18 @@
 const messageOf = (thrown: unknown): string =>
   thrown instanceof Error ? thrown.message : String(thrown);
 
-export { messageOf };
+/**
+ * Gives what went wrong together with what caused it. Some errors say little
+ * themselves and keep the reason in their cause: a request that got no answer
+ * says only "fetch failed", and its cause names the host that was not found.
+ * @param thrown - What a `catch` caught.
+ * @returns The messages of the error and of its causes, the outermost first.
+ */
+const reasonOf = (thrown: unknown): string => {
+  const cause = thrown instanceof Error ? thrown.cause : undefined;
+  return cause === undefined
+    ? messageOf(thrown)
+    : `${messageOf(thrown)}: ${reasonOf(cause)}`;
+};
+
+export { messageOf, reasonOf };

@@ -1,11 +1,13 @@
 import type { CallGitHub, GitHubAnswer } from "./github-api.js";
-import { escapeMessage, repositoryPathOf, summarize } from "./github.js";
 import { isList, isRecord } from "../shared/guards.js";
+import { repositoryPathOf, warningOf } from "./github.js";
+import { Buffer } from "node:buffer";
 import { COMMENT_TOKEN_VARIABLE } from "../shared/environment.js";
 import type { Environment } from "../shared/environment.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
-import { messageOf } from "../shared/errors.js";
+import { reasonOf } from "../shared/errors.js";
+import { summarize } from "./markdown.js";
 
 /** The pull request a comment goes to, and what may write there. */
 interface Destination {
@@ -25,13 +27,33 @@ const PULL = 1;
 
 const PAGE_SIZE = 100;
 const FIRST_PAGE = 1;
-// A thousand comments. A pull request with more gets one more comment.
+// A thousand comments. On a pull request with more, the comment of an
+// earlier run may not be found, and the run adds a new one.
 const LAST_PAGE = 10;
 
 const OK = 200;
 const CREATED = 201;
 const FORBIDDEN = 403;
 const NOT_FOUND = 404;
+
+// GitHub takes no comment longer than this.
+const COMMENT_ROOM = 65_536;
+const LINE_BREAK = "\n";
+
+// A token is made of visible ASCII characters. Anything else, such as a line
+// break left over from a file, cannot be sent in a header, and the error
+// about that header would quote the token in the log.
+const TOKEN_SHAPE = /^[!-~]+$/u;
+const BAD_TOKEN =
+  "The token has a character that no token has, such as a space or a line break. Check how the step sets it.";
+
+// Who GitHub says wrote a comment, for the ones who may write to the
+// repository.
+const WRITERS: ReadonlySet<unknown> = new Set([
+  "COLLABORATOR",
+  "MEMBER",
+  "OWNER",
+]);
 
 const NO_TOKEN = `No token is set. Give the step the token of the job as \`${COMMENT_TOKEN_VARIABLE}\` in its \`env\`.`;
 const PERMISSION_HINT =
@@ -53,8 +75,13 @@ const markerOf = (file: string): string =>
 const tokenOf = (environment: Environment): string =>
   environment[COMMENT_TOKEN_VARIABLE] ?? environment["GITHUB_TOKEN"] ?? "";
 
-const refusalOf = (status: number): string => {
-  const answer = `GitHub answered ${String(status)}.`;
+// GitHub says why it refused in the `message` of its answer.
+const refusalOf = ({ body, status }: GitHubAnswer): string => {
+  const said =
+    isRecord(body) && typeof body["message"] === "string"
+      ? ` (${body["message"]})`
+      : "";
+  const answer = `GitHub answered ${String(status)}${said}.`;
   return status === FORBIDDEN || status === NOT_FOUND
     ? `${answer} ${PERMISSION_HINT}`
     : answer;
@@ -64,12 +91,22 @@ const refusalOf = (status: number): string => {
 // ends in one place.
 const bodyOf = (answer: GitHubAnswer): unknown => {
   if (answer.status !== OK && answer.status !== CREATED) {
-    throw new Error(refusalOf(answer.status));
+    throw new Error(refusalOf(answer));
   }
   return answer.body;
 };
 
-// Gives the id of a comment that starts with the marker.
+// Anyone who can comment can start a comment with the mark. Only a comment
+// of a bot, as the token of a job is, or of someone who may write to the
+// repository is taken for the comment of an earlier run. Otherwise a
+// stranger could have this command write over a comment of theirs, or keep
+// it from ever writing its own.
+const isByWriter = (comment: Readonly<Record<string, unknown>>): boolean => {
+  const { author_association: association, user } = comment;
+  return WRITERS.has(association) || (isRecord(user) && user["type"] === "Bot");
+};
+
+// Gives the id of a comment of an earlier run: one that starts with the mark.
 const markedIdOf = (comment: unknown, marker: string): number | undefined => {
   if (!isRecord(comment)) {
     return undefined;
@@ -77,7 +114,8 @@ const markedIdOf = (comment: unknown, marker: string): number | undefined => {
   const { body, id } = comment;
   return typeof body === "string" &&
     body.startsWith(marker) &&
-    typeof id === "number"
+    typeof id === "number" &&
+    isByWriter(comment)
     ? id
     : undefined;
 };
@@ -113,18 +151,25 @@ const findComment = async (
   return later;
 };
 
+// The comment: the mark, then as much of the report as GitHub takes.
+const commentOf = (report: Report, file: string): string => {
+  const start = `${markerOf(file)}${LINE_BREAK}`;
+  const room = COMMENT_ROOM - Buffer.byteLength(start);
+  return `${start}${summarize(report, file, room)}`;
+};
+
 const writeComment = async (
   report: Report,
-  marker: string,
+  file: string,
   destination: Destination,
 ): Promise<void> => {
   const { pull, repository, token } = destination;
-  const existing = await findComment(destination, marker, FIRST_PAGE);
+  const existing = await findComment(destination, markerOf(file), FIRST_PAGE);
   if (existing === undefined && report.status === "ok") {
     // Nothing differs, and no earlier comment says otherwise.
     return;
   }
-  const json = { body: `${marker}\n${summarize(report)}` };
+  const json = { body: commentOf(report, file) };
   const answer = await destination.call(
     existing === undefined
       ? {
@@ -146,17 +191,20 @@ const writeComment = async (
 // Gives what kept the comment from being written, if anything did.
 const attemptComment = async (
   report: Report,
-  marker: string,
+  file: string,
   destination: Destination,
 ): Promise<string | undefined> => {
   if (destination.token === "") {
     return NO_TOKEN;
   }
+  if (!TOKEN_SHAPE.test(destination.token)) {
+    return BAD_TOKEN;
+  }
   try {
-    await writeComment(report, marker, destination);
+    await writeComment(report, file, destination);
     return undefined;
   } catch (error) {
-    return messageOf(error);
+    return reasonOf(error);
   }
 };
 
@@ -186,7 +234,7 @@ const commentOnPullRequest = async (
   const api = environment["GITHUB_API_URL"] ?? DEFAULT_API;
   const problem = await attemptComment(
     report,
-    markerOf(repositoryPathOf(lockfile, system)),
+    repositoryPathOf(lockfile, system),
     {
       call: system.github,
       pull,
@@ -195,9 +243,8 @@ const commentOnPullRequest = async (
     },
   );
   if (problem !== undefined) {
-    const warning = `Could not comment on the pull request. ${problem}`;
     system.stderr.write(
-      `::warning title=next-routes-lockfile::${escapeMessage(warning)}\n`,
+      warningOf(`Could not comment on the pull request. ${problem}`),
     );
   }
 };
