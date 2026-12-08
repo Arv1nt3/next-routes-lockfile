@@ -14,6 +14,9 @@ const NINETY_AND_THREE_QUARTERS = 90.75;
 const NINETY_AND_A_HALF = 90.5;
 const SEXTILLION = 1e21;
 const FRACTION_OF_A_MICROSECOND = 1.5e-7;
+const SEXTILLION_AND_A_HALF = 1.5e21;
+const HALF_A_MICROSECOND = 5e-7;
+const { MAX_VALUE, MIN_VALUE } = Number;
 
 const home: Route = {
   mode: "static",
@@ -129,6 +132,10 @@ describe("revalidation times that are not whole seconds", () => {
     ["a minute and a half", "90.5", NINETY_AND_A_HALF],
     ["a time too long to write out", "1e+21", SEXTILLION],
     ["a time too short to write out", "1.5e-7", FRACTION_OF_A_MICROSECOND],
+    ["a whole time with an exponent", "1.5e+21", SEXTILLION_AND_A_HALF],
+    ["a fraction without a point", "5e-7", HALF_A_MICROSECOND],
+    ["the longest time a number holds", "1.7976931348623157e+308", MAX_VALUE],
+    ["the shortest time a number holds", "5e-324", MIN_VALUE],
   ])("writes %s as %s and reads it back", (_name, text, seconds) => {
     expect.hasAssertions();
 

@@ -46,6 +46,7 @@ const FIRST_LINE = 1;
 const COMMENT_PREFIX = "#";
 const NOT_UTF8 =
   "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
+const PATH_COUNT_EXPECTED = `expected a number of paths up to ${String(Number.MAX_SAFE_INTEGER)}, or *`;
 const WHITESPACE = /\s/gu;
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
@@ -155,11 +156,30 @@ const fail = (line: number, reason: string): ParsedLockfile => ({
 const isIgnoredLine = (line: string): boolean =>
   line === "" || line.startsWith(COMMENT_PREFIX);
 
-// A line is rejected when it does not parse, or when its route is already listed.
-const describeRejection = (route: Route | undefined): string =>
-  route === undefined
-    ? `expected "${ROUTE_LINE_SHAPE}"`
-    : `route ${JSON.stringify(route.route)} is listed more than once`;
+// What one line of a lockfile gives: its route, or why it has none.
+type LineReading =
+  | { readonly ok: false; readonly reason: string }
+  | { readonly ok: true; readonly route: Route };
+
+const rejected = (reason: string): LineReading => ({ ok: false, reason });
+
+// A count beyond the safe integers changes when it is read, and is then
+// written in exponent form, which no lockfile line can hold.
+const isExactCount = (paths: PathCount | undefined): boolean =>
+  typeof paths !== "number" || Number.isSafeInteger(paths);
+
+const readRouteLine = (line: string): LineReading => {
+  const route = parseRouteLine(line);
+  if (route === undefined) {
+    return rejected(`expected "${ROUTE_LINE_SHAPE}"`);
+  }
+  return isExactCount(route.paths)
+    ? { ok: true, route }
+    : rejected(PATH_COUNT_EXPECTED);
+};
+
+const listedTwice = (route: Route): string =>
+  `route ${JSON.stringify(route.route)} is listed more than once`;
 
 // Expects every line of the file: the header is a comment, so it is skipped
 // like any other, and each index maps straight to a line number.
@@ -167,11 +187,14 @@ const parseLines = (lines: readonly string[]): ParsedLockfile => {
   const routes = new Map<string, Route>();
   for (const [index, line] of lines.entries()) {
     if (!isIgnoredLine(line)) {
-      const route = parseRouteLine(line);
-      if (route === undefined || routes.has(route.route)) {
-        return fail(index + FIRST_LINE, describeRejection(route));
+      const reading = readRouteLine(line);
+      if (!reading.ok) {
+        return fail(index + FIRST_LINE, reading.reason);
       }
-      routes.set(route.route, route);
+      if (routes.has(reading.route.route)) {
+        return fail(index + FIRST_LINE, listedTwice(reading.route));
+      }
+      routes.set(reading.route.route, reading.route);
     }
   }
   return { ok: true, routes: [...routes.values()] };

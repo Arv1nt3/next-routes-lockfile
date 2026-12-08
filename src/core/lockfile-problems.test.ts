@@ -162,6 +162,36 @@ describe("parseLockfile line problems", () => {
   });
 });
 
+describe("parseLockfile path counts", () => {
+  it.each(["9007199254740992", "99999999999999999999999"])(
+    "rejects the count %s, which is too large to read exactly",
+    (count) => {
+      expect.hasAssertions();
+
+      expect(
+        parseLockfile(`${HEADER}\n/ static\n/a static paths=${count}\n`),
+      ).toStrictEqual({
+        ok: false,
+        problem: {
+          line: 3,
+          newerFormat: false,
+          reason: "expected a number of paths up to 9007199254740991, or *",
+        },
+      });
+    },
+  );
+
+  it("reads the largest count that it reads exactly", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseLockfile(`${HEADER}\n/a static paths=9007199254740991\n`),
+    ).toMatchObject({
+      routes: [{ paths: Number.MAX_SAFE_INTEGER, route: "/a" }],
+    });
+  });
+});
+
 describe("parseLockfile routes that are listed twice", () => {
   it("rejects a route listed twice", () => {
     expect.hasAssertions();
