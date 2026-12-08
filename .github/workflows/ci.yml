@@ -134,7 +134,13 @@ jobs:
       # this commit builds it.
       - name: Pack the package
         id: pack
-        run: echo "tarball=${RUNNER_TEMP}/$(npm pack --silent --pack-destination "${RUNNER_TEMP}" | tail -n 1)" >> "${GITHUB_OUTPUT}"
+        # Into a folder of its own, so that the file is found by its folder
+        # and not read from the output of npm, where a failure could hide.
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --pack-destination "${RUNNER_TEMP}/package"
+          tarballs=("${RUNNER_TEMP}"/package/*.tgz)
+          echo "tarball=${tarballs[0]}" >> "${GITHUB_OUTPUT}"
       - name: Check an app whose routes match its lockfile
         uses: ./
         with:

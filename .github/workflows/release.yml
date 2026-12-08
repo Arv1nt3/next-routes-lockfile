@@ -46,12 +46,18 @@ jobs:
           package-manager-cache: false
       - name: Read the package
         id: package
+        # Each value is read into a variable first. Inside an echo, a command
+        # that fails would leave the value empty and the step passing.
         run: |
+          name="$(node --print "require('./package.json').name")"
+          version="$(node --print "require('./package.json').version")"
+          private="$(node --print "require('./package.json').private === true")"
+          node="$(cat .node-version)"
           {
-            echo "name=$(node --print "require('./package.json').name")"
-            echo "version=$(node --print "require('./package.json').version")"
-            echo "private=$(node --print "require('./package.json').private === true")"
-            echo "node=$(cat .node-version)"
+            echo "name=${name}"
+            echo "version=${version}"
+            echo "private=${private}"
+            echo "node=${node}"
           } >> "${GITHUB_OUTPUT}"
       - name: Refuse a package that is marked private
         if: steps.package.outputs.private == 'true'
