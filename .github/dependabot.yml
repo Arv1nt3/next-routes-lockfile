@@ -13,6 +13,11 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 1000
+    ignore:
+      # The types are those of the oldest supported Node.js line, so that the
+      # code cannot use an API that this line does not have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
