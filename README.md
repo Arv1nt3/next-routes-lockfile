@@ -1,6 +1,6 @@
 # next-routes-lockfile
 
-[![CI](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml/badge.svg)](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml)
+[![CI](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/next-routes-lockfile)](https://www.npmjs.com/package/next-routes-lockfile)
 [![license](https://img.shields.io/npm/l/next-routes-lockfile)](LICENSE)
 
