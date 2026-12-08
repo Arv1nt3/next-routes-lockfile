@@ -107,6 +107,11 @@ jobs:
       # The package is built by its prepack script.
       - run: mkdir "${RUNNER_TEMP}/package"
       - run: npm pack --pack-destination "${RUNNER_TEMP}/package"
+      # Shows a tarball that npm would refuse before anyone approves the
+      # publish, which runs the same command for real, with provenance.
+      - name: Try the publish
+        working-directory: ${{ runner.temp }}
+        run: npm publish ./package/*.tgz --access public --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
@@ -138,7 +143,9 @@ jobs:
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm publish package/*.tgz --provenance --access public
+      # Written with ./ so that npm reads a file. package/name.tgz would be
+      # the shorthand of a repository on GitHub, which npm refuses to fetch.
+      - run: npm publish ./package/*.tgz --provenance --access public
 
   release:
     name: Create the GitHub release
