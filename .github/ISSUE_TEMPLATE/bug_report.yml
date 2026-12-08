@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version of next-routes-lockfile
-      placeholder: 0.1.0
+      description: What `npx next-routes-lockfile --version` prints.
     validations:
       required: true
   - type: input

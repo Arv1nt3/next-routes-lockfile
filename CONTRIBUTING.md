@@ -13,7 +13,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` is the whole gate. CI runs exactly this command, so a change that passes it on your machine passes in CI.
+`npm run check` is the whole gate. CI runs this command on every supported line of Node.js, and adds what one machine does not cover: the unit tests on Windows, the integration tests with the oldest supported, the latest and the canary version of Next.js, and a run of the GitHub Action on the package as the commit builds it.
 
 ## The gate
 
@@ -47,7 +47,7 @@ A rule can be switched off only in the configuration, with a comment that gives 
 ## Tests
 
 - **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
-- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it.
+- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it. The one exception is `fixtures/static-export`: a static export has no routes to record, and its test is that the command says so.
 
 To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
 
@@ -62,6 +62,7 @@ To test against another version of Next.js:
 
 ```sh
 npm install --no-save next@canary
+npm run build
 npm run test:integration
 npm ci
 ```
@@ -72,14 +73,14 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 - Source files are in `src`, with `.js` in import paths. Each folder holds one part of the tool, and a test sits next to the module it tests:
 
-  | Folder    | What it holds                                                         |
-  | --------- | --------------------------------------------------------------------- |
-  | `core`    | The lockfile format, the comparison of two builds, the classification |
-  | `adapter` | The Next.js adapter that records the routes during `next build`       |
-  | `build`   | Starting the build of an app and collecting what the adapter wrote    |
-  | `report`  | What a run prints: text, JSON, GitHub annotations                     |
-  | `cli`     | The command: its arguments, `check` and `update`                      |
-  | `shared`  | Small helpers that several folders use                                |
+  | Folder    | What it holds                                                                     |
+  | --------- | --------------------------------------------------------------------------------- |
+  | `core`    | The lockfile format, the comparison of two builds, the classification             |
+  | `adapter` | The Next.js adapter that records the routes during `next build`                   |
+  | `build`   | Starting the build of an app and collecting what the adapter wrote                |
+  | `report`  | What a run prints: text, JSON, and the annotations, summary and comment in GitHub |
+  | `cli`     | The command: its arguments, `check` and `update`                                  |
+  | `shared`  | Small helpers that several folders use                                            |
 
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
