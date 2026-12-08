@@ -29,6 +29,31 @@ const placeOf = (finding: Finding, file: string): string => {
 const annotationOf = (finding: Finding, file: string): string =>
   `::error ${placeOf(finding, file)},title=${escapeProperty(finding.title)}::${escapeMessage(finding.message)}`;
 
+// GitHub shows 10 error annotations of a step and drops the rest, so a change
+// in a root layout would otherwise print thousands of lines for nothing. The
+// last annotation that GitHub shows says what is left out, which is always
+// two routes or more.
+// https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations
+const ANNOTATION_ROOM = 10;
+const ONE_FOR_THE_REST = 1;
+
+const leftOutOf = (count: number, file: string): string =>
+  `::error file=${escapeProperty(file)},title=More routes differ::${String(count)} more routes differ. GitHub shows only ${String(ANNOTATION_ROOM)} annotations of a step: the summary of the job and the log of this step list every route that differs.`;
+
+const findingAnnotations = (
+  findings: readonly Finding[],
+  file: string,
+): readonly string[] => {
+  if (findings.length <= ANNOTATION_ROOM) {
+    return findings.map((finding) => annotationOf(finding, file));
+  }
+  const shown = findings.slice(0, ANNOTATION_ROOM - ONE_FOR_THE_REST);
+  return [
+    ...shown.map((finding) => annotationOf(finding, file)),
+    leftOutOf(findings.length - shown.length, file),
+  ];
+};
+
 /**
  * Renders a report as GitHub Actions annotations, which GitHub shows on the
  * lines of the lockfile in a pull request.
@@ -42,7 +67,7 @@ const annotate = (report: Report, file: string): string => {
   }
   const annotations =
     report.findings.length > 0
-      ? report.findings.map((finding) => annotationOf(finding, file))
+      ? findingAnnotations(report.findings, file)
       : [
           `::error title=next-routes-lockfile::${escapeMessage(report.headline)}`,
         ];
