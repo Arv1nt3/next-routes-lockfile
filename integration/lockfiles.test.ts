@@ -22,7 +22,7 @@ describe("check against the committed lockfile of a fixture", () => {
 
     // The output comes first: when the routes differ, it says how.
     expect(run.stdout).toBe(
-      `fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
+      `✓ fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
     );
     expect(run.code).toBe(0);
   });

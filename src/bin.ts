@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { outputOf } from "./cli/terminal.js";
 import process from "node:process";
 import { run } from "./cli/cli.js";
 import { runBuild } from "./build/run-build.js";
@@ -10,6 +11,6 @@ process.exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   build: runBuild,
   cwd: process.cwd(),
   environment: process.env,
-  stderr: process.stderr,
-  stdout: process.stdout,
+  stderr: outputOf("stderr"),
+  stdout: outputOf("stdout"),
 });

@@ -4,7 +4,7 @@ import { fixtureDir, runCli } from "./harness.ts";
 vi.setConfig({ testTimeout: 300_000 });
 
 const MONOREPO = fixtureDir("monorepo");
-const MATCHES = "apps/web/next-routes.lock matches this build (2 routes).\n";
+const MATCHES = "✓ apps/web/next-routes.lock matches this build (2 routes).\n";
 
 describe("an app in a folder of a larger repository", () => {
   it("is checked from the root of the repository with --dir", async () => {

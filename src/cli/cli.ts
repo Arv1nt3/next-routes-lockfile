@@ -1,7 +1,12 @@
 import type { Invocation, RunRequest } from "./args.js";
 import { USAGE, parseInvocation } from "./args.js";
 import { check, targetOf, update } from "./commands.js";
-import { describeBug, renderJson, renderText } from "../report/render.js";
+import {
+  describeBug,
+  describeUsageError,
+  renderJson,
+  renderText,
+} from "../report/render.js";
 import { exitCodeOf, failureReport } from "../report/report.js";
 import type { Report } from "../report/report.js";
 import type { System } from "./system.js";
@@ -46,11 +51,10 @@ const examine = async (
 const print = (report: Report, json: boolean, system: System): void => {
   if (json) {
     system.stdout.write(renderJson(report));
-  } else if (report.status === "error") {
-    system.stderr.write(renderText(report));
-  } else {
-    system.stdout.write(renderText(report));
+    return;
   }
+  const output = report.status === "error" ? system.stderr : system.stdout;
+  output.write(renderText(report, output.paint));
 };
 
 const execute = async (
@@ -71,7 +75,7 @@ const answer = (
 ): number => {
   if (invocation.kind === "invalid") {
     system.stderr.write(
-      `${invocation.problem}\nRun \`next-routes-lockfile --help\` to see how it is used.\n`,
+      describeUsageError(invocation.problem, system.stderr.paint),
     );
     return EXIT_ERROR;
   }
@@ -96,7 +100,7 @@ const run = async (
       ? await execute(invocation, system)
       : answer(invocation, system);
   } catch (error) {
-    system.stderr.write(describeBug(error));
+    system.stderr.write(describeBug(error, system.stderr.paint));
     return EXIT_ERROR;
   }
 };

@@ -13,7 +13,7 @@ describe("a run that cannot tell how the routes render", () => {
     const run = await runCli([...CHECK, "--", "node", "no-such-script.js"]);
 
     expect(run.stderr).toContain(
-      "The build failed, so its routes could not be recorded.",
+      "✗ The build failed, so its routes could not be recorded.\n",
     );
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);
@@ -67,7 +67,7 @@ describe("the command line", () => {
     const run = await runCli(["build"]);
 
     expect(run.stderr).toContain(
-      "Unknown command `build`. Expected `check` or `update`.",
+      "✗ Unknown command `build`. Expected `check` or `update`.\n",
     );
     expect(run.code).toBe(EXIT_ERROR);
   });

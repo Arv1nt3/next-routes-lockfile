@@ -1,7 +1,28 @@
-import type { Report } from "./report.js";
+import type { Report, Status } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { inspect } from "node:util";
+
+/**
+ * What a piece of the text report means. A terminal shows each meaning in a
+ * colour of its own.
+ */
+type Tone = "added" | "changed" | "command" | "failure" | "removed" | "success";
+
+/**
+ * Colours a piece of text for the place it is printed to. Where colours do
+ * not show (a pipe, a file, a log) it returns the text as it is.
+ */
+type Paint = (text: string, tone: Tone) => string;
+
+// One difference between the build and the lockfile, as a line of the report.
+interface ChangeLine {
+  // Every label has the same width, so that the routes line up.
+  readonly label: string;
+  readonly rendering: string;
+  readonly route: string;
+  readonly tone: Tone;
+}
 
 /** Where a defect of next-routes-lockfile is reported. */
 const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
@@ -9,6 +30,22 @@ const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
 const JSON_FORMAT_VERSION = 1;
 const JSON_INDENT = 2;
 const SECTION_BREAK = "\n\n";
+
+// A run that ends with exit code 0 gets a check mark, every other run a cross.
+const PASSED = "✓";
+const FAILED = "✗";
+const MARKS: Readonly<Record<Status, string>> = {
+  drift: FAILED,
+  error: FAILED,
+  missing: FAILED,
+  ok: PASSED,
+};
+const TONES: Readonly<Record<Status, Tone>> = {
+  drift: "failure",
+  error: "failure",
+  missing: "failure",
+  ok: "success",
+};
 
 /**
  * Joins the parts of a message, leaving out the ones that are missing.
@@ -22,30 +59,58 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
   return `${present.join(SECTION_BREAK)}\n`;
 };
 
-const changeLines = (diff: RouteDiff): readonly string[] => [
-  ...diff.changed.map(
-    ({ now, was }) =>
-      `  changed  ${was.route}: ${describeRendering(was)} -> ${describeRendering(now)}`,
-  ),
-  ...diff.added.map(
-    (route) => `  added    ${route.route}: ${describeRendering(route)}`,
-  ),
-  ...diff.removed.map(
-    (route) => `  removed  ${route.route}: ${describeRendering(route)}`,
-  ),
+const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
+  ...diff.changed.map(({ now, was }): ChangeLine => ({
+    label: "~ changed",
+    rendering: `${describeRendering(was)} -> ${describeRendering(now)}`,
+    route: was.route,
+    tone: "changed",
+  })),
+  ...diff.added.map((route): ChangeLine => ({
+    label: "+ added  ",
+    rendering: describeRendering(route),
+    route: route.route,
+    tone: "added",
+  })),
+  ...diff.removed.map((route): ChangeLine => ({
+    label: "- removed",
+    rendering: describeRendering(route),
+    route: route.route,
+    tone: "removed",
+  })),
 ];
 
+// The routes are padded to the longest one, so that how they render lines up
+// in a column of its own.
+const changeLines = (diff: RouteDiff, paint: Paint): readonly string[] => {
+  const changes = changesOf(diff);
+  const width = Math.max(0, ...changes.map((change) => change.route.length));
+  return changes.map(
+    ({ label, rendering, route, tone }) =>
+      `  ${paint(label, tone)}  ${route.padEnd(width)}  ${rendering}`,
+  );
+};
+
+// The first line of everything a run prints about its result. Its mark tells
+// a run that passed from one that did not, also where colours do not show.
+const headlineOf = (status: Status, text: string, paint: Paint): string =>
+  paint(`${MARKS[status]} ${text}`, TONES[status]);
+
 /**
- * Renders a report for a person reading a terminal.
+ * Renders a report as text. A person reads it on a terminal, and so does
+ * anything else that reads lines: the words are the same in a pipe and a log.
  * @param report - The report.
+ * @param paint - Colours the parts of the text for where it is printed.
  * @returns The text to print.
  */
-const renderText = (report: Report): string =>
+const renderText = (report: Report, paint: Paint): string =>
   joinSections([
-    report.headline,
-    changeLines(report.diff).join("\n"),
+    headlineOf(report.status, report.headline, paint),
+    changeLines(report.diff, paint).join("\n"),
     report.detail,
-    report.accept === undefined ? undefined : `  ${report.accept}`,
+    report.accept === undefined
+      ? undefined
+      : `  ${paint(report.accept, "command")}`,
   ]);
 
 /**
@@ -81,14 +146,37 @@ const renderJson = (report: Report): string => {
 };
 
 /**
- * Describes an error that next-routes-lockfile did not expect.
- * @param error - What was thrown.
+ * Describes a command line that cannot be read.
+ * @param problem - What is wrong with it.
+ * @param paint - Colours the parts of the text for where it is printed.
  * @returns The text to print.
  */
-const describeBug = (error: unknown): string =>
+const describeUsageError = (problem: string, paint: Paint): string =>
+  `${headlineOf("error", problem, paint)}\nRun \`next-routes-lockfile --help\` to see how it is used.\n`;
+
+/**
+ * Describes an error that next-routes-lockfile did not expect.
+ * @param error - What was thrown.
+ * @param paint - Colours the parts of the text for where it is printed.
+ * @returns The text to print.
+ */
+const describeBug = (error: unknown, paint: Paint): string =>
   joinSections([
-    `next-routes-lockfile ran into an unexpected error. Please report it at\n${ISSUES_URL} with the output below.`,
+    headlineOf(
+      "error",
+      "next-routes-lockfile ran into an unexpected error.",
+      paint,
+    ),
+    `Please report it at ${ISSUES_URL} with the output below.`,
     inspect(error),
   ]);
 
-export { ISSUES_URL, describeBug, joinSections, renderJson, renderText };
+export {
+  ISSUES_URL,
+  describeBug,
+  describeUsageError,
+  joinSections,
+  renderJson,
+  renderText,
+};
+export type { Paint, Tone };

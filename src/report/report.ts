@@ -279,4 +279,4 @@ export {
   unreadableReport,
   writtenReport,
 };
-export type { Failure, Finding, Report, Subject };
+export type { Failure, Finding, Report, Status, Subject };

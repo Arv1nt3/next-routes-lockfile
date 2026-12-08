@@ -26,7 +26,7 @@ describe("an app that already has an adapter", () => {
     const run = await runCli(["check", "--dir", "fixtures/existing-adapter"]);
 
     expect(run.stdout).toBe(
-      "fixtures/existing-adapter/next-routes.lock matches this build (2 routes).\n",
+      "✓ fixtures/existing-adapter/next-routes.lock matches this build (2 routes).\n",
     );
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
       poweredByHeader: false,
@@ -43,7 +43,7 @@ describe("an app that already has an adapter", () => {
     });
 
     expect(run.stdout).toBe(
-      "fixtures/custom-dist-dir/next-routes.lock matches this build (2 routes).\n",
+      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (2 routes).\n",
     );
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
       poweredByHeader: false,

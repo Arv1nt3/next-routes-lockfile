@@ -70,11 +70,11 @@ Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of 
 
 ```
 $ npx next-routes-lockfile check
-next-routes.lock does not match this build: 3 routes differ.
+✗ next-routes.lock does not match this build: 3 routes differ.
 
-  changed  /: static -> dynamic
-  changed  /blog/[slug]: static paths=2 -> dynamic
-  changed  /pricing: static -> dynamic
+  ~ changed  /             static -> dynamic
+  ~ changed  /blog/[slug]  static paths=2 -> dynamic
+  ~ changed  /pricing      static -> dynamic
 
 How a route renders decides how fast it is and what it costs to serve. A route
 that turns dynamic is rendered on every request, and a route that turns static
@@ -86,7 +86,9 @@ If this change is intended, record it and commit the lockfile:
   npx next-routes-lockfile update
 ```
 
-A new route and a removed route fail the check in the same way, so the lockfile always lists the routes the app really has.
+A new route and a removed route fail the check in the same way, as `+ added` and `- removed` lines, so the lockfile always lists the routes the app really has.
+
+On a terminal the result is in colour. In a pipe, a file or a CI log it is the same text without colour codes, and its first line starts with `✓` when the run passed and with `✗` when it did not. The `NO_COLOR` and `FORCE_COLOR` environment variables turn the colours off and on, as in other tools.
 
 In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. It needs no token and posts no comments.
 

@@ -1,8 +1,11 @@
 import type { Environment } from "../shared/environment.js";
+import type { Paint } from "../report/render.js";
 import type { RunBuild } from "../build/run-build.js";
 
 /** Somewhere text can be written to, such as an output stream of the process. */
 interface Output {
+  /** Colours text for this output, if it is a terminal that shows colours. */
+  readonly paint: Paint;
   readonly write: (text: string) => unknown;
 }
 

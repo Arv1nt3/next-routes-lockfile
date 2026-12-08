@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { stripVTControlCharacters } from "node:util";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -14,13 +15,13 @@ const ACCEPT = "npx next-routes-lockfile update --dir fixtures/drift";
 // The root layout of this fixture reads a cookie, which made its pages
 // dynamic. Its lockfile still has them static, and has a route that is gone.
 const DIFFERENCES = [
-  "fixtures/drift/next-routes.lock does not match this build: 5 routes differ.",
+  "✗ fixtures/drift/next-routes.lock does not match this build: 5 routes differ.",
   "",
-  "  changed  /: static -> dynamic",
-  "  changed  /blog/[slug]: static paths=2 -> dynamic",
-  "  changed  /pricing: static -> dynamic",
-  "  added    /api/health: static",
-  "  removed  /legacy: static",
+  "  ~ changed  /             static -> dynamic",
+  "  ~ changed  /blog/[slug]  static paths=2 -> dynamic",
+  "  ~ changed  /pricing      static -> dynamic",
+  "  + added    /api/health   static",
+  "  - removed  /legacy       static",
   "",
 ].join("\n");
 
@@ -33,6 +34,16 @@ describe("check of an app whose routes changed", () => {
     expect(run.stdout.startsWith(DIFFERENCES)).toBe(true);
     expect(run.stdout.endsWith(`\n  ${ACCEPT}\n`)).toBe(true);
     expect(run.code).toBe(EXIT_DIFFERENT);
+  });
+
+  it("prints the same words in colour where colours are asked for", async () => {
+    expect.hasAssertions();
+
+    const run = await runCli(CHECK, { environment: { FORCE_COLOR: "1" } });
+    const words = stripVTControlCharacters(run.stdout);
+
+    expect(words.startsWith(DIFFERENCES)).toBe(true);
+    expect(run.stdout).not.toBe(words);
   });
 
   it("prints the same result as JSON, and nothing else, with --json", async () => {

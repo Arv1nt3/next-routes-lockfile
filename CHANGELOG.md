@@ -15,5 +15,6 @@ The first release.
 - A custom build command can be given after `--`.
 - An adapter that the project already uses keeps running. `withRoutesLockfile` covers an adapter set with `adapterPath` in `next.config`.
 - In GitHub Actions, `check` annotates the lines of the lockfile and writes a job summary.
+- The result is printed in colour on a terminal and as plain text everywhere else. Its first line starts with `✓` or `✗`.
 - `--json` prints the result as JSON for scripts and other tools.
 - `parseLockfile`, `serializeLockfile` and `diffRoutes` are exported for use from code.

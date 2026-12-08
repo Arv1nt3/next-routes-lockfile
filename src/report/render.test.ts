@@ -2,11 +2,13 @@ import { DRIFT_HEADLINE, DRIFT_REPORT } from "./report.fixtures.js";
 import {
   ISSUES_URL,
   describeBug,
+  describeUsageError,
   joinSections,
   renderJson,
   renderText,
 } from "./render.js";
 import { describe, expect, it, vi } from "vitest";
+import type { Paint } from "./render.js";
 import { SUBJECT } from "../build/project.fixtures.js";
 import { matchReport } from "./report.js";
 
@@ -14,6 +16,11 @@ vi.setConfig({ testTimeout: 1000 });
 
 const TWO_ROUTES = 2;
 const MATCH_REPORT = matchReport(SUBJECT, TWO_ROUTES);
+
+// Paints nothing, as for a pipe or a file.
+const plainly: Paint = (text) => text;
+// Shows which meaning every painted part of the text was given.
+const marking: Paint = (text, tone) => `<${tone}>${text}</${tone}>`;
 
 describe(joinSections, () => {
   it("puts a blank line between sections and a newline at the end", () => {
@@ -33,13 +40,13 @@ describe(renderText, () => {
   it("prints what changed, why it matters and the command to accept it", () => {
     expect.hasAssertions();
 
-    expect(renderText(DRIFT_REPORT)).toBe(
+    expect(renderText(DRIFT_REPORT, plainly)).toBe(
       joinSections([
-        DRIFT_HEADLINE,
+        `✗ ${DRIFT_HEADLINE}`,
         [
-          "  changed  /blog/[slug]: isr revalidate=300 paths=2 -> dynamic",
-          "  added    /pricing: static",
-          "  removed  /legacy: static",
+          "  ~ changed  /blog/[slug]  isr revalidate=300 paths=2 -> dynamic",
+          "  + added    /pricing      static",
+          "  - removed  /legacy       static",
         ].join("\n"),
         DRIFT_REPORT.detail,
         "  npx next-routes-lockfile update",
@@ -47,11 +54,33 @@ describe(renderText, () => {
     );
   });
 
-  it("prints one line for a build that matches", () => {
+  it("prints one line with a check mark for a build that matches", () => {
     expect.hasAssertions();
 
-    expect(renderText(MATCH_REPORT)).toBe(
-      "next-routes.lock matches this build (2 routes).\n",
+    expect(renderText(MATCH_REPORT, plainly)).toBe(
+      "✓ next-routes.lock matches this build (2 routes).\n",
+    );
+  });
+});
+
+describe("renderText colours", () => {
+  it("paints the headline, every kind of change and the command", () => {
+    expect.hasAssertions();
+
+    const text = renderText(DRIFT_REPORT, marking);
+
+    expect(text).toContain(`<failure>✗ ${DRIFT_HEADLINE}</failure>\n`);
+    expect(text).toContain("  <changed>~ changed</changed>  /blog/[slug]  isr");
+    expect(text).toContain("  <added>+ added  </added>  /pricing      static");
+    expect(text).toContain("  <removed>- removed</removed>  /legacy       st");
+    expect(text).toContain("  <command>npx next-routes-lockfile update</");
+  });
+
+  it("paints the headline of a build that matches as a success", () => {
+    expect.hasAssertions();
+
+    expect(renderText(MATCH_REPORT, marking)).toBe(
+      "<success>✓ next-routes.lock matches this build (2 routes).</success>\n",
     );
   });
 });
@@ -107,14 +136,28 @@ describe(renderJson, () => {
   });
 });
 
+describe(describeUsageError, () => {
+  it("says what is wrong with the command line and points at the help", () => {
+    expect.hasAssertions();
+
+    expect(describeUsageError("Unknown option `--fast`.", marking)).toBe(
+      "<failure>✗ Unknown option `--fast`.</failure>\nRun `next-routes-lockfile --help` to see how it is used.\n",
+    );
+  });
+});
+
 describe(describeBug, () => {
   it("shows the error and where to report it", () => {
     expect.hasAssertions();
 
-    const text = describeBug(new Error("disk on fire"));
+    const text = describeBug(new Error("disk on fire"), marking);
 
-    expect(text).toContain("unexpected error");
-    expect(text).toContain(ISSUES_URL);
+    expect(text).toContain(
+      "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n",
+    );
+    expect(text).toContain(
+      `\nPlease report it at ${ISSUES_URL} with the output below.\n`,
+    );
     expect(text).toContain("Error: disk on fire");
   });
 });

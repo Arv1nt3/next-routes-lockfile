@@ -29,6 +29,8 @@ const makeSink = (): Sink => {
   const chunks: string[] = [];
   return {
     output: {
+      // Shows no colours, as a pipe or a file would.
+      paint: (text): string => text,
       write: (text): void => {
         chunks.push(text);
       },

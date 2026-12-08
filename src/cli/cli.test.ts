@@ -17,6 +17,9 @@ const EXIT_ERROR = 2;
 // What the adapter writes for a build with these two routes.
 const BUILT_TEXT = serializeLockfile([BLOG_NOW, PRICING]);
 
+// Stands in for the colours of a terminal, so that painted text shows.
+const bracketing = (text: string): string => `[${text}]`;
+
 // An app whose build records `BUILT_TEXT`, with `lockedText` as its lockfile.
 const appWith = async (
   lockedText?: string,
@@ -56,7 +59,7 @@ describe("run without a build", () => {
 
     await expect(run(["build"], app.system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toBe(
-      "Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
+      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
     );
     expect(app.output()).toBe("");
   });
@@ -70,7 +73,7 @@ describe("run check", () => {
 
     await expect(run(["check"], app.system)).resolves.toBe(0);
     expect(app.output()).toBe(
-      "next-routes.lock matches this build (2 routes).\n",
+      "✓ next-routes.lock matches this build (2 routes).\n",
     );
     expect(app.errors()).toBe("");
   });
@@ -82,7 +85,7 @@ describe("run check", () => {
 
     await expect(run(["check"], app.system)).resolves.toBe(EXIT_DIFFERENT);
     expect(app.output()).toContain(
-      "  changed  /blog/[slug]: isr revalidate=300 paths=2 -> dynamic",
+      "  ~ changed  /blog/[slug]  isr revalidate=300 paths=2 -> dynamic",
     );
     expect(app.output()).toContain("\n  npx next-routes-lockfile update\n");
   });
@@ -97,6 +100,20 @@ describe("run check", () => {
   });
 });
 
+describe("run on a terminal", () => {
+  it("paints a report with the colours of the stream it goes to", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith(BUILT_TEXT);
+    const stdout = { ...app.system.stdout, paint: bracketing };
+
+    await expect(run(["check"], { ...app.system, stdout })).resolves.toBe(0);
+    expect(app.output()).toBe(
+      "[✓ next-routes.lock matches this build (2 routes).]\n",
+    );
+  });
+});
+
 describe("run update", () => {
   it("writes the lockfile of the app in the current folder", async () => {
     expect.hasAssertions();
@@ -105,7 +122,7 @@ describe("run update", () => {
 
     await expect(run(["update"], app.system)).resolves.toBe(0);
     expect(app.output()).toBe(
-      "Wrote next-routes.lock (2 routes). Commit it.\n",
+      "✓ Wrote next-routes.lock (2 routes). Commit it.\n",
     );
     await expect(
       fs.readFile(path.join(app.system.cwd, "next-routes.lock"), "utf8"),
@@ -121,7 +138,7 @@ describe("run update", () => {
 
     await expect(run(["update", "--dir", dir], system)).resolves.toBe(0);
     expect(app.output()).toBe(
-      `Wrote ${dir}/next-routes.lock (2 routes). Commit it.\n`,
+      `✓ Wrote ${dir}/next-routes.lock (2 routes). Commit it.\n`,
     );
     expect(app.builds).toMatchObject([
       {
@@ -182,7 +199,9 @@ describe("run that cannot tell", () => {
     };
 
     await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
-    expect(app.errors()).toContain("unexpected error");
+    expect(app.errors()).toContain(
+      "✗ next-routes-lockfile ran into an unexpected error.\n",
+    );
     expect(app.errors()).toContain("Error: spawn EACCES");
   });
 });

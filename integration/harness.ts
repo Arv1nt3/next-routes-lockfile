@@ -30,13 +30,16 @@ const fixtureDir = (name: string): string =>
   path.join(REPOSITORY, "fixtures", name);
 
 // The tests must see what the command does by itself, wherever they run.
-// Inside GitHub Actions it would otherwise annotate the job that runs them.
+// Inside GitHub Actions it would otherwise annotate the job that runs them,
+// and a colour setting of the host would change the text it prints.
 const NEUTRAL = {
+  FORCE_COLOR: undefined,
   GITHUB_ACTIONS: undefined,
   GITHUB_STEP_SUMMARY: undefined,
   GITHUB_WORKSPACE: undefined,
   NEXT_ADAPTER_PATH: undefined,
   NEXT_TELEMETRY_DISABLED: "1",
+  NO_COLOR: undefined,
 };
 
 /**
