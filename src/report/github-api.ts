@@ -30,14 +30,22 @@ type CallGitHub = (call: GitHubCall) => Promise<GitHubAnswer>;
 // it waiting for long.
 const TIMEOUT_MILLISECONDS = 10_000;
 
+// What every request says about itself and about the answer it wants.
+const HEADERS = {
+  accept: "application/vnd.github+json",
+  "user-agent": "next-routes-lockfile",
+  "x-github-api-version": "2022-11-28",
+};
+const JSON_CONTENT = { "content-type": "application/json" };
+
 const parseJson = (text: string): unknown => {
   try {
     const value: unknown = JSON.parse(text);
     return value;
   } catch {
-    // A proxy or an outage answers with a page of HTML.
-    return undefined;
+    // A proxy or an outage answers with a page of HTML, which has no JSON.
   }
+  return undefined;
 };
 
 /**
@@ -47,17 +55,17 @@ const parseJson = (text: string): unknown => {
  *   an answer too: only a request that got none is rejected.
  */
 const callGitHub: CallGitHub = async (call) => {
+  const authorization = `Bearer ${call.token}`;
   const response = await fetch(call.url, {
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${call.token}`,
-      "content-type": "application/json",
-      "user-agent": "next-routes-lockfile",
-      "x-github-api-version": "2022-11-28",
-    },
     method: call.method,
     signal: AbortSignal.timeout(TIMEOUT_MILLISECONDS),
-    ...(call.method === "GET" ? {} : { body: JSON.stringify(call.json) }),
+    // Only a request that writes has something to send, and it says what.
+    ...(call.method === "GET"
+      ? { headers: { ...HEADERS, authorization } }
+      : {
+          body: JSON.stringify(call.json),
+          headers: { ...HEADERS, ...JSON_CONTENT, authorization },
+        }),
   });
   return { body: parseJson(await response.text()), status: response.status };
 };

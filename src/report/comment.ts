@@ -20,6 +20,8 @@ interface Destination {
 const DEFAULT_API = "https://api.github.com";
 // GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
 const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>\d+)\//u;
+// Where a match of that pattern has the number of the pull request.
+const PULL = 1;
 
 const PAGE_SIZE = 100;
 const FIRST_PAGE = 1;
@@ -92,8 +94,11 @@ const findComment = async (
     token,
     url: `${repository}/issues/${pull}/comments?per_page=${String(PAGE_SIZE)}&page=${String(page)}`,
   });
-  const body = bodyOf(answer);
-  const comments = isList(body) ? body : [];
+  const comments = bodyOf(answer);
+  if (!isList(comments)) {
+    // Not a list of comments, so none of them is the one to write over.
+    return undefined;
+  }
   const found = comments
     .map((comment) => markedIdOf(comment, marker))
     .find((id) => id !== undefined);
@@ -172,7 +177,7 @@ const commentOnPullRequest = async (
   system: System,
 ): Promise<void> => {
   const { environment } = system;
-  const [, pull] = PULL_REQUEST_REF.exec(environment["GITHUB_REF"] ?? "") ?? [];
+  const pull = environment["GITHUB_REF"]?.match(PULL_REQUEST_REF)?.[PULL];
   const repository = environment["GITHUB_REPOSITORY"];
   if (pull === undefined || repository === undefined) {
     // The job does not run for a pull request, so there is nowhere to comment.

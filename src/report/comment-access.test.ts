@@ -22,7 +22,20 @@ interface TokenCase {
   readonly used: string;
 }
 
+const OK = 200;
+const FORBIDDEN = 403;
 const UNAVAILABLE = 503;
+
+// A GitHub that lists the comments and takes none: what a token without
+// `pull-requests: write` meets in a public repository.
+const readOnly: CallGitHub = async (call) => {
+  const answer = await Promise.resolve(
+    call.method === "GET"
+      ? { body: [], status: OK }
+      : { body: {}, status: FORBIDDEN },
+  );
+  return answer;
+};
 
 // A GitHub that cannot be reached.
 const unreachable: CallGitHub = async () => {
@@ -76,6 +89,18 @@ describe("commentOnPullRequest that cannot comment", () => {
       );
     },
   );
+});
+
+describe("commentOnPullRequest with a token that may only read", () => {
+  it("names the permission when GitHub does not take the comment", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(DRIFT_REPORT, readOnly);
+
+    expect(recorded.errors()).toBe(
+      `${WARNING} GitHub answered 403. The job needs the permission \`pull-requests: write\`, and a pull request from a fork does not get it.\n`,
+    );
+  });
 });
 
 describe("commentOnPullRequest when GitHub is not well", () => {

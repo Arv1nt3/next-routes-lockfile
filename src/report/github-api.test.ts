@@ -21,17 +21,22 @@ describe(callGitHub, () => {
       url: `${github.url}/repos/acme/shop/issues/7/comments`,
     });
 
+    const received = await request;
+
     expect(answer).toStrictEqual({ body: [{ id: 1 }], status: OK });
-    await expect(request).resolves.toMatchObject({
+    expect(received).toMatchObject({
       body: "",
       headers: {
         accept: "application/vnd.github+json",
         authorization: "Bearer token-of-the-job",
         "user-agent": "next-routes-lockfile",
+        "x-github-api-version": "2022-11-28",
       },
       method: "GET",
       path: "/repos/acme/shop/issues/7/comments",
     });
+    // A request that sends nothing does not say what it sends.
+    expect(received.headers).not.toHaveProperty("content-type");
   });
 
   it("writes by sending JSON", async () => {
@@ -49,7 +54,11 @@ describe(callGitHub, () => {
     expect(answer).toStrictEqual({ body: {}, status: CREATED });
     await expect(request).resolves.toMatchObject({
       body: '{"body":"The routes changed."}',
-      headers: { "content-type": "application/json" },
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: "Bearer token-of-the-job",
+        "content-type": "application/json",
+      },
       method: "POST",
     });
   });

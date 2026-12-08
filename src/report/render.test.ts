@@ -3,8 +3,8 @@ import {
   DRIFT_REPORT,
   MATCH_REPORT,
 } from "./report.fixtures.js";
+import { describe, expect, it, vi } from "vitest";
 import {
-  ISSUES_URL,
   describeBug,
   describeUsageError,
   joinSections,
@@ -13,8 +13,9 @@ import {
   renderPrompt,
   renderText,
 } from "./render.js";
-import { describe, expect, it, vi } from "vitest";
 import type { Paint } from "./render.js";
+import { SUBJECT } from "../build/project.fixtures.js";
+import { missingReport } from "./report.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -81,6 +82,14 @@ describe("renderText colours", () => {
 
     expect(renderText(DRIFT_REPORT, marking)).toContain(
       "\n\n<note>For a coding agent: do not run this",
+    );
+  });
+
+  it("paints the headline of a lockfile that is missing as a failure", () => {
+    expect.hasAssertions();
+
+    expect(renderText(missingReport(SUBJECT), marking)).toContain(
+      "<failure>✗ next-routes.lock does not exist yet.</failure>\n",
     );
   });
 
@@ -182,7 +191,7 @@ describe(describeBug, () => {
       "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n",
     );
     expect(text).toContain(
-      `\nPlease report it at ${ISSUES_URL} with the output below.\n`,
+      "\nPlease report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with the output below.\n",
     );
     expect(text).toContain("Error: disk on fire");
   });

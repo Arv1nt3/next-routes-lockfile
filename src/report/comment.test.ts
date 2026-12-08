@@ -22,11 +22,15 @@ const COMMENTS = "https://api.github.com/repos/acme/shop/issues/7/comments";
 const PAGE_SIZE = 100;
 const LAST_PAGE = 10;
 const LAST = -1;
+// JSON has a value for "nothing" that this code never writes itself.
+const NOTHING: unknown = JSON.parse("null");
 
 describe("commentOnPullRequest outside a pull request", () => {
   it.each<JobEnvironment>([
     {},
     { GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "acme/shop" },
+    // A branch may be named like the ref of a pull request.
+    { GITHUB_REF: "refs/heads/refs/pull/7/merge", GITHUB_REPOSITORY: "a/b" },
     { GITHUB_REF: "refs/pull/7/merge" },
   ])("asks nothing of GitHub and says nothing in %o", async (environment) => {
     expect.hasAssertions();
@@ -115,6 +119,20 @@ describe("commentOnPullRequest when the routes match", () => {
 });
 
 describe("commentOnPullRequest in other places", () => {
+  it("reads the whole number of the pull request", async () => {
+    expect.hasAssertions();
+
+    const github = fakeGitHub();
+    await commentThrough(DRIFT_REPORT, github.call, {
+      ...PULL_REQUEST,
+      GITHUB_REF: "refs/pull/1234/merge",
+    });
+
+    expect(github.calls.at(LAST)).toMatchObject({
+      url: "https://api.github.com/repos/acme/shop/issues/1234/comments",
+    });
+  });
+
   it("uses the API of a GitHub Enterprise server", async () => {
     expect.hasAssertions();
 
@@ -160,6 +178,19 @@ describe("commentOnPullRequest on a long pull request", () => {
     ]);
   });
 
+  it("stops looking at the page that has its comment", async () => {
+    expect.hasAssertions();
+
+    const others = Array.from({ length: PAGE_SIZE }, () => "Looks good to me.");
+    const github = fakeGitHub([`${MARKER}\nold`, ...others]);
+    await commentThrough(DRIFT_REPORT, github.call);
+
+    expect(github.calls.map((call) => call.method)).toStrictEqual([
+      "GET",
+      "PATCH",
+    ]);
+  });
+
   it("stops looking after ten pages and writes a new comment", async () => {
     expect.hasAssertions();
 
@@ -177,7 +208,8 @@ describe("commentOnPullRequest on a long pull request", () => {
 describe("commentOnPullRequest with an answer it cannot read", () => {
   it.each<Listing>([
     { comments: {} },
-    { comments: ["text", { body: 7, id: 1 }, { body: MARKER }] },
+    { comments: [NOTHING, "text", { body: 7, id: 1 }, { body: MARKER }] },
+    { comments: [{ body: `${MARKER}\nold`, id: "2" }] },
   ])("takes $comments for no comment of its own", async ({ comments }) => {
     expect.hasAssertions();
 

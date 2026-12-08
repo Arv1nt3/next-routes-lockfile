@@ -81,7 +81,10 @@ describe(driftReport, () => {
       status: "drift",
     });
     expect(DRIFT_REPORT.detail).toContain("rendered on every request");
-    expect(DRIFT_REPORT.detail).toContain("record it and commit the lockfile");
+    // Two paragraphs: why it matters, then how to accept it.
+    expect(DRIFT_REPORT.detail).toMatch(
+      /so it has to be recorded\.\n\nIf this change is intended, record it and commit the lockfile:$/u,
+    );
     expect(DRIFT_REPORT.detail).not.toContain("paths=*");
     expect(exitCodeOf(DRIFT_REPORT)).toBe(EXIT_DIFFERENT);
   });
@@ -119,6 +122,18 @@ describe("driftReport of another number of paths", () => {
     expect(detail).toContain("write `paths=*`\non its line of the lockfile");
     // The command that accepts the change still follows the last line.
     expect(detail).toMatch(/record it and commit the lockfile:$/u);
+  });
+
+  it("says so for one such route among others that differ in more", () => {
+    expect.hasAssertions();
+
+    const changed = [
+      { now: BLOG_NOW, was: BLOG_WAS },
+      { now: { ...BLOG_WAS, paths: THREE_PATHS }, was: BLOG_WAS },
+    ];
+    const report = driftReport(SUBJECT, { ...NO_DIFF, changed }, LOCKED_TEXT);
+
+    expect(report.detail).toContain("write `paths=*`");
   });
 
   it.each<PathsCase>([

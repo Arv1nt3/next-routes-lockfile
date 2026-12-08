@@ -4,7 +4,17 @@ const FULL_SCORE = 100;
 const config = {
   // The report lists the mutants; the tests that ran against them add nothing.
   clearTextReporter: { logTests: false },
-  mutate: ["src/core/classify.ts", "src/core/diff.ts", "src/core/lockfile.ts"],
+  // What decides the result of a run, and what a person reads about it.
+  mutate: [
+    "src/core/classify.ts",
+    "src/core/diff.ts",
+    "src/core/lockfile.ts",
+    "src/report/comment.ts",
+    "src/report/github-api.ts",
+    "src/report/github.ts",
+    "src/report/render.ts",
+    "src/report/report.ts",
+  ],
   plugins: ["@stryker-mutator/vitest-runner"],
   reporters: ["clear-text", "progress"],
   testRunner: "vitest",
