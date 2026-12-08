@@ -55,6 +55,7 @@ const SEPARATOR = "--";
 // The one after it starts the build command.
 const BUILD_WORD = 1;
 const OPTION_PREFIX = "-";
+const ONE_WORD = 1;
 const EMPTY_BUILD_COMMAND =
   "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.";
 const FLAGS: ReadonlySet<string> = new Set([
@@ -134,14 +135,23 @@ const splitAtBuildCommand = (argv: readonly string[]): Words => {
 const isUsablePath = (value: string | undefined): boolean =>
   value !== undefined && value !== "" && !value.startsWith(OPTION_PREFIX);
 
-const optionProblem = (option: OptionToken): string | undefined => {
+// The word of the command line that holds an option. `parseArgs` reads
+// `-h=1` as the three options `-h`, `-=` and `-1`, and only the whole word is
+// something the person typed.
+const wordOf = (option: OptionToken, words: readonly string[]): string =>
+  words.slice(option.index, option.index + ONE_WORD).join("");
+
+const optionProblem = (
+  option: OptionToken,
+  words: readonly string[],
+): string | undefined => {
   if (option.name === "dir") {
     return isUsablePath(option.value)
       ? undefined
       : "`--dir` needs the folder of the app, for example `--dir apps/web`.";
   }
   if (!FLAGS.has(option.name)) {
-    return `Unknown option \`${option.rawName}\`.`;
+    return `Unknown option \`${wordOf(option, words)}\`.`;
   }
   return option.value === undefined
     ? undefined
@@ -207,7 +217,7 @@ const parseInvocation = (argv: readonly string[]): Invocation => {
   const tokens = tokenize(own);
   const options = tokens.filter((token) => token.kind === "option");
   const problem = options
-    .map((option) => optionProblem(option))
+    .map((option) => optionProblem(option, own))
     .find((found) => found !== undefined);
   if (problem !== undefined) {
     return invalid(problem);

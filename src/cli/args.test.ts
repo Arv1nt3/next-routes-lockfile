@@ -181,6 +181,10 @@ describe("parseInvocation problems", () => {
     },
     { argv: ["check", "--watch"], problem: "Unknown option `--watch`." },
     { argv: ["check", "-x"], problem: "Unknown option `-x`." },
+    { argv: ["check", "-h=1"], problem: "Unknown option `-h=1`." },
+    { argv: ["check", "-hx"], problem: "Unknown option `-hx`." },
+    { argv: ["--json", "-vq", "check"], problem: "Unknown option `-vq`." },
+    { argv: ["check", "--fast=yes"], problem: "Unknown option `--fast=yes`." },
     { argv: ["--json=yes", "check"], problem: "`--json` takes no value." },
     { argv: ["--help=1"], problem: "`--help` takes no value." },
   ])("rejects $argv", ({ argv, problem }) => {
