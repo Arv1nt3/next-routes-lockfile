@@ -1,143 +1,124 @@
+import type { Case, Placed } from "./suppressions.fixtures.ts";
+import {
+  HARMLESS_ELSEWHERE,
+  HARMLESS_IN_TEST_FILES,
+  IN_COMMENTS_OF_CODE,
+  IN_EVERY_FILE,
+  IN_TEST_FILES,
+  NOT_TESTS,
+  PATHS,
+  SKIP,
+  TAGGED,
+  dashed,
+  dotted,
+  spaced,
+} from "./suppressions.fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
 import { describeScan, findSuppressions } from "./suppressions.ts";
 
 vi.setConfig({ testTimeout: 1000 });
 
-interface Case {
-  readonly marker: string;
-  readonly text: string;
-}
-
-// The samples are joined from parts for the reason the patterns are: this
-// file must pass the check it tests.
-const dashed = (words: readonly string[]): string => words.join("-");
-const spaced = (words: readonly string[]): string => words.join(" ");
-const dotted = (words: readonly string[]): string => words.join(".");
-
-const DASHED: readonly (readonly string[])[] = [
-  ["oxlint", "disable"],
-  ["eslint", "disable"],
-  ["@ts", "ignore"],
-  ["@ts", "expect", "error"],
-  ["@ts", "nocheck"],
-  ["prettier", "ignore"],
-];
-const COMMENTS: readonly Case[] = DASHED.map((words) => ({
-  marker: dashed(words),
-  text: `  // ${dashed(words)}-next-line`,
-}));
-
-const SPACED: readonly (readonly string[])[] = [
-  ["v8", "ignore"],
-  ["c8", "ignore"],
-  ["istanbul", "ignore"],
-  ["node:coverage", "ignore"],
-  ["node:coverage", "disable"],
-  ["Stryker", "disable"],
-];
-const COVERAGE_COMMENTS: readonly Case[] = SPACED.map((words) => ({
-  marker: spaced(words),
-  text: `/* ${spaced(words)} next */`,
-}));
-
-const DOTTED: readonly (readonly string[])[] = [
-  ["it", "skip"],
-  ["it", "only"],
-  ["it", "todo"],
-  ["it", "fails"],
-  ["test", "skipIf"],
-  ["test", "runIf"],
-  ["describe", "concurrent", "only"],
-  ["suite", "skip"],
-  ["bench", "only"],
-  // A test function under another name, and what a test is handed.
-  ["check", "only"],
-  ["context", "skip"],
-];
-const TESTS: readonly Case[] = DOTTED.map((words) => ({
-  marker: dotted(words),
-  text: `${dotted(words)}("does a thing", () => {});`,
-}));
-
-const ALIASES: readonly Case[] = [
-  "xit",
-  "xtest",
-  "xdescribe",
-  "fit",
-  "fdescribe",
-].map((name) => ({ marker: name, text: `${name} ("does a thing");` }));
-
-const SWITCHES: readonly string[] = ["skip", "only", "todo", "fails"];
-const INDEXED: readonly Case[] = SWITCHES.map((name) => ({
-  marker: `["${name}"]`,
-  text: `context["${name}"]("does a thing", () => {});`,
-}));
-// A test function followed by a bracket, whatever is inside the bracket.
-const COMPUTED: readonly Case[] = [
-  "it",
-  "test ",
-  "describe",
-  "suite",
-  "bench",
-  dotted(["describe", "concurrent"]),
-].map((name) => ({
-  marker: `${name}[`,
-  text: `${name}[how]("does a thing", run);`,
-}));
-const RETRY = ["re", "try"].join("");
-const OPTIONS: readonly Case[] = [...SWITCHES, RETRY].flatMap((name) => [
-  { marker: name, text: `it("does a thing", { ${name}: true }, run);` },
-  {
-    marker: `"${name}"`,
-    text: `it("does a thing", { "${name}": true }, run);`,
-  },
-  { marker: name, text: `it("does a thing", { timeout: 2, ${name} }, run);` },
-]);
-
-const TAGS: readonly Case[] = ["public", "beta", "internal", "alias"].map(
-  (tag) => ({ marker: `@${tag}`, text: ` * @${tag}` }),
-);
-
-const SKIP = ["sk", "ip"].join("");
+const TEST_FILE = "src/a.test.ts";
+const CODE_FILE = "src/a.ts";
+const FOCUSED = `${dotted(["it", "only"])}("runs", () => {});`;
 
 describe(findSuppressions, () => {
-  it.each<Case>([...COMMENTS, ...COVERAGE_COMMENTS, ...TESTS, ...ALIASES])(
-    "finds $marker",
+  it.each<Case>(IN_TEST_FILES)("finds $marker in $text", ({ marker, text }) => {
+    expect.hasAssertions();
+
+    expect(findSuppressions(TEST_FILE, text)).toStrictEqual([
+      { file: TEST_FILE, line: 1, marker },
+    ]);
+  });
+
+  it.each<Case>(IN_EVERY_FILE)(
+    "finds $marker in a file of any kind",
     ({ marker, text }) => {
       expect.hasAssertions();
 
-      expect(findSuppressions("src/a.ts", text)).toStrictEqual([
-        { file: "src/a.ts", line: 1, marker },
+      expect(
+        ["README.md", CODE_FILE, TEST_FILE].map((file) =>
+          findSuppressions(file, text),
+        ),
+      ).toStrictEqual([
+        [{ file: "README.md", line: 1, marker }],
+        [{ file: CODE_FILE, line: 1, marker }],
+        [{ file: TEST_FILE, line: 1, marker }],
       ]);
     },
   );
 
-  it.each<Case>([...INDEXED, ...COMPUTED, ...OPTIONS, ...TAGS])(
+  it.each<Case>(IN_COMMENTS_OF_CODE)(
     "finds $marker in $text",
     ({ marker, text }) => {
       expect.hasAssertions();
 
-      expect(findSuppressions("src/a.ts", text)).toStrictEqual([
-        { file: "src/a.ts", line: 1, marker },
+      expect(findSuppressions(CODE_FILE, text)).toStrictEqual([
+        { file: CODE_FILE, line: 1, marker },
       ]);
     },
   );
 
-  it.each([
-    ['it.each([1])("runs %d", () => {});'],
-    ["const size = benefit(plan);"],
-    ["const fit = bestFit;"],
-    ["// prettier formats this file"],
-    ['const todo = ["skip", "only", "fails"];'],
-    ['    "client-only": "0.0.1",'],
-    [" * Never fails: the app built fine."],
-    ["The first build is slow, only the first."],
-    ["npm install next@beta"],
-    ["const skipped = total - ran;"],
-  ])("leaves %s alone", (text) => {
+  it.each(HARMLESS_IN_TEST_FILES)("leaves %s alone in a test", (text) => {
     expect.hasAssertions();
 
-    expect(findSuppressions("src/a.ts", text)).toStrictEqual([]);
+    expect(findSuppressions(TEST_FILE, text)).toStrictEqual([]);
+  });
+
+  it.each<Placed>(HARMLESS_ELSEWHERE)(
+    "leaves $text alone in $file",
+    ({ file, text }) => {
+      expect.hasAssertions();
+
+      expect(findSuppressions(file, text)).toStrictEqual([]);
+    },
+  );
+});
+
+describe("the files findSuppressions looks for tests in", () => {
+  it.each(PATHS.tests)("finds a focused test in %s", (file) => {
+    expect.hasAssertions();
+
+    expect(findSuppressions(file, FOCUSED)).toStrictEqual([
+      { file, line: 1, marker: dotted(["it", "only"]) },
+    ]);
+  });
+
+  it.each(NOT_TESTS)("leaves the same text alone in %s", (file) => {
+    expect.hasAssertions();
+
+    expect(findSuppressions(file, FOCUSED)).toStrictEqual([]);
+  });
+});
+
+describe("the files findSuppressions looks for tags of knip in", () => {
+  it.each([...PATHS.code, TEST_FILE, CODE_FILE])(
+    "finds a tag in a comment of %s",
+    (file) => {
+      expect.hasAssertions();
+
+      expect(findSuppressions(file, TAGGED.text)).toStrictEqual([
+        { file, line: 1, marker: TAGGED.marker },
+      ]);
+    },
+  );
+
+  it.each(PATHS.other)("leaves a tag alone in %s", (file) => {
+    expect.hasAssertions();
+
+    expect(findSuppressions(file, TAGGED.text)).toStrictEqual([]);
+  });
+
+  it("finds a tag on a later line of a comment, and not after its end", () => {
+    expect.hasAssertions();
+
+    const tag = TAGGED.marker;
+    const text = `/**\n * Reads.\n * ${tag}\n */\nconst name = "${tag}";\n// ${tag}`;
+
+    expect(findSuppressions(CODE_FILE, text)).toStrictEqual([
+      { file: CODE_FILE, line: 3, marker: tag },
+      { file: CODE_FILE, line: 6, marker: tag },
+    ]);
   });
 });
 
@@ -147,9 +128,9 @@ describe("findSuppressions over more than one line", () => {
 
     const marker = ["v8", "ignore"].join("  \t");
 
-    expect(findSuppressions("src/a.ts", `/* ${marker} start */`)).toStrictEqual(
-      [{ file: "src/a.ts", line: 1, marker: spaced(["v8", "ignore"]) }],
-    );
+    expect(findSuppressions(CODE_FILE, `/* ${marker} start */`)).toStrictEqual([
+      { file: CODE_FILE, line: 1, marker: spaced(["v8", "ignore"]) },
+    ]);
   });
 
   it("finds a coverage comment that is broken over two lines", () => {
@@ -157,8 +138,8 @@ describe("findSuppressions over more than one line", () => {
 
     const text = `const one = 1;\n/* ${["v8", "ignore"].join("\n   ")} next */`;
 
-    expect(findSuppressions("src/a.ts", text)).toStrictEqual([
-      { file: "src/a.ts", line: 2, marker: spaced(["v8", "ignore"]) },
+    expect(findSuppressions(CODE_FILE, text)).toStrictEqual([
+      { file: CODE_FILE, line: 2, marker: spaced(["v8", "ignore"]) },
     ]);
   });
 
@@ -167,8 +148,8 @@ describe("findSuppressions over more than one line", () => {
 
     const text = `it("does a thing", {\n  timeout: 2,\n  ${SKIP}\n}, run);`;
 
-    expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
-      { file: "src/a.test.ts", line: 3, marker: SKIP },
+    expect(findSuppressions(TEST_FILE, text)).toStrictEqual([
+      { file: TEST_FILE, line: 3, marker: SKIP },
     ]);
   });
 
@@ -177,9 +158,9 @@ describe("findSuppressions over more than one line", () => {
 
     const text = `it("does a thing", ({ ${SKIP} }) => {\n  ${SKIP} ();\n});`;
 
-    expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
-      { file: "src/a.test.ts", line: 1, marker: SKIP },
-      { file: "src/a.test.ts", line: 2, marker: SKIP },
+    expect(findSuppressions(TEST_FILE, text)).toStrictEqual([
+      { file: TEST_FILE, line: 1, marker: SKIP },
+      { file: TEST_FILE, line: 2, marker: SKIP },
     ]);
   });
 
@@ -190,12 +171,12 @@ describe("findSuppressions over more than one line", () => {
       "const answer = 42;",
       `// ${dashed(["@ts", "ignore"])}`,
       "",
-      `${dotted(["it", "only"])}("runs", () => {});`,
+      FOCUSED,
     ].join("\n");
 
-    expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
-      { file: "src/a.test.ts", line: 2, marker: dashed(["@ts", "ignore"]) },
-      { file: "src/a.test.ts", line: 4, marker: dotted(["it", "only"]) },
+    expect(findSuppressions(TEST_FILE, text)).toStrictEqual([
+      { file: TEST_FILE, line: 2, marker: dashed(["@ts", "ignore"]) },
+      { file: TEST_FILE, line: 4, marker: dotted(["it", "only"]) },
     ]);
   });
 });
@@ -206,6 +187,14 @@ describe(describeScan, () => {
 
     expect(describeScan({ files: 12, suppressions: [] })).toBe(
       "No suppression comments and no skipped tests in 12 files.\n",
+    );
+  });
+
+  it("says one file, not one files", () => {
+    expect.hasAssertions();
+
+    expect(describeScan({ files: 1, suppressions: [] })).toBe(
+      "No suppression comments and no skipped tests in 1 file.\n",
     );
   });
 

@@ -56,7 +56,7 @@ describe("the files checkRepository looks at", () => {
     ]);
 
     await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
-    expect(repository.output()).toContain("in 1 files.");
+    expect(repository.output()).toContain("in 1 file.");
   });
 
   it("passes over a file that was deleted and not staged yet", async () => {

@@ -80,24 +80,42 @@ const optionOfTest = String.raw`${MEMBER_START}(?:${OPTION_SWITCHES})(?=\s*[:,}]
 const quotedOptionOfTest = String.raw`${MEMBER_START}${QUOTE}(?:${OPTION_SWITCHES})${QUOTE}(?=\s*:)`;
 const skippingCall = String.raw`\bskip(?=\s*\()`;
 const aliasedTest = String.raw`\b(?:${TEST_ALIASES})(?=\s*\()`;
-// A tag starts a word. The tag of a version follows the name of its package.
-const unusedExportTag = String.raw`(?<![\w/@])@(?:${UNUSED_EXPORT_TAGS})\b`;
+// Knip takes every word after an @ in a comment as a tag, wherever the word
+// stands: after a line comment, or after a block comment that is still open.
+const IN_COMMENT = String.raw`(?<=\/\/[^\n]*|\/\*(?:(?!\*\/)[\s\S])*)`;
+const unusedExportTag = String.raw`(?=@)${IN_COMMENT}@(?:${UNUSED_EXPORT_TAGS})\b`;
 
-const FORBIDDEN = new RegExp(
-  [
-    ...dashed,
-    ...spaced,
-    switchedTest,
-    indexedTest,
-    computedTest,
-    optionOfTest,
-    quotedOptionOfTest,
-    skippingCall,
-    aliasedTest,
-    unusedExportTag,
-  ].join("|"),
-  "gmu",
-);
+// Everywhere, since a workflow or a document has no switch of its own to
+// hide behind these words.
+const IN_EVERY_FILE: readonly string[] = [...dashed, ...spaced];
+// Elsewhere the same words are a word in a sentence, a key of a workflow or
+// a method of an object.
+const IN_TEST_FILES: readonly string[] = [
+  switchedTest,
+  indexedTest,
+  computedTest,
+  optionOfTest,
+  quotedOptionOfTest,
+  skippingCall,
+  aliasedTest,
+];
+const IN_CODE_FILES: readonly string[] = [unusedExportTag];
+
+// The tests and their helpers, and everything the integration tests run.
+const TEST_FILE =
+  /^(?:(?:src|scripts)\/.+\.(?:test|fixtures)\.[cm]?ts|integration\/.+)$/u;
+// The files knip reads.
+const CODE_FILE = /\.[cm]?[jt]sx?$/u;
+
+const forbiddenIn = (file: string): RegExp =>
+  new RegExp(
+    [
+      ...IN_EVERY_FILE,
+      ...(TEST_FILE.test(file) ? IN_TEST_FILES : []),
+      ...(CODE_FILE.test(file) ? IN_CODE_FILES : []),
+    ].join("|"),
+    "gmu",
+  );
 
 const LINE_BREAK = "\n";
 const WHITE_SPACE = /\s+/gu;
@@ -110,16 +128,19 @@ const lineAt = (text: string, index: number): number =>
 /**
  * Finds the suppressions in one file. The whole text is searched at once, so
  * that a comment broken over two lines is found too.
- * @param file - Path of the file, as it should be reported.
+ * @param file - Path of the file from the root of the repository, with
+ * forward slashes, as it should be reported. It says what the file can hold.
  * @param text - Its content.
  * @returns What was found, from the top of the file down.
  */
 const findSuppressions = (file: string, text: string): Suppression[] =>
-  Array.from(text.matchAll(FORBIDDEN), (found: Match) => ({
+  Array.from(text.matchAll(forbiddenIn(file)), (found: Match) => ({
     file,
     line: lineAt(text, found.index),
     marker: found[0].replaceAll(WHITE_SPACE, " "),
   }));
+
+const ONE_FILE = 1;
 
 const WHY = `The gates only mean something when nothing opts out of them. Change the code
 so that the check passes, and let every test run.`;
@@ -131,7 +152,9 @@ so that the check passes, and let every test run.`;
  */
 const describeScan = (scan: Scan): string => {
   if (scan.suppressions.length === 0) {
-    return `No suppression comments and no skipped tests in ${String(scan.files)} files.\n`;
+    const files =
+      scan.files === ONE_FILE ? "1 file" : `${String(scan.files)} files`;
+    return `No suppression comments and no skipped tests in ${files}.\n`;
   }
   const places = scan.suppressions.map(
     (found) => `  ${found.file}:${String(found.line)}  ${found.marker}`,

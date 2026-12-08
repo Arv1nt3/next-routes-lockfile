@@ -38,8 +38,6 @@ interface Rule {
 }
 
 const EXIT_FAILED = 1;
-// The option that passes a test when it fails.
-const EXPECTED_FAILURE = "fails";
 
 const passed = (reported: ReportedTest): boolean =>
   reported.result().state === "passed";
@@ -56,8 +54,7 @@ const RULES: readonly Rule[] = [
     reason: "skipped",
   },
   {
-    applies: (reported) =>
-      passed(reported) && reported.options[EXPECTED_FAILURE] === true,
+    applies: (reported) => passed(reported) && reported.options.fails === true,
     reason: "passes because it fails",
   },
   {

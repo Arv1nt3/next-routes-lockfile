@@ -18,7 +18,7 @@ describe("the suppression check", () => {
     await import("./check-suppressions.ts");
 
     expect(write).toHaveBeenCalledWith(
-      "No suppression comments and no skipped tests in 1 files.\n",
+      "No suppression comments and no skipped tests in 1 file.\n",
     );
     expect(process.exitCode).toBe(0);
   });
