@@ -20,6 +20,10 @@ const config: ViteUserConfig = defineConfig({
         statements: FULL,
       },
     },
+    // A test that asserts nothing passes whatever the code does. The other
+    // lenient settings, such as passWithNoTests, retry, bail and
+    // dangerouslyIgnoreUnhandledErrors, are strict by default.
+    expect: { requireAssertions: true },
     include: ["src/**/*.test.{ts,mts,cts}", "scripts/**/*.test.{ts,mts,cts}"],
     // Vitest still picks its own reporters, such as the annotations in GitHub
     // Actions. This one fails a run in which a test checked nothing.
