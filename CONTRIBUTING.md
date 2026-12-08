@@ -13,7 +13,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` is the whole gate. CI runs this command on every supported line of Node.js, and adds what one machine does not cover: the unit tests on Windows, the integration tests with the oldest supported, the latest and the canary version of Next.js, and a run of the GitHub Action on the package as the commit builds it.
+`npm run check` is the whole gate. CI runs this command on every supported line of Node.js, and adds what one machine does not cover: the unit and integration tests on Windows, the integration tests with the oldest supported, the latest and the canary version of Next.js, and a run of the GitHub Action on the package as the commit builds it.
 
 ## The gate
 

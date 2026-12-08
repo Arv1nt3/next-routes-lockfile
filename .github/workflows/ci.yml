@@ -64,9 +64,11 @@ jobs:
       - run: npm run check
 
   windows:
-    name: Unit tests (Windows)
+    # The unit tests, and real builds of the fixture apps, whose paths and
+    # processes work differently on Windows.
+    name: Windows
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -80,6 +82,8 @@ jobs:
       - run: npm install --global "npm@$env:NPM_VERSION"
       - run: npm ci
       - run: npm run test:unit
+      - run: npm run build
+      - run: npm run test:integration
 
   oldest-node:
     # The oldest Node.js that package.json lets the package run on. The tools
