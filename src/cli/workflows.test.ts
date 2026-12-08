@@ -67,7 +67,7 @@ const CACHE_OFF = /^ +package-manager-cache: false$/mu;
 
 describe("the setup-node steps of the workflows", () => {
   it.each<Uses>([
-    { file: CI, steps: 6 },
+    { file: CI, steps: 7 },
     { file: RELEASE, steps: 3 },
   ])(
     "leave the cache of the package manager off in $file",

@@ -302,7 +302,7 @@ Next.js 16.2 made the [Adapter API](https://nextjs.org/docs/app/api-reference/ad
 
 The adapter only reads. It does not touch your config or the output of the build, and an error inside it is reported by the command instead of failing the build. If your project has an adapter already, it wraps that adapter instead of replacing it.
 
-Only what Next.js has reported since 16.2.0 is used, so the fixtures of this repository give the same lockfile on 16.2.0, on the latest release and on the current canary. All three are tested on every change and every night.
+Only what Next.js has reported since 16.2.0 is used, so the fixtures of this repository give the same lockfile on every release since 16.2.0 and on the current canary. Every pull request and every night they are built with 16.2.0, the newest patch of every minor version since and the canary, and every change to `main` and every release builds them with each release since 16.2.0.
 
 ## Limitations
 

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   schedule:
     # Every night, so that a new Next.js release that changes what a build
     # reports is noticed without waiting for the next pull request.
@@ -14,8 +15,8 @@ on:
 permissions: {}
 
 # A new push to a pull request ends the run of the push before it. Every other
-# run (a push to main, the nightly run, a release) has a group of its own, so
-# it is never cancelled and never waits for another.
+# run (a push to main, the nightly run, a run started by hand, a release) has
+# a group of its own, so it is never cancelled and never waits for another.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -163,8 +164,49 @@ jobs:
           OUTCOME: ${{ steps.changed.outcome }}
           EXIT_CODE: ${{ steps.changed.outputs.exit-code }}
 
+  versions:
+    # The versions of Next.js that the next job builds, read from npm on each
+    # run, so that a new release is built without a change here. A pull
+    # request and the nightly run build the oldest supported release, the
+    # newest patch of every minor version since, and the canary. A push to
+    # main, a release and a run started by hand build every release since
+    # the oldest supported one, and the canary.
+    name: Versions of Next.js
+    # On a hosted runner, which has jq.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      next: ${{ steps.pick.outputs.next }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: List the versions on npm
+        # Outside the checkout: there, package.json lets only its own npm
+        # version run, and this job uses the npm that comes with Node.js.
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm view next versions --json > next-versions.json
+          jq --raw-output ".[]" next-versions.json > next-versions.txt
+      - name: Pick the versions to build
+        id: pick
+        env:
+          MODE: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule') && 'some' || 'all' }}
+        run: |
+          mapfile -t published < "${RUNNER_TEMP}/next-versions.txt"
+          next="$(node scripts/next-matrix.ts "${MODE}" "${published[@]}")"
+          echo "Versions of Next.js to build: ${next}"
+          echo "next=${next}" >> "${GITHUB_OUTPUT}"
+
   next:
     name: Next.js ${{ matrix.next }}
+    needs: versions
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     # A canary may break on purpose before it is released, so it does not
@@ -176,8 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The version pinned in package.json is covered by the check job.
-        next: ["16.2.0", latest, canary]
+        next: ${{ fromJSON(needs.versions.outputs.next) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -218,7 +259,7 @@ jobs:
     # job only, so a job that is added or renamed above is covered without a
     # change to those rules.
     name: Required checks
-    needs: [check, windows, oldest-node, action, next, title]
+    needs: [check, windows, oldest-node, action, versions, next, title]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest

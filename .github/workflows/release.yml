@@ -111,7 +111,7 @@ jobs:
 
   ci:
     # Every job of CI on this commit: each Node.js line, Windows, the action,
-    # and the oldest and the latest Next.js.
+    # and every release of Next.js since the oldest supported one.
     name: CI
     needs: guard
     permissions:
