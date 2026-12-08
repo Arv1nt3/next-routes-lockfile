@@ -58,7 +58,7 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "next": ">=16.2.0"
+    "next": "*"
   },
   "peerDependenciesMeta": {
     "next": {
