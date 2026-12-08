@@ -24,16 +24,20 @@
   "type": "module",
   "scripts": {
     "audit": "npm audit",
-    "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run suppressions && npm run test:unit",
+    "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run suppressions && npm run test:unit && npm run test:mutation",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint",
     "suppressions": "node scripts/check-suppressions.ts",
     "test": "npm run test:unit",
+    "test:mutation": "stryker run",
     "test:unit": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@stryker-mutator/api": "10.1.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "22.20.7",
     "@vitest/coverage-v8": "5.1.2",
     "oxlint": "1.96.0",
@@ -41,6 +45,11 @@
     "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.10"
+    }
   },
   "packageManager": "npm@12.2.3",
   "engines": {
