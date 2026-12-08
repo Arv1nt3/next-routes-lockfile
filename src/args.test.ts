@@ -1,0 +1,153 @@
+import { USAGE, parseInvocation } from "./args.js";
+import { describe, expect, it, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 1000 });
+
+interface CommandLine {
+  readonly argv: readonly string[];
+}
+
+interface RejectedCommandLine extends CommandLine {
+  readonly problem: string;
+}
+
+describe(parseInvocation, () => {
+  it.each(["check", "update"] as const)("reads the %s command", (command) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation([command])).toStrictEqual({
+      build: [],
+      command,
+      dir: undefined,
+      json: false,
+      kind: "run",
+    });
+  });
+
+  it("reads the options of a run in any position", () => {
+    expect.hasAssertions();
+
+    const expected = {
+      build: [],
+      command: "check",
+      dir: "apps/web",
+      json: true,
+      kind: "run",
+    };
+
+    expect(
+      parseInvocation(["--json", "check", "--dir", "apps/web"]),
+    ).toStrictEqual(expected);
+    expect(
+      parseInvocation(["check", "--dir=apps/web", "--json"]),
+    ).toStrictEqual(expected);
+  });
+
+  it("keeps the last folder when --dir is given twice", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseInvocation(["check", "--dir", "one", "--dir", "two"]),
+    ).toMatchObject({ dir: "two" });
+  });
+
+  it("takes everything after -- as the build command", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseInvocation(["update", "--", "npm", "run", "build", "--", "--json"]),
+    ).toStrictEqual({
+      build: ["npm", "run", "build", "--", "--json"],
+      command: "update",
+      dir: undefined,
+      json: false,
+      kind: "run",
+    });
+  });
+});
+
+describe("parseInvocation help and version", () => {
+  it.each<CommandLine>([
+    { argv: ["--help"] },
+    { argv: ["-h"] },
+    { argv: ["check", "--help"] },
+    { argv: ["-h", "--version"] },
+  ])("asks for help with $argv", ({ argv }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({ kind: "help" });
+  });
+
+  it.each<CommandLine>([
+    { argv: ["--version"] },
+    { argv: ["-v"] },
+    { argv: ["update", "-v"] },
+  ])("asks for the version with $argv", ({ argv }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({ kind: "version" });
+  });
+
+  it("does not look for help in the build command", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["check", "--", "next", "--help"])).toMatchObject({
+      build: ["next", "--help"],
+      kind: "run",
+    });
+  });
+});
+
+describe("parseInvocation problems", () => {
+  it.each<RejectedCommandLine>([
+    { argv: [], problem: "Expected a command: `check` or `update`." },
+    {
+      argv: ["build"],
+      problem: "Unknown command `build`. Expected `check` or `update`.",
+    },
+    { argv: ["check", "now"], problem: "Unexpected argument `now`." },
+    { argv: ["check", "--"], problem: "Expected a build command after `--`." },
+    { argv: ["check", "--watch"], problem: "Unknown option `--watch`." },
+    { argv: ["check", "-x"], problem: "Unknown option `-x`." },
+    { argv: ["--json=yes", "check"], problem: "`--json` takes no value." },
+    { argv: ["--help=1"], problem: "`--help` takes no value." },
+  ])("rejects $argv", ({ argv, problem }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({ kind: "invalid", problem });
+  });
+
+  it.each<CommandLine>([
+    { argv: ["check", "--dir"] },
+    { argv: ["check", "--dir="] },
+    { argv: ["check", "--dir", "--json"] },
+  ])("rejects $argv, which names no folder", ({ argv }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({
+      kind: "invalid",
+      problem:
+        "`--dir` needs the folder of the app, for example `--dir apps/web`.",
+    });
+  });
+
+  it("reports a wrong option before it answers a request for help", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["--help", "--watch"])).toStrictEqual({
+      kind: "invalid",
+      problem: "Unknown option `--watch`.",
+    });
+  });
+});
+
+describe("usage text", () => {
+  it.each(["check", "update", "--dir", "--json", "--help", "--version"])(
+    "explains %s",
+    (word) => {
+      expect.hasAssertions();
+
+      expect(USAGE).toContain(word);
+    },
+  );
+});
