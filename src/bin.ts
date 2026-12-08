@@ -8,7 +8,7 @@ import { runBuild } from "./build/run-build.js";
 // The arguments start after the path of Node.js and the path of this script.
 const FIRST_ARGUMENT = 2;
 
-process.exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
+const exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   build: runBuild,
   cwd: process.cwd(),
   environment: process.env,
@@ -16,3 +16,6 @@ process.exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   stderr: outputOf("stderr"),
   stdout: outputOf("stdout"),
 });
+// An output that could not be written has set the exit code already, and
+// that failure counts for more than what the run found.
+process.exitCode ??= exitCode;

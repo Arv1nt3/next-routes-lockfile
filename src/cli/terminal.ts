@@ -1,5 +1,7 @@
 import type { Output } from "./system.js";
 import type { Tone } from "../report/render.js";
+import { isRecord } from "../shared/guards.js";
+import { messageOf } from "../shared/errors.js";
 import process from "node:process";
 import { styleText } from "node:util";
 
@@ -45,21 +47,70 @@ const showsColours = (name: StreamName): boolean => {
   return stream.getColorDepth() > NO_COLOURS;
 };
 
+const EXIT_ERROR = 2;
+
+// What Node.js says when the program that read a pipe has gone, as `head`
+// does once it has its lines.
+const BROKEN_PIPE = "EPIPE";
+
+const ignoreFailure = (): void => undefined;
+
+// A reader of a pipe that stops early wants no more. That is no failure of
+// the run, so its exit code stays. Any other failure leaves the output
+// incomplete, which the exit code says, and the error stream too while it
+// still works.
+const reportFailedWrite = (name: StreamName, error: unknown): void => {
+  if (isRecord(error) && error["code"] === BROKEN_PIPE) {
+    return;
+  }
+  process.exitCode = EXIT_ERROR;
+  if (name === "stdout") {
+    // The error stream can fail as well, and then nothing is left to tell.
+    process.stderr.once("error", ignoreFailure);
+    process.stderr.write(
+      `✗ Cannot write the output of next-routes-lockfile: ${messageOf(error)}. What it printed is incomplete: make room where the output goes, or send it somewhere else, then run this again.\n`,
+    );
+  }
+};
+
 /**
  * Makes an output of a stream of the process.
  *
  * Text painted for it has colours only where they show: a terminal gets
  * colours, a pipe, a file and a log get plain text, and the `NO_COLOR` and
  * `FORCE_COLOR` variables override both.
+ *
+ * A write that fails is reported once, not thrown, and nothing is written
+ * after it.
  * @param name - Which stream of the process.
  * @returns The output.
  */
-const outputOf = (name: StreamName): Output => ({
-  paint: (text, tone) =>
-    showsColours(name)
-      ? styleText(FORMATS[tone], text, { validateStream: false })
-      : text,
-  write: (text) => process[name].write(text),
-});
+const outputOf = (name: StreamName): Output => {
+  // A stream reports a failed write later, as an event. With nobody listening,
+  // Node.js would end the process and print the stack of that event.
+  let watched = false;
+  let failed = false;
+  const fail = (error: unknown): void => {
+    failed = true;
+    reportFailedWrite(name, error);
+  };
+  return {
+    paint: (text, tone) =>
+      showsColours(name)
+        ? styleText(FORMATS[tone], text, { validateStream: false })
+        : text,
+    write: (text): boolean => {
+      if (failed) {
+        return false;
+      }
+      const stream = process[name];
+      if (!watched) {
+        stream.on("error", fail);
+        watched = true;
+      }
+      return stream.write(text);
+    },
+  };
+};
 
 export { outputOf };
