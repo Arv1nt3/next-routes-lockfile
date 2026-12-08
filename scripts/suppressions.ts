@@ -14,6 +14,14 @@ interface Scan {
 
 type Words = readonly string[];
 
+/** What a search needs of one match of a pattern. */
+interface Match {
+  /** The text that matched. */
+  readonly 0: string;
+  /** Where in the text it starts. */
+  readonly index: number;
+}
+
 // Every pattern is assembled from its parts, so that neither this file nor
 // its tests contain the text they forbid.
 const LINT_AND_TYPE_COMMENTS: readonly Words[] = [
@@ -34,41 +42,77 @@ const COVERAGE_AND_MUTATION_COMMENTS: readonly Words[] = [
   ["Stryker", "disable"],
 ];
 
-const TEST_FUNCTIONS = ["it", "test", "describe", "suite", "bench"].join("|");
-const TEST_SWITCHES = ["skip", "skipIf", "runIf", "todo", "only"].join("|");
+// The ways Vitest has to skip a test, to run nothing else, to leave a test
+// unfinished, and to pass a test because it fails.
+const TEST_SWITCHES = ["skip", "skipIf", "runIf", "todo", "only", "fails"].join(
+  "|",
+);
 const TEST_ALIASES = ["xit", "xtest", "xdescribe", "fit", "fdescribe"].join(
   "|",
 );
+// The tags that keep knip from reporting an export that nothing uses.
+const UNUSED_EXPORT_TAGS = ["public", "beta", "internal", "alias"].join("|");
+
+const QUOTE = "[\"'`]";
+// Where a member of an object starts: after its brace, after the member
+// before it, or on a line of its own.
+const MEMBER_START = String.raw`(?<=(?:[{,]|^)\s*)`;
 
 const dashed = LINT_AND_TYPE_COMMENTS.map((words) => words.join("-"));
-// The tools that read these comments accept any space between the words.
+// The tools that read these comments accept any space between the words, a
+// line break too.
 const spaced = COVERAGE_AND_MUTATION_COMMENTS.map((words) =>
   words.join(String.raw`\s+`),
 );
-// A switch may close a longer chain, after `concurrent` for example.
-const switchedTest = String.raw`\b(?:${TEST_FUNCTIONS})(?:\.\w+)*\.(?:${TEST_SWITCHES})\b`;
+// A switch is a property of a test function, whatever that function is
+// called in the file and however long the chain before it.
+const switchedTest = String.raw`[\w$.]*\.(?:${TEST_SWITCHES})\b`;
+const indexedTest = String.raw`\[\s*${QUOTE}(?:${TEST_SWITCHES})${QUOTE}\s*\]`;
+// The options of a test take the same switches by name, and what a test is
+// handed has a function that skips it.
+const optionOfTest = String.raw`${MEMBER_START}(?:${TEST_SWITCHES})(?=\s*[:,}])`;
+const quotedOptionOfTest = String.raw`${MEMBER_START}${QUOTE}(?:${TEST_SWITCHES})${QUOTE}(?=\s*:)`;
+const skippingCall = String.raw`\bskip(?=\s*\()`;
 const aliasedTest = String.raw`\b(?:${TEST_ALIASES})(?=\s*\()`;
+// A tag starts a word. The tag of a version follows the name of its package.
+const unusedExportTag = String.raw`(?<![\w/@])@(?:${UNUSED_EXPORT_TAGS})\b`;
 
 const FORBIDDEN = new RegExp(
-  [...dashed, ...spaced, switchedTest, aliasedTest].join("|"),
-  "u",
+  [
+    ...dashed,
+    ...spaced,
+    switchedTest,
+    indexedTest,
+    optionOfTest,
+    quotedOptionOfTest,
+    skippingCall,
+    aliasedTest,
+    unusedExportTag,
+  ].join("|"),
+  "gmu",
 );
 
-const FIRST_LINE = 1;
+const LINE_BREAK = "\n";
+const WHITE_SPACE = /\s+/gu;
+
+// Lines are counted from one, so the line of a place is the number of lines
+// that end before it, plus its own.
+const lineAt = (text: string, index: number): number =>
+  text.slice(0, index).split(LINE_BREAK).length;
 
 /**
- * Finds the suppressions in one file, at most one per line.
+ * Finds the suppressions in one file. The whole text is searched at once, so
+ * that a comment broken over two lines is found too.
  * @param file - Path of the file, as it should be reported.
  * @param text - Its content.
  * @returns What was found, from the top of the file down.
  */
 const findSuppressions = (file: string, text: string): Suppression[] =>
-  text.split("\n").flatMap((content, index) => {
-    const found = FORBIDDEN.exec(content);
-    return found === null
-      ? []
-      : [{ file, line: index + FIRST_LINE, marker: found[0] }];
-  });
+  Array.from(text.matchAll(FORBIDDEN), (found: Match) => ({
+    file,
+    line: lineAt(text, found.index),
+    marker: found[0].replaceAll(WHITE_SPACE, " "),
+  }));
 
 const WHY = `The gates only mean something when nothing opts out of them. Change the code
 so that the check passes, and let every test run.`;

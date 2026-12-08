@@ -44,11 +44,15 @@ const DOTTED: readonly (readonly string[])[] = [
   ["it", "skip"],
   ["it", "only"],
   ["it", "todo"],
+  ["it", "fails"],
   ["test", "skipIf"],
   ["test", "runIf"],
   ["describe", "concurrent", "only"],
   ["suite", "skip"],
   ["bench", "only"],
+  // A test function under another name, and what a test is handed.
+  ["check", "only"],
+  ["context", "skip"],
 ];
 const TESTS: readonly Case[] = DOTTED.map((words) => ({
   marker: dotted(words),
@@ -63,6 +67,26 @@ const ALIASES: readonly Case[] = [
   "fdescribe",
 ].map((name) => ({ marker: name, text: `${name} ("does a thing");` }));
 
+const SWITCHES: readonly string[] = ["skip", "only", "todo", "fails"];
+const INDEXED: readonly Case[] = SWITCHES.map((name) => ({
+  marker: `["${name}"]`,
+  text: `it["${name}"]("does a thing", () => {});`,
+}));
+const OPTIONS: readonly Case[] = SWITCHES.flatMap((name) => [
+  { marker: name, text: `it("does a thing", { ${name}: true }, run);` },
+  {
+    marker: `"${name}"`,
+    text: `it("does a thing", { "${name}": true }, run);`,
+  },
+  { marker: name, text: `it("does a thing", { retry: 2, ${name} }, run);` },
+]);
+
+const TAGS: readonly Case[] = ["public", "beta", "internal", "alias"].map(
+  (tag) => ({ marker: `@${tag}`, text: ` * @${tag}` }),
+);
+
+const SKIP = ["sk", "ip"].join("");
+
 describe(findSuppressions, () => {
   it.each<Case>([...COMMENTS, ...COVERAGE_COMMENTS, ...TESTS, ...ALIASES])(
     "finds $marker",
@@ -75,27 +99,75 @@ describe(findSuppressions, () => {
     },
   );
 
+  it.each<Case>([...INDEXED, ...OPTIONS, ...TAGS])(
+    "finds $marker in $text",
+    ({ marker, text }) => {
+      expect.hasAssertions();
+
+      expect(findSuppressions("src/a.ts", text)).toStrictEqual([
+        { file: "src/a.ts", line: 1, marker },
+      ]);
+    },
+  );
+
+  it.each([
+    ['it.each([1])("runs %d", () => {});'],
+    ["const size = benefit(plan);"],
+    ["const fit = bestFit;"],
+    ["// prettier formats this file"],
+    ['const todo = ["skip", "only", "fails"];'],
+    ['    "client-only": "0.0.1",'],
+    [" * Never fails: the app built fine."],
+    ["The first build is slow, only the first."],
+    ["npm install next@beta"],
+    ["const skipped = total - ran;"],
+  ])("leaves %s alone", (text) => {
+    expect.hasAssertions();
+
+    expect(findSuppressions("src/a.ts", text)).toStrictEqual([]);
+  });
+});
+
+describe("findSuppressions over more than one line", () => {
   it("finds a coverage comment whatever the space between its words", () => {
     expect.hasAssertions();
 
     const marker = ["v8", "ignore"].join("  \t");
 
     expect(findSuppressions("src/a.ts", `/* ${marker} start */`)).toStrictEqual(
-      [{ file: "src/a.ts", line: 1, marker }],
+      [{ file: "src/a.ts", line: 1, marker: spaced(["v8", "ignore"]) }],
     );
   });
 
-  it.each([
-    ['it.each([1])("runs %d", () => {});'],
-    ["await submit.only(form);"],
-    ["const size = benefit(plan);"],
-    ["const fit = bestFit;"],
-    ["// prettier formats this file"],
-    ['const todo = ["skip", "only"];'],
-  ])("leaves %s alone", (text) => {
+  it("finds a coverage comment that is broken over two lines", () => {
     expect.hasAssertions();
 
-    expect(findSuppressions("src/a.ts", text)).toStrictEqual([]);
+    const text = `const one = 1;\n/* ${["v8", "ignore"].join("\n   ")} next */`;
+
+    expect(findSuppressions("src/a.ts", text)).toStrictEqual([
+      { file: "src/a.ts", line: 2, marker: spaced(["v8", "ignore"]) },
+    ]);
+  });
+
+  it("finds an option of a test on a line of its own", () => {
+    expect.hasAssertions();
+
+    const text = `it("does a thing", {\n  retry: 2,\n  ${SKIP}\n}, run);`;
+
+    expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
+      { file: "src/a.test.ts", line: 3, marker: SKIP },
+    ]);
+  });
+
+  it("finds a test that skips itself, once for each place", () => {
+    expect.hasAssertions();
+
+    const text = `it("does a thing", ({ ${SKIP} }) => {\n  ${SKIP} ();\n});`;
+
+    expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
+      { file: "src/a.test.ts", line: 1, marker: SKIP },
+      { file: "src/a.test.ts", line: 2, marker: SKIP },
+    ]);
   });
 
   it("reports the line of each one, from the top down", () => {
