@@ -1,4 +1,9 @@
-import { ADAPTER_PATH, failureFileOf, settingOf } from "./environment.js";
+import {
+  ADAPTER_PATH,
+  failureFileOf,
+  otherBuildsFileOf,
+  settingOf,
+} from "./environment.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "./environment.js";
 import path from "node:path";
@@ -38,6 +43,16 @@ describe(failureFileOf, () => {
 
     expect(failureFileOf(path.join("tmp", "routes.lock"))).toBe(
       path.join("tmp", "routes.lock.error"),
+    );
+  });
+});
+
+describe(otherBuildsFileOf, () => {
+  it("names a file beside the snapshot", () => {
+    expect.hasAssertions();
+
+    expect(otherBuildsFileOf(path.join("tmp", "routes.lock"))).toBe(
+      path.join("tmp", "routes.lock.others"),
     );
   });
 });

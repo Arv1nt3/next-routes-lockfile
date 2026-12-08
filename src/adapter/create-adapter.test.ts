@@ -3,6 +3,7 @@ import {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  otherBuildsFileOf,
 } from "../shared/environment.js";
 import { NOWHERE, contextOf } from "./wrapped-project.fixtures.js";
 import {
@@ -189,14 +190,23 @@ describe("loadAdapter in a build of several apps", () => {
     );
   });
 
-  it("leaves the snapshot alone when another app is built", async () => {
+  it("writes no snapshot for another app, and notes each one that is built", async () => {
     expect.hasAssertions();
 
     const run = await startRun();
+    const docs = await makeTempDir();
+    const admin = await makeTempDir();
+    const notes = otherBuildsFileOf(run.snapshotFile);
     const adapter = await load(run.environment);
-    await adapter.onBuildComplete(contextOf(await makeTempDir()));
+    await adapter.onBuildComplete(contextOf(docs));
+    await adapter.onBuildComplete(contextOf(admin));
 
-    await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([]);
+    await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([
+      path.basename(notes),
+    ]);
+    await expect(fs.readFile(notes, "utf8")).resolves.toBe(
+      `${docs}\n${admin}\n`,
+    );
   });
 });
 

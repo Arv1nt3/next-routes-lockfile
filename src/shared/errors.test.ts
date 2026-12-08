@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { messageOf, reasonOf } from "./errors.js";
+import { failureOf, messageOf, reasonOf } from "./errors.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -70,5 +70,32 @@ describe("reasonOf an error that stands for several", () => {
     const error = new AggregateError([new Error("first")], "two things failed");
 
     expect(reasonOf(error)).toBe("two things failed");
+  });
+});
+
+describe(failureOf, () => {
+  it("gives what a step threw", async () => {
+    expect.hasAssertions();
+
+    const busy = new Error("EBUSY: resource busy or locked");
+
+    await expect(
+      failureOf(async () => {
+        await Promise.reject(busy);
+      }),
+    ).resolves.toBe(busy);
+  });
+
+  it("gives nothing for a step that ran through", async () => {
+    expect.hasAssertions();
+
+    let ran = false;
+    const failure = await failureOf(async () => {
+      await Promise.resolve();
+      ran = true;
+    });
+
+    expect(failure).toBeUndefined();
+    expect(ran).toBe(true);
   });
 });

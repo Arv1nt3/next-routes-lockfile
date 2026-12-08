@@ -1,6 +1,7 @@
+import { failureFileOf, otherBuildsFileOf } from "../shared/environment.js";
 import type { BuildContext } from "./read-build.js";
 import { classifyRoutes } from "../core/classify.js";
-import { failureFileOf } from "../shared/environment.js";
+import { failureOf } from "../shared/errors.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
 import path from "node:path";
@@ -28,17 +29,25 @@ const isSameDirectory = async (
   return path.relative(first, second) === "";
 };
 
-const snapshotOf = async (context: BuildContext): Promise<string> =>
-  serializeLockfile(classifyRoutes(await readBuild(context)));
+const writeSnapshot = async (
+  context: BuildContext,
+  recording: Recording,
+): Promise<void> => {
+  const routes = classifyRoutes(await readBuild(context));
+  await fs.writeFile(recording.snapshotFile, serializeLockfile(routes));
+};
 
-// Runs a step and returns what it threw, or undefined when it ran through.
-const failureOf = async (step: () => Promise<void>): Promise<unknown> => {
-  try {
-    await step();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
+// A build of another app leaves its folder beside the snapshot. When the app
+// that was asked about is never built, the command line can then say which
+// one was. Builds that run side by side each add a line of their own.
+const noteOtherBuild = async (
+  context: BuildContext,
+  recording: Recording,
+): Promise<void> => {
+  await fs.appendFile(
+    otherBuildsFileOf(recording.snapshotFile),
+    `${context.projectDir}\n`,
+  );
 };
 
 /**
@@ -57,9 +66,13 @@ const recordRoutes = async (
   recording: Recording,
 ): Promise<void> => {
   const failure = await failureOf(async () => {
-    if (await isSameDirectory(context.projectDir, recording.projectDir)) {
-      await fs.writeFile(recording.snapshotFile, await snapshotOf(context));
-    }
+    const asked = await isSameDirectory(
+      context.projectDir,
+      recording.projectDir,
+    );
+    await (asked
+      ? writeSnapshot(context, recording)
+      : noteOtherBuild(context, recording));
   });
   if (failure !== undefined) {
     await failureOf(async () => {

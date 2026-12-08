@@ -53,6 +53,16 @@ const settingOf = (
  */
 const failureFileOf = (snapshotFile: string): string => `${snapshotFile}.error`;
 
+/**
+ * Names the file that lists the apps a build built besides the one it was
+ * asked about, one folder on each line. With it, a run that got no routes can
+ * say which app the build command built.
+ * @param snapshotFile - The file the snapshot was meant for.
+ * @returns The path of the file beside it.
+ */
+const otherBuildsFileOf = (snapshotFile: string): string =>
+  `${snapshotFile}.others`;
+
 export {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
@@ -61,6 +71,7 @@ export {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  otherBuildsFileOf,
   settingOf,
 };
 export type { Environment };

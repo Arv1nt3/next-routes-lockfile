@@ -2,6 +2,7 @@ import {
   ADAPTER_PATH,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  otherBuildsFileOf,
 } from "../shared/environment.js";
 import type { BuildCommand, RunBuild } from "./run-build.js";
 import { buildThatRecords, recordingOf } from "./project.fixtures.js";
@@ -181,6 +182,29 @@ describe("recordBuild failures", () => {
     });
     expect(JSON.stringify(attempt)).toContain("is not a static export");
     expect(JSON.stringify(attempt)).toContain(ISSUES_URL);
+  });
+});
+
+describe("recordBuild for a build of other apps", () => {
+  it("names the app that the build command built in place of this one", async () => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(async (_command, environment) => {
+      const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
+      await fs.writeFile(
+        otherBuildsFileOf(snapshotFile),
+        `${path.join(PROJECT_DIR, "docs")}\n`,
+      );
+      return true;
+    });
+
+    expect(attempt).toMatchObject({
+      failure: { headline: "The build finished without reporting its routes." },
+      ok: false,
+    });
+    expect(JSON.stringify(attempt)).toContain(
+      String.raw`looked for the app in the current folder, and the build command built:\n\n    docs\n\n`,
+    );
   });
 });
 

@@ -31,4 +31,19 @@ const reasonOf = (thrown: unknown): string => {
   return cause === undefined ? said : `${said}: ${reasonOf(cause)}`;
 };
 
-export { messageOf, reasonOf };
+/**
+ * Runs a step whose failure must not end what runs it, such as the cleaning
+ * up after work that is already done.
+ * @param step - What to run.
+ * @returns What the step threw, or undefined when it ran through.
+ */
+const failureOf = async (step: () => Promise<unknown>): Promise<unknown> => {
+  try {
+    await step();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+};
+
+export { failureOf, messageOf, reasonOf };

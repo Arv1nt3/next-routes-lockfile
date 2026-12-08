@@ -11,10 +11,12 @@ import {
 import type { BuildCommand, RunBuild } from "./run-build.js";
 import { ISSUES_URL, quoteBlock } from "../report/render.js";
 import { failed, succeeded } from "./attempt.js";
+import type { Asked } from "./not-reported.js";
 import type { Attempt } from "./attempt.js";
 import type { Environment } from "../shared/environment.js";
 import type { Route } from "../core/lockfile.js";
 import fs from "node:fs/promises";
+import { notReported } from "./not-reported.js";
 import os from "node:os";
 import { parseLockfile } from "../core/lockfile.js";
 import path from "node:path";
@@ -32,14 +34,6 @@ interface BuildSession {
   /** Absolute path of the app whose routes are recorded. */
   readonly projectDir: string;
 }
-
-const NOT_REPORTED_DETAIL = `The usual causes:
-  - next.config sets \`adapterPath\`. Wrap the config with \`withRoutesLockfile\` from
-    "next-routes-lockfile", which keeps your adapter working.
-  - The build command did not run \`next build\` for this app, or a build cache
-    (Turborepo, Nx) replayed an earlier build. Build the app without the cache.
-  - The build tool does not pass environment variables on (Turborepo strict
-    mode). Let NEXT_ADAPTER_PATH and NEXT_ROUTES_LOCKFILE_* through.`;
 
 // A failure inside the adapter is a defect of next-routes-lockfile, not something
 // the user did, so the message asks for a report.
@@ -72,18 +66,17 @@ const toRecording = (text: string): Attempt<Recording> => {
 
 const readRecording = async (
   snapshotFile: string,
+  asked: Asked,
 ): Promise<Attempt<Recording>> => {
   const trouble = await readTextIfPresent(failureFileOf(snapshotFile));
   if (trouble !== undefined) {
     return recordingBug(trouble);
   }
   const text = await readTextIfPresent(snapshotFile);
-  return text === undefined
-    ? failed(
-        "The build finished without reporting its routes.",
-        NOT_REPORTED_DETAIL,
-      )
-    : toRecording(text);
+  if (text === undefined) {
+    return notReported(snapshotFile, asked);
+  }
+  return toRecording(text);
 };
 
 /**
@@ -117,7 +110,10 @@ const recordBuild = async (
       [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
     });
     return built
-      ? await readRecording(snapshotFile)
+      ? await readRecording(snapshotFile, {
+          cwd: command.cwd,
+          projectDir: session.projectDir,
+        })
       : failed(
           "The build failed, so its routes could not be recorded.",
           `This command failed:\n\n${quoteBlock(command.text)}\n\nFix the build and run this again.`,
