@@ -30,6 +30,14 @@ const FORCED_ON: ReadonlySet<string> = new Set(["", "1", "2", "3", "true"]);
 // `NO_COLOR` is set.
 const NO_COLOURS = 1;
 
+// The environment a terminal is asked about its colours with. By no-color.org
+// an empty `NO_COLOR` does not count, as Node.js 24 and newer agree, but
+// Node.js 22 takes it for a request to leave colours out.
+const colourSettings = (): NodeJS.ProcessEnv => {
+  const { NO_COLOR: noColour, ...others } = process.env;
+  return noColour === "" ? others : process.env;
+};
+
 // Decided here, by the rules of Node.js, and not left to `styleText`: only
 // its newer versions look at the stream, and the oldest that this package
 // supports colour the text for a file or a pipe as well.
@@ -44,7 +52,7 @@ const showsColours = (name: StreamName): boolean => {
   if (!stream.isTTY) {
     return false;
   }
-  return stream.getColorDepth() > NO_COLOURS;
+  return stream.getColorDepth(colourSettings()) > NO_COLOURS;
 };
 
 const EXIT_ERROR = 2;
