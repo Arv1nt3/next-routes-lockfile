@@ -1,0 +1,88 @@
+# Contributing
+
+Thank you for helping. This page explains how to set up the project, what a change has to pass, and how the tests are organised.
+
+By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Setup
+
+You need the Node.js version in [`.node-version`](.node-version) and the npm version in the `packageManager` field of `package.json`. npm refuses to install with another one.
+
+```sh
+npm ci
+npm run check
+```
+
+`npm run check` is the whole gate. CI runs exactly this command, so a change that passes it on your machine passes in CI.
+
+## The gate
+
+Every step blocks. None of them only reports.
+
+| Step                       | What it checks                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `npm run audit`            | No known vulnerability in the dependencies.                                       |
+| `npm run format:check`     | Formatting, with Prettier.                                                        |
+| `npm run typecheck`        | Types, with every strictness option of TypeScript switched on.                    |
+| `npm run lint`             | oxlint with every category as an error, including the rules that need types.      |
+| `npm run knip`             | No unused file, export or dependency.                                             |
+| `npm run suppressions`     | No comment that switches a check off, and no skipped, focused or unfinished test. |
+| `npm run test:unit`        | Unit tests, with 100 % of statements, branches, functions and lines covered.      |
+| `npm run test:mutation`    | Mutation tests of the lockfile, the comparison and the classification, at 100 %.  |
+| `npm run build`            | The package builds with `tsc`.                                                    |
+| `npm run package:check`    | The built package is what its `package.json` says, checked with publint and attw. |
+| `npm run test:integration` | Real `next build` runs of the apps in `fixtures`, compared with their lockfiles.  |
+
+### No way around a check
+
+When a check complains, change the code. These are not accepted:
+
+- comments that switch off a lint rule, a type error, formatting, coverage or a mutant
+- skipped, focused or unfinished tests
+- `any`
+- files left out of coverage or out of knip
+
+A rule can be switched off only in the configuration, with a comment that gives the reason, and only when two rules contradict each other, a rule contradicts Prettier, or a rule cannot apply to this project. Open an issue first if you think you found such a case.
+
+## Tests
+
+- **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
+- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it.
+
+To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
+
+```sh
+npm run build
+node dist/bin.js update --dir fixtures/app-router
+```
+
+The lockfile of `fixtures/drift` is out of date on purpose. Do not update it.
+
+To test against another version of Next.js:
+
+```sh
+npm install --no-save next@canary
+npm run test:integration
+npm ci
+```
+
+A lockfile must not depend on the version of Next.js. If a fixture gives a different lockfile on a supported version, that is a bug in the classification.
+
+## Code
+
+- Source files are in `src`, one folder, with `.js` in import paths.
+- The two entry points, `src/bin.ts` and `src/adapter.ts`, only start things. Logic lives in modules that tests can call.
+- The package has no runtime dependencies. Please keep it that way.
+- Every dependency is pinned to an exact version.
+- Comments explain why, not what.
+- Every message that a user sees says what happened, why it matters and what to do next.
+
+## Commits and pull requests
+
+- Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`.
+- Keep a commit small, and make sure `npm run check` passes on it.
+- Describe the change for someone who uses the tool, and add a line to [CHANGELOG.md](CHANGELOG.md) when they would notice it.
+
+## Reporting a bug
+
+A bug report is most useful with the route, how Next.js says it renders (the line of the `next build` table), and what the lockfile says. The version of Next.js matters too.

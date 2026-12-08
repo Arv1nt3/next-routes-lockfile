@@ -1,0 +1,56 @@
+name: Bug report
+description: A route is recorded wrongly, or a command fails when it should not.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected and what you got instead. Paste the output of the command.
+    validations:
+      required: true
+  - type: textarea
+    id: routes
+    attributes:
+      label: The routes in question
+      description: >-
+        For each route, the line of the `next build` table (with its symbol),
+        the line of `next-routes.lock`, and how the route is written: the
+        exports of the page or route file that decide how it renders.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of next-routes-lock
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: next-version
+    attributes:
+      label: Version of Next.js
+      placeholder: 16.4.6
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node.js version and operating system
+      placeholder: Node.js 24.15.0, Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: >-
+        Your `next.config`, the command you ran, and anything unusual about
+        the project: a monorepo, a build tool such as Turborepo, an adapter.
+      render: text
+  - type: input
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: A link to a small repository that shows the problem makes a fix much quicker.
