@@ -47,19 +47,6 @@ describe(locateNext, () => {
     });
   });
 
-  it.each([
-    ["has no version", '{"name":"next"}'],
-    ["is not an object", '"next"'],
-    ["is not JSON", "next"],
-  ])("finds nothing when the package file %s", async (_case, manifest) => {
-    expect.hasAssertions();
-
-    const projectDir = await makeTempDir();
-    await installNext(projectDir, manifest);
-
-    await expect(locateNext(projectDir)).resolves.toBeUndefined();
-  });
-
   it("finds nothing in an app without Next.js", async () => {
     expect.hasAssertions();
 
@@ -67,25 +54,92 @@ describe(locateNext, () => {
   });
 });
 
+describe("locateNext with a broken Next.js", () => {
+  it.each([
+    ["has no version", '{"name":"next"}'],
+    ["has a version that is not text", '{"version":16}'],
+    ["has a version that is empty", '{"version":null}'],
+  ])("says why when the package file %s", async (_case, manifest) => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    const packageDir = await installNext(projectDir, manifest);
+    const manifestFile = path.join(packageDir, "package.json");
+
+    await expect(locateNext(projectDir)).rejects.toThrow(
+      `Cannot read the Next.js that ${projectDir} uses: ${manifestFile} names no version.`,
+    );
+  });
+
+  it.each([
+    ["is not JSON", "next"],
+    ["is not an object", '"next"'],
+  ])("says why when the package file %s", async (_case, manifest) => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    await installNext(projectDir, manifest);
+    const located = locateNext(projectDir);
+
+    await expect(located).rejects.toThrow(
+      `Cannot read the Next.js that ${projectDir} uses: Invalid package config `,
+    );
+    await expect(located).rejects.toThrow(/[^.]package\.json\.$/u);
+  });
+
+  it("keeps the error it could not read Next.js for as the cause", async () => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    await installNext(
+      projectDir,
+      '{"version":"16.3.0","exports":{".":"./index.js"}}',
+    );
+
+    await expect(locateNext(projectDir)).rejects.toMatchObject({
+      cause: { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
+    });
+  });
+});
+
 describe(supportsAdapters, () => {
+  it("names the first version that reports how routes render", () => {
+    expect.hasAssertions();
+    expect(MINIMUM_NEXT_VERSION).toBe("16.2.0");
+  });
+
   it.each([
     MINIMUM_NEXT_VERSION,
     "16.2.5",
     "16.10.0",
     "17.0.0",
     "17.1.0-canary.3",
+    "16.2.1-canary.0",
+    "16.6.0-canary.9",
+    "16.2.0+build.5",
   ])("accepts %s", (version) => {
     expect.hasAssertions();
 
     expect(supportsAdapters(version)).toBe(true);
   });
 
-  it.each(["16.1.9", "16.0.0", "15.5.4", "9.5.0", "16", "", "latest"])(
-    "rejects %j",
-    (version) => {
-      expect.hasAssertions();
+  it.each([
+    "16.1.9",
+    "16.0.0",
+    "15.5.4",
+    "9.5.0",
+    "16",
+    "16.2",
+    "",
+    "latest",
+    "16.2.0-canary.3",
+    "16.2.0-rc.1",
+    "16.1.99-canary.0",
+    "v16.2.0",
+    "16.2.0 ",
+  ])("rejects %j", (version) => {
+    expect.hasAssertions();
 
-      expect(supportsAdapters(version)).toBe(false);
-    },
-  );
+    expect(supportsAdapters(version)).toBe(false);
+  });
 });
