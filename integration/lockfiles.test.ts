@@ -26,6 +26,8 @@ describe("check against the committed lockfile of a fixture", () => {
     expect(run.stdout).toBe(
       `✓ fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
     );
+    // What the build prints goes to stderr, where a person still sees it.
+    expect(run.stderr).toContain("▲ Next.js");
     expect(run.code).toBe(0);
   });
 });
