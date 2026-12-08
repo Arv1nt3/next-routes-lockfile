@@ -1,56 +1,61 @@
-import type { Report, Subject } from "../report/report.js";
+import type { ParsedLockfile, Route } from "../core/lockfile.js";
 import { countDifferences, diffRoutes, keepOpenPaths } from "../core/diff.js";
 import {
   driftReport,
+  failureReport,
   matchReport,
   missingReport,
   unreadableReport,
-  writtenReport,
 } from "../report/report.js";
-import { parseLockfile, serializeLockfile } from "../core/lockfile.js";
-import { readTextIfPresent, toPosix } from "../shared/files.js";
+import { failed, succeeded } from "../build/attempt.js";
+import {
+  openRoutesOf,
+  parseLockfile,
+  serializeLockfile,
+} from "../core/lockfile.js";
+import type { Attempt } from "../build/attempt.js";
 import type { Recording } from "../build/record-build.js";
-import type { Route } from "../core/lockfile.js";
-import type { RunRequest } from "./args.js";
-import type { System } from "./system.js";
-import { acceptCommandOf } from "./accept-command.js";
+import type { Report } from "../report/report.js";
+import type { Target } from "./target.js";
 import fs from "node:fs/promises";
-import path from "node:path";
+import { messageOf } from "../shared/errors.js";
+import { readTextIfPresent } from "../shared/files.js";
+import { writtenReport } from "../report/written.js";
 
-/** The app and the lockfile that one run works on. */
-interface Target {
-  /** Absolute path of the lockfile. */
-  readonly file: string;
-  /** Absolute path of the app. */
-  readonly projectDir: string;
-  readonly subject: Subject;
-}
+const ACCESS_DETAIL =
+  "Check that it is a file that this command may read and write, then run this again.";
 
-/** Where a command line was run. */
-type Place = Pick<System, "cwd" | "environment">;
+// A lockfile that is there and cannot be opened, such as a folder with that
+// name, is something for its owner to put right. It gets a report that says
+// so, not the report of an error nobody expected.
+const readLocked = async (
+  target: Target,
+): Promise<Attempt<string | undefined>> => {
+  try {
+    return succeeded(await readTextIfPresent(target.file));
+  } catch (error) {
+    return failed(
+      `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
+      ACCESS_DETAIL,
+    );
+  }
+};
 
-const LOCKFILE_NAME = "next-routes.lock";
-
-/**
- * Works out which app and which lockfile a request is about.
- * @param request - What the command line asked for.
- * @param place - The folder the command line was run in, and its environment.
- * @returns The target. Its lockfile lives in the folder of the app, next to
- *   the package.json.
- */
-const targetOf = (request: RunRequest, place: Place): Target => {
-  const { cwd } = place;
-  const projectDir = path.resolve(cwd, request.dir ?? "");
-  const file = path.join(projectDir, LOCKFILE_NAME);
-  return {
-    file,
-    projectDir,
-    subject: {
-      accept: acceptCommandOf(request, place.environment),
-      command: request.command,
-      lockfile: toPosix(path.relative(cwd, file)),
-    },
-  };
+// Writes the lockfile and reports it, or reports why it could not be written.
+const write = async (
+  target: Target,
+  routes: readonly Route[],
+  before: ParsedLockfile | undefined,
+): Promise<Report> => {
+  try {
+    await fs.writeFile(target.file, serializeLockfile(routes));
+  } catch (error) {
+    return failureReport(target.subject, {
+      detail: ACCESS_DETAIL,
+      headline: `Cannot write ${target.subject.lockfile}: ${messageOf(error)}.`,
+    });
+  }
+  return writtenReport(target.subject, routes, before);
 };
 
 /**
@@ -60,31 +65,30 @@ const targetOf = (request: RunRequest, place: Place): Target => {
  * @returns What the comparison found.
  */
 const check = async (target: Target, recording: Recording): Promise<Report> => {
-  const lockedText = await readTextIfPresent(target.file);
-  if (lockedText === undefined) {
+  const read = await readLocked(target);
+  if (!read.ok) {
+    return failureReport(target.subject, read.failure);
+  }
+  if (read.value === undefined) {
     return missingReport(target.subject);
   }
-  const locked = parseLockfile(lockedText);
+  const locked = parseLockfile(read.value);
   if (!locked.ok) {
     return unreadableReport(target.subject, locked.problem);
   }
   const diff = diffRoutes(locked.routes, recording.routes);
   return countDifferences(diff) === 0
     ? matchReport(target.subject, recording.routes.length)
-    : driftReport(target.subject, diff, lockedText);
-};
-
-// A lockfile that is not there, or that cannot be read, gives nothing to
-// compare with. Writing it again is how such a file gets repaired.
-const lockedRoutesOf = (
-  text: string | undefined,
-): readonly Route[] | undefined => {
-  const parsed = text === undefined ? undefined : parseLockfile(text);
-  return parsed?.ok === true ? parsed.routes : undefined;
+    : driftReport(target.subject, diff, read.value);
 };
 
 /**
  * Writes the routes of a build to the lockfile.
+ *
+ * A lockfile that cannot be read, such as one with the markers of a merge
+ * conflict, is written again: that is how such a file gets repaired. One
+ * with a newer format is left alone, because this version cannot tell what
+ * it would throw away.
  * @param target - The lockfile to write.
  * @param recording - The routes of the build.
  * @returns What was written, and how it differs from what was there.
@@ -93,16 +97,19 @@ const update = async (
   target: Target,
   recording: Recording,
 ): Promise<Report> => {
-  const locked = lockedRoutesOf(await readTextIfPresent(target.file));
-  // A person wrote `paths=*` on a line, so writing the file again keeps it.
-  const routes = keepOpenPaths(locked ?? [], recording.routes);
-  await fs.writeFile(target.file, serializeLockfile(routes));
-  return writtenReport(
-    target.subject,
-    routes,
-    locked === undefined ? undefined : diffRoutes(locked, routes),
-  );
+  const read = await readLocked(target);
+  if (!read.ok) {
+    return failureReport(target.subject, read.failure);
+  }
+  const before =
+    read.value === undefined ? undefined : parseLockfile(read.value);
+  if (before?.ok === false && before.problem.newerFormat) {
+    return unreadableReport(target.subject, before.problem);
+  }
+  // A person wrote `paths=*` on a line, so writing the file again keeps it,
+  // also when other lines of the file cannot be read.
+  const open = openRoutesOf(read.value ?? "");
+  return write(target, keepOpenPaths(open, recording.routes), before);
 };
 
-export { check, targetOf, update };
-export type { Place, Target };
+export { check, update };

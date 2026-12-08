@@ -36,6 +36,11 @@ interface Route {
 interface LockfileProblem {
   /** One-based line number. */
   readonly line: number;
+  /**
+   * True when the file has a format that only a newer version of
+   * next-routes-lockfile reads. Such a file must not be written over.
+   */
+  readonly newerFormat: boolean;
   readonly reason: string;
 }
 
@@ -154,15 +159,27 @@ const parseRouteLine = (line: string): Route | undefined => {
   return captures === null ? undefined : toRoute(captures);
 };
 
-const checkHeader = (header: string): string | undefined => {
+const fail = (
+  line: number,
+  reason: string,
+  newerFormat = false,
+): ParsedLockfile => ({ ok: false, problem: { line, newerFormat, reason } });
+
+// Text from the file is quoted the way JSON does it, so that a control
+// character in it cannot change what a terminal or a log shows.
+const checkHeader = (header: string): ParsedLockfile | undefined => {
   if (!header.startsWith(HEADER_PREFIX)) {
-    return `expected the first line to be "${HEADER}"`;
+    return fail(FIRST_LINE, `expected the first line to be "${HEADER}"`);
   }
-  if (header !== HEADER) {
-    const found = header.slice(HEADER_PREFIX.length);
-    return `unsupported lockfile format "${found}"; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
+  if (header === HEADER) {
+    return undefined;
   }
-  return undefined;
+  const found = header.slice(HEADER_PREFIX.length);
+  return fail(
+    FIRST_LINE,
+    `unsupported lockfile format ${JSON.stringify(found)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`,
+    Number(found) > FORMAT_VERSION,
+  );
 };
 
 const isIgnoredLine = (line: string): boolean =>
@@ -172,12 +189,7 @@ const isIgnoredLine = (line: string): boolean =>
 const describeRejection = (route: Route | undefined): string =>
   route === undefined
     ? `expected "${ROUTE_LINE_SHAPE}"`
-    : `route "${route.route}" is listed more than once`;
-
-const fail = (line: number, reason: string): ParsedLockfile => ({
-  ok: false,
-  problem: { line, reason },
-});
+    : `route ${JSON.stringify(route.route)} is listed more than once`;
 
 // Expects every line of the file: the header is a comment, so it is skipped
 // like any other, and each index maps straight to a line number.
@@ -203,13 +215,35 @@ const parseLines = (lines: readonly string[]): ParsedLockfile => {
  */
 const parseLockfile = (text: string): ParsedLockfile => {
   const lines = text.split(LINE_BREAK);
-  const headerProblem = checkHeader(textAt(lines, HEADER_INDEX));
-  return headerProblem === undefined
-    ? parseLines(lines)
-    : fail(FIRST_LINE, headerProblem);
+  return checkHeader(textAt(lines, HEADER_INDEX)) ?? parseLines(lines);
 };
 
-export { ANY_PATHS, describeRendering, parseLockfile, serializeLockfile };
+// A line that cannot be read gives no route, and so leaves nothing open.
+const leavesPathsOpen = (route: Route | undefined): route is Route =>
+  route?.paths === ANY_PATHS;
+
+/**
+ * Finds the routes whose number of paths a person left open with `paths=*`.
+ *
+ * It reads line by line and skips what it cannot read, so it also works on a
+ * lockfile that as a whole cannot be read, such as one with the markers of a
+ * merge conflict. A route that is open on any line counts as open.
+ * @param text - The content of a lockfile, readable or not.
+ * @returns Those routes, as their lines record them.
+ */
+const openRoutesOf = (text: string): readonly Route[] =>
+  text
+    .split(LINE_BREAK)
+    .map((line) => parseRouteLine(line))
+    .filter((route) => leavesPathsOpen(route));
+
+export {
+  ANY_PATHS,
+  describeRendering,
+  openRoutesOf,
+  parseLockfile,
+  serializeLockfile,
+};
 export type {
   LockfileProblem,
   ParsedLockfile,

@@ -16,7 +16,6 @@ import {
   matchReport,
   missingReport,
   unreadableReport,
-  writtenReport,
 } from "./report.js";
 import type { Route } from "../core/lockfile.js";
 import type { RouteDiff } from "../core/diff.js";
@@ -227,7 +226,11 @@ describe(unreadableReport, () => {
   it("names the line that cannot be read and how to repair the file", () => {
     expect.hasAssertions();
 
-    const problem = { line: SEVENTH_LINE, reason: 'expected "<route> <mode>"' };
+    const problem = {
+      line: SEVENTH_LINE,
+      newerFormat: false,
+      reason: 'expected "<route> <mode>"',
+    };
     const report = unreadableReport(SUBJECT, problem);
 
     expect(report).toMatchObject({
@@ -245,40 +248,26 @@ describe(unreadableReport, () => {
     });
     expect(exitCodeOf(report)).toBe(EXIT_ERROR);
   });
-});
 
-describe(writtenReport, () => {
-  it("says that a new lockfile was written", () => {
+  it("offers no command that would write over a file of a newer format", () => {
     expect.hasAssertions();
 
-    const report = writtenReport(SUBJECT, [PRICING, LEGACY]);
+    const problem = {
+      line: 1,
+      newerFormat: true,
+      reason: 'unsupported lockfile format "2"',
+    };
+    const report = unreadableReport(SUBJECT, problem);
 
     expect(report).toMatchObject({
       accept: undefined,
-      diff: NO_DIFF,
-      headline: "Wrote next-routes.lock (2 routes). Commit it.",
-      status: "ok",
+      detail:
+        "A newer version of next-routes-lockfile wrote this file, and this version\ncannot read it. Run that version or a newer one: upgrade the package, or the\nversion that your workflow names.",
+      headline:
+        'Cannot read next-routes.lock:1: unsupported lockfile format "2".',
+      status: "error",
     });
-    expect(exitCodeOf(report)).toBe(0);
-  });
-
-  it("says that a lockfile was already up to date", () => {
-    expect.hasAssertions();
-
-    expect(writtenReport(SUBJECT, [PRICING], NO_DIFF).headline).toBe(
-      "next-routes.lock is already up to date (1 route).",
-    );
-  });
-
-  it("says what changed in a lockfile that was updated", () => {
-    expect.hasAssertions();
-
-    expect(writtenReport(SUBJECT, [BLOG_NOW, PRICING], DRIFT)).toMatchObject({
-      diff: DRIFT,
-      findings: [],
-      headline: "Updated next-routes.lock with 3 changes. Commit it.",
-      status: "ok",
-    });
+    expect(exitCodeOf(report)).toBe(EXIT_ERROR);
   });
 });
 

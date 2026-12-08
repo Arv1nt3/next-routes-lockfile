@@ -84,12 +84,33 @@ find the change that caused the difference, in the route itself or in a layout
 above it. If it is the change you were asked to make, run the command. If it
 is not, undo it or ask.`;
 
+const UNREADABLE_DETAIL = "Fix that line, or write the file again:";
+
+// Writing the file again with this version would throw away what the newer
+// one recorded, so the report offers no command that does.
+const NEWER_FORMAT_DETAIL = `A newer version of next-routes-lockfile wrote this file, and this version
+cannot read it. Run that version or a newer one: upgrade the package, or the
+version that your workflow names.`;
+
 const MISSING_DETAIL = `The lockfile records how every route renders, so that a later change shows up
 in review. Create it and commit it:`;
 
+/**
+ * Counts things in words.
+ * @param count - How many there are.
+ * @param noun - What one of them is called.
+ * @returns For example `1 route` or `3 routes`.
+ */
 const countOf = (count: number, noun: string): string =>
   count === SINGLE ? `1 ${noun}` : `${String(count)} ${noun}s`;
 
+/**
+ * Starts a report with what every report has. The rest is added per case.
+ * @param subject - What the run is about.
+ * @param status - How the run ended.
+ * @param headline - The result, in one sentence.
+ * @returns The report.
+ */
 const reportOf = (
   subject: Subject,
   status: Status,
@@ -217,8 +238,8 @@ const unreadableReport = (
     "error",
     `Cannot read ${subject.lockfile}:${String(problem.line)}: ${problem.reason}.`,
   ),
-  accept: subject.accept,
-  detail: "Fix that line, or write the file again:",
+  accept: problem.newerFormat ? undefined : subject.accept,
+  detail: problem.newerFormat ? NEWER_FORMAT_DETAIL : UNREADABLE_DETAIL,
   findings: [
     {
       line: problem.line,
@@ -227,43 +248,6 @@ const unreadableReport = (
     },
   ],
 });
-
-const writtenHeadline = (
-  lockfile: string,
-  routes: number,
-  changes: number | undefined,
-): string => {
-  if (changes === undefined) {
-    return `Wrote ${lockfile} (${countOf(routes, "route")}). Commit it.`;
-  }
-  return changes === 0
-    ? `${lockfile} is already up to date (${countOf(routes, "route")}).`
-    : `Updated ${lockfile} with ${countOf(changes, "change")}. Commit it.`;
-};
-
-/**
- * Reports a lockfile that was written.
- * @param subject - What the run is about.
- * @param routes - The routes that were written.
- * @param diff - How they differ from the lockfile that was there before;
- *   undefined when there was none to compare with.
- * @returns The report.
- */
-const writtenReport = (
-  subject: Subject,
-  routes: readonly Route[],
-  diff?: RouteDiff,
-): Report => {
-  const changes = diff === undefined ? undefined : countDifferences(diff);
-  return {
-    ...reportOf(
-      subject,
-      "ok",
-      writtenHeadline(subject.lockfile, routes.length, changes),
-    ),
-    diff: diff ?? NO_DIFF,
-  };
-};
 
 /**
  * Reports a run that could not compare or record routes.
@@ -285,12 +269,13 @@ const failureReport = (subject: Subject, failure: Failure): Report => ({
 const exitCodeOf = (report: Report): number => EXIT_CODES[report.status];
 
 export {
+  countOf,
   driftReport,
   exitCodeOf,
   failureReport,
   matchReport,
   missingReport,
+  reportOf,
   unreadableReport,
-  writtenReport,
 };
 export type { Failure, Finding, Report, Status, Subject };

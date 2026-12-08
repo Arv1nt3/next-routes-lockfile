@@ -23,6 +23,15 @@ describe(readTextIfPresent, () => {
 
     await expect(readTextIfPresent(file)).resolves.toBeUndefined();
   });
+
+  it("fails for a file that is there and cannot be read", async () => {
+    expect.hasAssertions();
+
+    // A folder stands in for it: reading one fails on every system.
+    const folder = await makeTempDir();
+
+    await expect(readTextIfPresent(folder)).rejects.toThrow("EISDIR");
+  });
 });
 
 describe(isDirectory, () => {

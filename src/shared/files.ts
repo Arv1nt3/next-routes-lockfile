@@ -1,16 +1,27 @@
 import fs from "node:fs/promises";
+import { isRecord } from "./guards.js";
 import path from "node:path";
+
+// The code Node.js gives an error about a path that leads to nothing.
+const NOT_FOUND = "ENOENT";
 
 /**
  * Reads a text file that may not be there.
+ *
+ * Only a file that does not exist reads as nothing. A file that is there and
+ * cannot be read, such as a folder with that name, is an error: taking it for
+ * a missing file would hide what is wrong.
  * @param file - Path of the file.
- * @returns Its text, or undefined when it cannot be read.
+ * @returns Its text, or undefined when there is no such file.
  */
 const readTextIfPresent = async (file: string): Promise<string | undefined> => {
   try {
     return await fs.readFile(file, "utf8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isRecord(error) && error["code"] === NOT_FOUND) {
+      return undefined;
+    }
+    throw error;
   }
 };
 
