@@ -1,3 +1,4 @@
+import type { CallGitHub } from "../report/github-api.js";
 import type { Environment } from "../shared/environment.js";
 import type { Paint } from "../report/render.js";
 import type { RunBuild } from "../build/run-build.js";
@@ -15,6 +16,8 @@ interface System {
   /** The folder the command line was run in. */
   readonly cwd: string;
   readonly environment: Environment;
+  /** Sends a request to the GitHub API, for a comment on a pull request. */
+  readonly github: CallGitHub;
   readonly stderr: Output;
   readonly stdout: Output;
 }

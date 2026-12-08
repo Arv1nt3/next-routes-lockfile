@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { callGitHub } from "./report/github-api.js";
 import { outputOf } from "./cli/terminal.js";
 import process from "node:process";
 import { run } from "./cli/cli.js";
@@ -11,6 +12,7 @@ process.exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   build: runBuild,
   cwd: process.cwd(),
   environment: process.env,
+  github: callGitHub,
   stderr: outputOf("stderr"),
   stdout: outputOf("stdout"),
 });

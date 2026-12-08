@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isRecord } from "./guards.js";
+import { isList, isRecord } from "./guards.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -27,4 +27,22 @@ describe(isRecord, () => {
 
     expect(isRecord(value)).toBe(false);
   });
+});
+
+describe(isList, () => {
+  it("accepts an array, whatever it holds", () => {
+    expect.hasAssertions();
+
+    expect(isList([])).toBe(true);
+    expect(isList(["text", 0])).toBe(true);
+  });
+
+  it.each<Case>([{ value: {} }, { value: "text" }, { value: undefined }])(
+    "rejects $value",
+    ({ value }) => {
+      expect.hasAssertions();
+
+      expect(isList(value)).toBe(false);
+    },
+  );
 });

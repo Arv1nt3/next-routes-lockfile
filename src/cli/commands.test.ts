@@ -24,6 +24,7 @@ const OPEN_TEXT =
 const REQUEST: RunRequest = {
   build: [],
   command: "check",
+  comment: false,
   dir: undefined,
   json: false,
   kind: "run",

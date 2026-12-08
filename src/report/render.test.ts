@@ -1,4 +1,8 @@
-import { DRIFT_HEADLINE, DRIFT_REPORT } from "./report.fixtures.js";
+import {
+  DRIFT_HEADLINE,
+  DRIFT_REPORT,
+  MATCH_REPORT,
+} from "./report.fixtures.js";
 import {
   ISSUES_URL,
   describeBug,
@@ -11,13 +15,8 @@ import {
 } from "./render.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Paint } from "./render.js";
-import { SUBJECT } from "../build/project.fixtures.js";
-import { matchReport } from "./report.js";
 
 vi.setConfig({ testTimeout: 1000 });
-
-const TWO_ROUTES = 2;
-const MATCH_REPORT = matchReport(SUBJECT, TWO_ROUTES);
 
 // Shows which meaning every painted part of the text was given.
 const marking: Paint = (text, tone) => `<${tone}>${text}</${tone}>`;

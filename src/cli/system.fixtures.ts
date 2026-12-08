@@ -1,6 +1,7 @@
 import type { BuildCommand, RunBuild } from "../build/run-build.js";
 import type { Output, System } from "./system.js";
 import type { Environment } from "../shared/environment.js";
+import { fakeGitHub } from "../report/comment.fixtures.js";
 
 // A stand-in for where the command line runs. What it built and printed can
 // be looked at afterwards.
@@ -20,6 +21,8 @@ interface Sink {
 // A system whose output and builds can be looked at afterwards.
 interface RecordedSystem {
   readonly builds: readonly BuildCall[];
+  /** The comments on the pull request of its stand-in for GitHub. */
+  readonly comments: () => readonly string[];
   readonly errors: () => string;
   readonly output: () => string;
   readonly system: System;
@@ -48,8 +51,10 @@ const recordSystem = (
   const builds: BuildCall[] = [];
   const errors = makeSink();
   const output = makeSink();
+  const github = fakeGitHub();
   return {
     builds,
+    comments: github.bodies,
     errors: errors.text,
     output: output.text,
     system: {
@@ -60,6 +65,7 @@ const recordSystem = (
       },
       cwd,
       environment,
+      github: github.call,
       stderr: errors.output,
       stdout: output.output,
     },

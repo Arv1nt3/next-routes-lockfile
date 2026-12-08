@@ -18,6 +18,7 @@ describe(parseInvocation, () => {
     expect(parseInvocation([command])).toStrictEqual({
       build: [],
       command,
+      comment: false,
       dir: undefined,
       json: false,
       kind: "run",
@@ -30,6 +31,7 @@ describe(parseInvocation, () => {
     const expected = {
       build: [],
       command: "check",
+      comment: false,
       dir: "apps/web",
       json: true,
       kind: "run",
@@ -59,9 +61,21 @@ describe(parseInvocation, () => {
     ).toStrictEqual({
       build: ["npm", "run", "build", "--", "--json"],
       command: "update",
+      comment: false,
       dir: undefined,
       json: false,
       kind: "run",
+    });
+  });
+});
+
+describe("parseInvocation --comment", () => {
+  it("reads the request for a comment on the pull request", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["check", "--comment"])).toMatchObject({
+      command: "check",
+      comment: true,
     });
   });
 });
@@ -142,12 +156,17 @@ describe("parseInvocation problems", () => {
 });
 
 describe("usage text", () => {
-  it.each(["check", "update", "--dir", "--json", "--help", "--version"])(
-    "explains %s",
-    (word) => {
-      expect.hasAssertions();
+  it.each([
+    "check",
+    "update",
+    "--dir",
+    "--json",
+    "--comment",
+    "--help",
+    "--version",
+  ])("explains %s", (word) => {
+    expect.hasAssertions();
 
-      expect(USAGE).toContain(word);
-    },
-  );
+    expect(USAGE).toContain(word);
+  });
 });

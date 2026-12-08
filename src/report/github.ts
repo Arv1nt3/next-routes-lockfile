@@ -120,6 +120,22 @@ const summarize = (report: Report): string => {
 };
 
 /**
+ * Gives the path of a lockfile as GitHub knows it: from the root of the
+ * repository. That is not where the command ran when a job sets a working
+ * directory.
+ * @param lockfile - Absolute path of the lockfile.
+ * @param system - Where the command line runs.
+ * @returns The path inside the repository, with forward slashes.
+ */
+const repositoryPathOf = (
+  lockfile: string,
+  system: Pick<System, "cwd" | "environment">,
+): string => {
+  const root = system.environment["GITHUB_WORKSPACE"] ?? system.cwd;
+  return toPosix(path.relative(root, lockfile));
+};
+
+/**
  * Shows a report in GitHub Actions: as annotations on the lockfile and on the
  * summary page of the job. Does nothing anywhere else.
  * @param report - The report.
@@ -133,11 +149,7 @@ const publishToGitHub = async (
 ): Promise<void> => {
   const { environment } = system;
   if (environment["GITHUB_ACTIONS"] === "true") {
-    // GitHub resolves the file of an annotation from the root of the
-    // repository, which is not where the command ran when a job sets a
-    // working directory.
-    const root = environment["GITHUB_WORKSPACE"] ?? system.cwd;
-    const file = toPosix(path.relative(root, lockfile));
+    const file = repositoryPathOf(lockfile, system);
     system.stderr.write(annotate(report, file));
   }
   const summaryFile = environment["GITHUB_STEP_SUMMARY"];
@@ -146,4 +158,10 @@ const publishToGitHub = async (
   }
 };
 
-export { annotate, publishToGitHub, summarize };
+export {
+  annotate,
+  escapeMessage,
+  publishToGitHub,
+  repositoryPathOf,
+  summarize,
+};

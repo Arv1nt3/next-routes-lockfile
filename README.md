@@ -97,7 +97,7 @@ A new route and a removed route fail the check in the same way, as `+ added` and
 
 On a terminal the result is in colour. In a pipe, a file or a CI log it is the same text without colour codes, and its first line starts with `✓` when the run passed and with `✗` when it did not. The `NO_COLOR` and `FORCE_COLOR` environment variables turn the colours off and on, as in other tools.
 
-In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token and posts no comments.
+In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. It writes a comment on the pull request only when you ask for it, with [`--comment`](#a-comment-on-the-pull-request).
 
 ## Usage
 
@@ -110,12 +110,13 @@ next-routes-lockfile <command> [options] [-- <build command>]
 | `check`  | Builds the app and fails if its routes differ from the lockfile. |
 | `update` | Builds the app and writes its routes to the lockfile.            |
 
-| Option            | Meaning                                                   |
-| ----------------- | --------------------------------------------------------- |
-| `--dir <path>`    | The folder of the app, when it is not the current folder. |
-| `--json`          | Print the result as JSON.                                 |
-| `-h`, `--help`    | Show the help.                                            |
-| `-v`, `--version` | Show the version.                                         |
+| Option            | Meaning                                                                    |
+| ----------------- | -------------------------------------------------------------------------- |
+| `--dir <path>`    | The folder of the app, when it is not the current folder.                  |
+| `--json`          | Print the result as JSON.                                                  |
+| `--comment`       | In GitHub Actions, also write the result as a comment on the pull request. |
+| `-h`, `--help`    | Show the help.                                                             |
+| `-v`, `--version` | Show the version.                                                          |
 
 | Exit code | Meaning                                                                                            |
 | --------- | -------------------------------------------------------------------------------------------------- |
@@ -139,6 +140,32 @@ jobs:
 ```
 
 The step builds the app, so it needs the environment variables that your build needs.
+
+### A comment on the pull request
+
+With `--comment`, `check` also writes its result as a comment on the pull request. The step needs the token of the job, and the job needs the permission to write to pull requests:
+
+```yaml
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx next-routes-lockfile check --comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there.
+
+A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
 
 ### Monorepos
 

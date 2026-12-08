@@ -8,6 +8,8 @@ interface RunRequest {
   /** The build command given after `--`, word by word; empty for `next build`. */
   readonly build: readonly string[];
   readonly command: Command;
+  /** Whether the result is also written as a comment on the pull request. */
+  readonly comment: boolean;
   /** The folder of the app as it was typed; undefined for the current folder. */
   readonly dir: string | undefined;
   readonly json: boolean;
@@ -43,7 +45,12 @@ interface Words {
 
 const SEPARATOR = "--";
 const OPTION_PREFIX = "-";
-const FLAGS: ReadonlySet<string> = new Set(["help", "json", "version"]);
+const FLAGS: ReadonlySet<string> = new Set([
+  "comment",
+  "help",
+  "json",
+  "version",
+]);
 
 const USAGE = `Usage: next-routes-lockfile <command> [options] [-- <build command>]
 
@@ -56,6 +63,8 @@ Commands:
 Options:
   --dir <path>   The folder of the app, when it is not the current folder
   --json         Print the result as JSON
+  --comment      In GitHub Actions, also write the result as a comment on the
+                 pull request. Needs GITHUB_TOKEN with pull-requests: write
   -h, --help     Show this help
   -v, --version  Show the version
 
@@ -82,6 +91,7 @@ const tokenize = (words: readonly string[]): readonly Token[] =>
     allowPositionals: true,
     args: [...words],
     options: {
+      comment: { type: "boolean" },
       dir: { type: "string" },
       help: { short: "h", type: "boolean" },
       json: { type: "boolean" },
@@ -151,6 +161,7 @@ const toRunRequest = (
   return {
     build: build ?? [],
     command,
+    comment: hasFlag(options, "comment"),
     dir: options.findLast((option) => option.name === "dir")?.value,
     json: hasFlag(options, "json"),
     kind: "run",

@@ -114,6 +114,28 @@ describe("run on a terminal", () => {
   });
 });
 
+describe("run for a pull request", () => {
+  it("comments on the pull request only when asked to", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith(LOCKED_TEXT, {
+      GITHUB_REF: "refs/pull/7/merge",
+      GITHUB_REPOSITORY: "acme/shop",
+      GITHUB_TOKEN: "token-of-the-job",
+    });
+    await run(["check"], app.system);
+
+    expect(app.comments()).toHaveLength(0);
+
+    await expect(run(["check", "--comment"], app.system)).resolves.toBe(
+      EXIT_DIFFERENT,
+    );
+    expect(app.comments().join("")).toContain(
+      "<!-- next-routes-lockfile next-routes.lock -->\n### next-routes-lockfile",
+    );
+  });
+});
+
 describe("run update", () => {
   it("writes the lockfile of the app in the current folder", async () => {
     expect.hasAssertions();

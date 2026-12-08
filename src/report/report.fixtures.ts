@@ -1,9 +1,9 @@
+import { driftReport, matchReport } from "./report.js";
 import { routeOf, spanOf } from "../core/classify.fixtures.js";
 import type { Report } from "./report.js";
 import type { Route } from "../core/lockfile.js";
 import type { RouteDiff } from "../core/diff.js";
 import { SUBJECT } from "../build/project.fixtures.js";
-import { driftReport } from "./report.js";
 
 // One drift that the report, render and GitHub tests all look at: a route
 // that turned dynamic, a new route and a route that is gone.
@@ -35,6 +35,9 @@ const DRIFT_REPORT: Report = driftReport(SUBJECT, DRIFT, LOCKED_TEXT);
 const DRIFT_HEADLINE =
   "next-routes.lock does not match this build: 3 routes differ.";
 
+// A build with two routes, both as the lockfile records them.
+const MATCH_REPORT: Report = matchReport(SUBJECT, [BLOG_WAS, LEGACY].length);
+
 export {
   BLOG_NOW,
   BLOG_WAS,
@@ -43,5 +46,6 @@ export {
   DRIFT_REPORT,
   LEGACY,
   LOCKED_TEXT,
+  MATCH_REPORT,
   PRICING,
 };

@@ -1,8 +1,13 @@
-import { DRIFT_HEADLINE, DRIFT_REPORT, PRICING } from "./report.fixtures.js";
+import {
+  DRIFT_HEADLINE,
+  DRIFT_REPORT,
+  MATCH_REPORT,
+  PRICING,
+} from "./report.fixtures.js";
 import { SUBJECT, buildThatRecords } from "../build/project.fixtures.js";
 import { annotate, publishToGitHub, summarize } from "./github.js";
 import { describe, expect, it, vi } from "vitest";
-import { driftReport, failureReport, matchReport } from "./report.js";
+import { driftReport, failureReport } from "./report.js";
 import { joinSections, renderPrompt } from "./render.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
@@ -11,8 +16,6 @@ import { recordSystem } from "../cli/system.fixtures.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
-const TWO_ROUTES = 2;
-const MATCH_REPORT = matchReport(SUBJECT, TWO_ROUTES);
 const DRIFT_ANNOTATIONS = `::error file=next-routes.lock,line=2,title=Route renders differently::/blog/[slug] is recorded as "isr revalidate=300 paths=2" and now renders as "dynamic".
 ::error file=next-routes.lock,title=Route added::/pricing renders as "static" and is not recorded yet.
 ::error file=next-routes.lock,line=3,title=Route removed::/legacy is recorded as "static", but the build no longer has it.

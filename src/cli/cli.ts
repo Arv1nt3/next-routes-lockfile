@@ -12,6 +12,7 @@ import type { Report } from "../report/report.js";
 import type { System } from "./system.js";
 import type { Target } from "./commands.js";
 import { VERSION } from "./version.js";
+import { commentOnPullRequest } from "../report/comment.js";
 import { planBuild } from "../build/plan-build.js";
 import { publishToGitHub } from "../report/github.js";
 import { recordBuild } from "../build/record-build.js";
@@ -65,6 +66,9 @@ const execute = async (
   const report = await examine(request, target, system);
   print(report, request.json, system);
   await publishToGitHub(report, target.file, system);
+  if (request.comment) {
+    await commentOnPullRequest(report, target.file, system);
+  }
   return exitCodeOf(report);
 };
 
