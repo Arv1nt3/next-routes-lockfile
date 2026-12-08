@@ -110,7 +110,7 @@ describe("planBuild for an app that cannot be built", () => {
     await expect(planBuild(subject)).resolves.toStrictEqual({
       failure: {
         detail:
-          "Install the dependencies of the app first, or give its folder with `--dir`.",
+          "Install the dependencies of the app first, for example with `npm install`, or give the folder of the app with `--dir`.",
         headline: `Next.js is not installed in ${projectDir}.`,
       },
       ok: false,
@@ -133,9 +133,36 @@ describe("planBuild for an app that cannot be built", () => {
       ).resolves.toStrictEqual({
         failure: {
           detail:
-            "Older versions do not report how their routes render. Upgrade Next.js to 16.2.0 or newer, then run this again.",
+            "Older versions do not report how their routes render. Upgrade Next.js to 16.2.0 or newer, for example with `npm install next@latest`, then run this again.",
           headline:
             "This app uses Next.js 15.5.4, and next-routes-lockfile needs 16.2.0 or newer.",
+        },
+        ok: false,
+      });
+    },
+  );
+});
+
+describe("planBuild for an app whose Next.js cannot be read", () => {
+  it.each<{ readonly command: readonly string[] }>([
+    { command: [] },
+    { command: ["npm", "run", "build"] },
+  ])(
+    "says what is wrong with it and how to go on, whatever builds it ($command)",
+    async ({ command }) => {
+      expect.hasAssertions();
+
+      const projectDir = await makeTempDir();
+      const packageDir = await installNext(projectDir, '{"name":"next"}');
+      const manifest = path.join(packageDir, "package.json");
+
+      await expect(
+        planBuild({ command, cwd: CWD, projectDir }),
+      ).resolves.toStrictEqual({
+        failure: {
+          detail:
+            "Reinstall the dependencies of the app, for example with `npm ci`, then run this again.",
+          headline: `Cannot read the Next.js that ${projectDir} uses: ${manifest} names no version.`,
         },
         ok: false,
       });

@@ -10,6 +10,7 @@ import type { Attempt } from "./attempt.js";
 import type { BuildCommand } from "./run-build.js";
 import type { NextInstall } from "./next-install.js";
 import { isDirectory } from "../shared/files.js";
+import { messageOf } from "../shared/errors.js";
 
 /** The app to build, and how the user asked to build it. */
 interface BuildSubject {
@@ -40,7 +41,7 @@ const nextBuildOf = (
   install === undefined
     ? failed(
         `Next.js is not installed in ${projectDir}.`,
-        "Install the dependencies of the app first, or give its folder with `--dir`.",
+        "Install the dependencies of the app first, for example with `npm install`, or give the folder of the app with `--dir`.",
       )
     : succeeded({
         arguments: [install.bin, "build"],
@@ -49,6 +50,21 @@ const nextBuildOf = (
         shell: false,
         text: "next build",
       });
+
+const BROKEN_NEXT_DETAIL =
+  "Reinstall the dependencies of the app, for example with `npm ci`, then run this again.";
+
+// A Next.js that is there and cannot be read, such as one left half installed,
+// is a state of the app to report, not an error of this command.
+const findNext = async (
+  projectDir: string,
+): Promise<Attempt<NextInstall | undefined>> => {
+  try {
+    return succeeded(await locateNext(projectDir));
+  } catch (error) {
+    return failed(messageOf(error), BROKEN_NEXT_DETAIL);
+  }
+};
 
 /**
  * Works out the process that builds an app, after checking that the app can
@@ -66,11 +82,15 @@ const planBuild = async (
       "Give the folder of the Next.js app with `--dir`.",
     );
   }
-  const install = await locateNext(projectDir);
+  const found = await findNext(projectDir);
+  if (!found.ok) {
+    return found;
+  }
+  const install = found.value;
   if (install !== undefined && !supportsAdapters(install.version)) {
     return failed(
       `This app uses Next.js ${install.version}, and next-routes-lockfile needs ${MINIMUM_NEXT_VERSION} or newer.`,
-      `Older versions do not report how their routes render. Upgrade Next.js to ${MINIMUM_NEXT_VERSION} or newer, then run this again.`,
+      `Older versions do not report how their routes render. Upgrade Next.js to ${MINIMUM_NEXT_VERSION} or newer, for example with \`npm install next@latest\`, then run this again.`,
     );
   }
   return subject.command.length > 0
