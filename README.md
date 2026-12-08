@@ -19,15 +19,17 @@ In Next.js, one line can change how a route is served, and nothing tells you.
 
 `next build` reports all of this in its route table (`○`, `●`, `◐`, `ƒ`), then exits with 0. In CI nobody reads that table. The change is found weeks later, on the hosting bill or in a performance report.
 
+With [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents) (`cacheComponents: true`, which a new app from `create-next-app` has switched on), the first two examples fail the build instead: data of the request may only be read inside `<Suspense>`. What still changes without a word is the rest. A route goes from fully static (`○`) to partially prerendered (`◐`) when one of its components starts to read the request. It loses its static shell altogether and is rendered on request (`ƒ`). Its cache gets another lifetime, or the build prerenders fewer of its paths. The lockfile records each of these.
+
 ## Quick start
 
 ```sh
 npm install --save-dev next-routes-lockfile
-npx next-routes-lockfile update   # builds the app and writes next-routes.lock
-npx next-routes-lockfile check    # builds the app and fails if a route renders differently
+npx next-routes-lockfile update
+npx next-routes-lockfile check
 ```
 
-Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure and nothing to add to `next.config`.
+`update` builds the app and writes `next-routes.lock`. `check` builds the app and fails if a route renders differently from what that file says. Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure and nothing to add to `next.config`.
 
 ## The lockfile
 
@@ -47,6 +49,8 @@ Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure 
 
 One line per route, sorted, with nothing in it that differs from one build to the next. The same code and the same content give the same bytes on every machine.
 
+The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line is refused, because `update` writes every line from the build and would drop the comment without a word.
+
 When two branches change the file and Git cannot merge it, run `update` on the merged code. It writes the file again from the build, and keeps every `paths=*` that it can still read on either side of the conflict.
 
 The first line names the format of the file. A lockfile in a newer format than the installed version knows is never written over: `check` and `update` stop and ask you to upgrade the package.
@@ -58,7 +62,9 @@ The first line names the format of the file. A lockfile in a newer format than t
 | `ppr`              | Partially prerendered: a static shell from the build, with parts that are rendered on each request. |
 | `dynamic`          | Rendered on every request.                                                                          |
 
-A route with dynamic segments that is rendered at build time also records how many of its paths the build rendered, as `paths=N`. With `i18n` in the config, a path counts once for every locale it is rendered in. A `dynamic` route has no paths to count. When the paths have different revalidation times, the line shows the range, as `revalidate=60..3600`.
+A `ppr` route whose shell is rendered again from time to time has that time on its line too, as `ppr revalidate=60`.
+
+A route with dynamic segments that is rendered at build time also records how many of its paths the build rendered, as `paths=N`. Only a whole path counts: a shell that the build prerenders for some of the segments, such as `/en/news/[slug]` for the route `/[lang]/news/[slug]`, is not one. With `i18n` in the config, a path counts once for every locale it is rendered in. A `dynamic` route has no paths to count. When the paths have different revalidation times, the line shows the shortest and the longest, as `revalidate=60..3600`. A path that is never rendered again has no time, so the range does not show it.
 
 When the paths of a route come from a CMS or a database, their number changes with the content, and `check` would fail on a change that nobody made in the code. For such a route, replace the number with a star in the lockfile:
 
@@ -68,7 +74,13 @@ When the paths of a route come from a CMS or a database, their number changes wi
 
 That line holds for any number of paths. The mode and the revalidation time of the route are still checked, and `update` keeps the star.
 
-Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of the Pages Router are all routes. Assets, internal routes such as `/_not-found`, and the proxy (`proxy.js`, called middleware before Next.js 16) are not recorded. An app with `i18n` in its config has one line per route, not one per locale.
+Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of the Pages Router are all routes. Assets, internal routes such as `/_not-found`, and the proxy (`proxy.js`, called middleware before Next.js 16) are not recorded. An app with `i18n` in its config has one line per route, not one per locale, and an app with a `basePath` has its routes without it, as the `app` and `pages` folders name them.
+
+The lockfile says what the route table of `next build` says, in a form that can be compared. It differs from the table in three places:
+
+- A page that the table marks `○` with a time in its Revalidate column is `isr`, because it is rendered again.
+- Metadata files are routes, so `/favicon.ico` has a line. The table leaves that one out.
+- A metadata file in a folder below a dynamic segment has the name Next.js serves it under, with a dash for the segment: `/shop/-/icon.png` for `app/shop/[id]/icon.png`. Next.js 16.2 builds a `sitemap.js` in such a folder differently: it renders it on request and lists it by its folder. There the line is `/shop/[id]/sitemap.xml dynamic`, and it changes with the upgrade to Next.js 16.3 or newer, which prerenders the file.
 
 ## When a route changes
 
@@ -80,10 +92,11 @@ $ npx next-routes-lockfile check
   ~ changed  /blog/[slug]  static paths=2 -> dynamic
   ~ changed  /pricing      static -> dynamic
 
-How a route renders decides how fast it is and what it costs to serve. A route
-that turns dynamic is rendered on every request, and a route that turns static
-stops showing data that differs per request. A change like that should be a
-decision, so it has to be recorded.
+How a route renders decides how fast it is, how fresh its data is and what it
+costs to serve. Its mode (static, isr, ppr or dynamic), how often it is
+revalidated and how many of its paths are prerendered can each change with a
+small edit to the route or to a layout above it. A change like that should be
+a decision, so it has to be recorded.
 
 If this change is intended, record it and commit the lockfile:
 
@@ -101,7 +114,7 @@ A new route and a removed route fail the check in the same way, as `+ added` and
 
 On a terminal the result is in colour. In a pipe, a file or a CI log it is the same text without colour codes, and its first line starts with `✓` when the run passed and with `✗` when it did not. The `NO_COLOR` and `FORCE_COLOR` environment variables turn the colours off and on, as in other tools.
 
-In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary, under a heading that names the lockfile by its path in the repository. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
+In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary, under a heading that names the lockfile by its path in the repository. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. GitHub shows ten annotations of a step, so a run in which more routes differ annotates nine of them and says in the tenth how many more there are. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
 
 GitHub takes a job summary of up to 1024 KiB and a comment of up to 65,536 characters. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. The output of the command always lists every route.
 
@@ -121,8 +134,8 @@ next-routes-lockfile <command> [options] [--] [<build command>]
 | `--dir <path>`    | The folder of the app, when it is not the current folder.                  |
 | `--json`          | Print the result as JSON.                                                  |
 | `--comment`       | In GitHub Actions, also write the result as a comment on the pull request. |
-| `-h`, `--help`    | Show the help.                                                             |
-| `-v`, `--version` | Show the version.                                                          |
+| `-h`, `--help`    | Show the help, as plain text also with `--json`.                           |
+| `-v`, `--version` | Show the version, as plain text also with `--json`.                        |
 
 | Exit code | Meaning                                                                                            |
 | --------- | -------------------------------------------------------------------------------------------------- |
@@ -147,6 +160,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -154,7 +169,7 @@ jobs:
       - run: npx next-routes-lockfile check
 ```
 
-The step builds the app, so it needs the environment variables that your build needs.
+The step builds the app, so it needs the environment variables that your build needs. `persist-credentials: false` keeps the token of the job out of the Git configuration of the checkout, where the build, which runs the code of every package the app depends on, could read it.
 
 With another package manager, install with it and run the command through it: `pnpm exec next-routes-lockfile check`, `yarn next-routes-lockfile check` or `bunx next-routes-lockfile check`. The command that a report prints for accepting a change is written for the package manager that ran the check.
 
@@ -176,6 +191,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -187,10 +204,12 @@ jobs:
 
 The action runs the version of the package that it was released with, whatever version the app has installed, so `@v0.1.0` runs `next-routes-lockfile@0.1.0`. The app does not need the package as a dependency for it. An app that wraps its config with `withRoutesLockfile` does, and should keep both at the same version.
 
+Name a whole version, as above. A release is never changed after it is made, so there is no `v0` or `v1` tag that moves to the newest one. Dependabot raises the version for you when it watches `github-actions`.
+
 | Input           | Meaning                                                                                                                      |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `dir`           | The folder of the app, when it is not the root of the repository.                                                            |
-| `build-command` | The command that builds the app, when it is not `next build`.                                                                |
+| `build-command` | The command that builds the app, when it is not `next build`. It runs at the root of the repository, also when `dir` is set. |
 | `comment`       | `true` to write the result as a comment on the pull request. `false`, the default, does not. Any other value fails the step. |
 | `token`         | The token that the comment is written with. The default is the token of the job.                                             |
 | `package`       | The package that is run. The default is the version the action was released with.                                            |
@@ -199,7 +218,20 @@ The action runs the version of the package that it was released with, whatever v
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `exit-code` | The [exit code](#usage) of the command. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
 
-The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. Only a comment that a bot or someone with write access wrote is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
+For an app in a folder of the repository, `dir` names the folder, and a build command of your own is written for the root:
+
+```yaml
+- uses: Arv1nt3/next-routes-lockfile@v0.1.0
+  with:
+    dir: apps/web
+    build-command: npm run build --workspace web
+```
+
+The action does not know which package manager the project uses, so its reports print the command that accepts a change with `npx`. In a project of another package manager, run the same command through that one.
+
+The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. Only a comment written by a bot, by the owner of the repository, by a member of its organization or by a collaborator is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
+
+A run that is not for a pull request, such as one for a push to `main`, has nowhere to comment. It says so in one line of its output and is not marked with a warning, so one workflow can run for pushes and for pull requests.
 
 A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
 
@@ -230,15 +262,32 @@ npx next-routes-lockfile check -- npm run build
 npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 ```
 
-Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too.
+Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too. Only a build program that is itself named `check` or `update` needs the `--`, written `'--'` in PowerShell: without it the word is taken for a second command and refused.
 
 A build command of several words is a program and its arguments, and each word reaches the program as you wrote it. For a line of shell, give the whole line as one word:
 
 ```sh
-npx next-routes-lockfile check -- "cd apps/web && npm run build"
+npx next-routes-lockfile check --dir apps/web -- "cd apps/web && npm run build"
 ```
 
-The command has to really build the app. A build cache that replays an earlier build (Turborepo, Nx) produces nothing to record, so turn the cache off for this command. If your build tool filters environment variables, let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCKFILE_` through.
+On Windows the build command runs in `cmd.exe`, which cannot pass on a line break, so a command with one is refused there: put it in a script and give the script as the build command. The command that a report prints for accepting a change is quoted for the system the check ran on, with double quotes and a quoted `"--"` on Windows, so it can be pasted into PowerShell and into `cmd.exe`.
+
+The build has to run on this machine and really build the app, with the environment that the command starts it in. A run whose build reports no routes says what the usual causes are:
+
+- A build cache replayed an earlier build. With Turborepo, name the variables of this command in the `env` of the build task. A build for `check` or `update` then has a cache entry of its own: it is never replayed from the cache of your usual build, and never stored as that build.
+
+  ```json
+  {
+    "tasks": {
+      "build": { "env": ["NEXT_ADAPTER_PATH", "NEXT_ROUTES_LOCKFILE_*"] }
+    }
+  }
+  ```
+
+  With another build tool, turn its cache off for this command, and let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCKFILE_` through if it filters environment variables.
+
+- The build ran somewhere else, in a container or on another machine, which cannot hand its routes back.
+- The build command built another app than the one in `--dir`. The message lists the folders that were built, so that you can give the right one.
 
 ### Apps that already use an adapter
 
@@ -256,7 +305,7 @@ export default withRoutesLockfile({
 });
 ```
 
-`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it. A config that is a function, plain or `async`, is wrapped the same way: `withRoutesLockfile(async (phase) => ({ … }))`.
+`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it. A config that is a function, plain or `async`, is wrapped the same way: `withRoutesLockfile(async (phase) => ({ … }))`. So is a config that is a promise, and one that still names its adapter in `experimental.adapterPath`, where Next.js had the option at first.
 
 ### JSON output
 
@@ -294,6 +343,8 @@ import {
 } from "next-routes-lockfile";
 ```
 
+`next-routes-lockfile/adapter` is the adapter that a run attaches to the build. It is exported because Next.js loads an adapter by its path. In a build that `check` or `update` did not start it records nothing, and hands every hook on to the adapter of the project, if there is one.
+
 ## How it works
 
 Next.js 16.2 made the [Adapter API](https://nextjs.org/docs/app/api-reference/adapters) stable. When a build ends, Next.js hands an adapter the list of everything the build produced: every function, every prerendered path with its revalidation time, every static file.
@@ -310,7 +361,9 @@ Only what Next.js has reported since 16.2.0 is used, so the fixtures of this rep
 - **`check` runs a build.** It is a real build, written to the build folder of the app (`.next`, or your `distDir`) over the one that is there. Next.js lays out its build output a little differently when any adapter is attached, so run `check` as a step of its own and deploy from your usual build.
 - **It says that a route changed, not why.** To find out, add `export const dynamic = "error"` to that route for one build: Next.js then fails the build and names the API that makes the route dynamic. In an app with Cache Components the option is `export const ensureStatic = "navigation"` (Next.js 16.4 or newer), and `next build --debug-prerender` shows where the data of the request is read.
 - **Static exports have nothing to lock.** With `output: "export"` every route is static and Next.js already fails the build when one cannot be. `next-routes-lockfile` says so and exits with 2.
+- **Next.js before 16.3.0 cannot build every app with an adapter.** With any adapter attached, it stops at a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, with "Invariant: failed to find source route". The same app builds without an adapter, and with Next.js 16.3.0 or newer. `check` names this failure when the build fails on such a version.
 - **Fallback behaviour is not recorded.** For a route with dynamic segments, the lockfile has the paths rendered at build time, not what happens for the other paths (`dynamicParams`, or `fallback` in the Pages Router).
+- **A route that prerenders none of its paths has nothing to compare.** A route with dynamic segments whose `generateStaticParams` gives no path is recorded as `static paths=0`, and stays so when a layout above it starts to read the request, because the build renders nothing of it either way.
 - **Some things are not routes.** The proxy, redirects, rewrites, headers, the runtime of a route and the size of a prerendered shell are not recorded.
 - **Builds on a hosting platform are not tested.** A platform may attach an adapter of its own during its build. Run `check` in CI.
 

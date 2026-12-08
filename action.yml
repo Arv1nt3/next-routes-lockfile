@@ -10,7 +10,9 @@ inputs:
     description: The folder of the app, when it is not the root of the repository.
     default: ""
   build-command:
-    description: The command that builds the app, when it is not `next build`.
+    description: >-
+      The command that builds the app, when it is not `next build`. It runs
+      at the root of the repository, also when `dir` is set.
     default: ""
   comment:
     description: >-

@@ -20,19 +20,19 @@ npm run check
 
 Every step blocks. None of them only reports.
 
-| Step                       | What it checks                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| `npm run audit`            | No known vulnerability in the dependencies.                                       |
-| `npm run format:check`     | Formatting, with Prettier.                                                        |
-| `npm run typecheck`        | Types, with every strictness option of TypeScript switched on.                    |
-| `npm run lint`             | oxlint with every category as an error, including the rules that need types.      |
-| `npm run knip`             | No unused file, export or dependency.                                             |
-| `npm run suppressions`     | No comment that switches a check off, and no skipped, focused or unfinished test. |
-| `npm run test:unit`        | Unit tests, with 100 % of statements, branches, functions and lines covered.      |
-| `npm run test:mutation`    | Mutation tests of the modules in `src/core` and `src/report`, at 100 %.           |
-| `npm run build`            | The package builds with `tsc`.                                                    |
-| `npm run package:check`    | The built package is what its `package.json` says, checked with publint and attw. |
-| `npm run test:integration` | Real `next build` runs of the apps in `fixtures`, compared with their lockfiles.  |
+| Step                       | What it checks                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run audit`            | No known vulnerability in the dependencies.                                                                                                       |
+| `npm run format:check`     | Formatting, with Prettier.                                                                                                                        |
+| `npm run typecheck`        | Types, with every strictness option of TypeScript switched on.                                                                                    |
+| `npm run lint`             | oxlint with every category as an error, including the rules that need types.                                                                      |
+| `npm run knip`             | No unused file, export or dependency.                                                                                                             |
+| `npm run suppressions`     | No comment that switches a check off, and no skipped, focused or unfinished test.                                                                 |
+| `npm run test:unit`        | Unit tests, with 100 % of statements, branches, functions and lines covered. A test that is skipped, is retried or asserts nothing fails the run. |
+| `npm run test:mutation`    | Mutation tests of the modules in `src/core` and `src/report`, at 100 %.                                                                           |
+| `npm run build`            | The package builds with `tsc`.                                                                                                                    |
+| `npm run package:check`    | The built package is what its `package.json` says, checked with publint and attw.                                                                 |
+| `npm run test:integration` | Real `next build` runs of the apps in `fixtures`, compared with their lockfiles.                                                                  |
 
 ### No way around a check
 
@@ -48,6 +48,7 @@ A rule can be switched off only in the configuration, with a comment that gives 
 ## Tests
 
 - **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
+- To run some of the unit tests, name their file: `npx vitest run src/core/lockfile.test.ts`. A filter by the name of a test (`-t`) leaves the other tests of the file skipped, and a run with a skipped test fails.
 - **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it. The one exception is `fixtures/static-export`: a static export has no routes to record, and its test is that the command says so.
 
 To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
