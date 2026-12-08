@@ -1,0 +1,89 @@
+/** Why a lockfile could not be read, and where. */
+interface LockfileProblem {
+  /** One-based line number. */
+  readonly line: number;
+  /**
+   * True when the file has a format that only a newer version of
+   * next-routes-lockfile reads. Such a file must not be written over.
+   */
+  readonly newerFormat: boolean;
+  readonly reason: string;
+}
+
+const FORMAT_VERSION = 1;
+const HEADER_PREFIX = "# next-routes-lockfile format ";
+const HEADER = `${HEADER_PREFIX}${String(FORMAT_VERSION)}`;
+// Line numbers in problems are one-based, as editors show them.
+const FIRST_LINE = 1;
+
+// The format that a header names, or undefined for a line that is no header.
+const formatOf = (line: string): string | undefined =>
+  line.startsWith(HEADER_PREFIX) ? line.slice(HEADER_PREFIX.length) : undefined;
+
+// A line that is no header has no format, and reads as NaN, which is never
+// newer.
+const isNewerFormat = (format: string | undefined): format is string =>
+  Number(format) > FORMAT_VERSION;
+
+// Text from the file is quoted the way JSON does it, so that a control
+// character in it cannot change what a terminal or a log shows.
+const describeFormat = (format: string): string =>
+  `unsupported lockfile format ${JSON.stringify(format)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
+
+/**
+ * Finds the header of a format newer than this version reads. A file that a
+ * newer version wrote must never be written over, also when something stands
+ * above its header, such as the marker of a merge conflict, so every line
+ * counts and not only the first.
+ * @param lines - Every line of a lockfile.
+ * @returns The problem of the first such header, or undefined when there is
+ *   none.
+ */
+const findNewerFormat = (
+  lines: readonly string[],
+): LockfileProblem | undefined => {
+  for (const [index, line] of lines.entries()) {
+    const format = formatOf(line);
+    if (isNewerFormat(format)) {
+      return {
+        line: index + FIRST_LINE,
+        newerFormat: true,
+        reason: describeFormat(format),
+      };
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Checks that the first line of a lockfile is the header of the format that
+ * this version reads.
+ * @param header - The first line of a lockfile.
+ * @returns The problem of that line, or undefined when it is the header.
+ */
+const checkHeader = (header: string): LockfileProblem | undefined => {
+  if (header === HEADER) {
+    return undefined;
+  }
+  const format = formatOf(header);
+  return {
+    line: FIRST_LINE,
+    newerFormat: false,
+    reason:
+      format === undefined
+        ? `expected the first line to be "${HEADER}"`
+        : describeFormat(format),
+  };
+};
+
+/**
+ * Puts lines into a lockfile: the header first, which names the format, and
+ * a newline at the end.
+ * @param lines - The lines below the header.
+ * @returns The lockfile text.
+ */
+const withHeader = (lines: readonly string[]): string =>
+  [HEADER, ...lines, ""].join("\n");
+
+export { checkHeader, findNewerFormat, withHeader };
+export type { LockfileProblem };

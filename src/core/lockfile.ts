@@ -1,4 +1,6 @@
+import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { isUtf8Text, linesOf } from "./lockfile-text.js";
+import type { LockfileProblem } from "./lockfile-header.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -34,25 +36,10 @@ interface Route {
   readonly route: string;
 }
 
-/** Why a lockfile could not be read, and where. */
-interface LockfileProblem {
-  /** One-based line number. */
-  readonly line: number;
-  /**
-   * True when the file has a format that only a newer version of
-   * next-routes-lockfile reads. Such a file must not be written over.
-   */
-  readonly newerFormat: boolean;
-  readonly reason: string;
-}
-
 type ParsedLockfile =
   | { readonly ok: false; readonly problem: LockfileProblem }
   | { readonly ok: true; readonly routes: readonly Route[] };
 
-const FORMAT_VERSION = 1;
-const HEADER_PREFIX = "# next-routes-lockfile format ";
-const HEADER = `${HEADER_PREFIX}${String(FORMAT_VERSION)}`;
 const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
@@ -113,10 +100,8 @@ const serializeRoute = (route: Route): string =>
  * @param routes - The routes of one build, in any order.
  * @returns The lockfile text, ending in a newline.
  */
-const serializeLockfile = (routes: readonly Route[]): string => {
-  const lines = routes.map((route) => serializeRoute(route)).toSorted();
-  return [HEADER, ...lines, ""].join("\n");
-};
+const serializeLockfile = (routes: readonly Route[]): string =>
+  withHeader(routes.map((route) => serializeRoute(route)).toSorted());
 
 // Reads one item as text; a missing item reads as "". That covers both an
 // optional capture group that took no part in a match and an empty file.
@@ -162,50 +147,10 @@ const parseRouteLine = (line: string): Route | undefined => {
   return captures === null ? undefined : toRoute(captures);
 };
 
-const fail = (
-  line: number,
-  reason: string,
-  newerFormat = false,
-): ParsedLockfile => ({ ok: false, problem: { line, newerFormat, reason } });
-
-// The format that a header names, or undefined for a line that is no header.
-const formatOf = (line: string): string | undefined =>
-  line.startsWith(HEADER_PREFIX) ? line.slice(HEADER_PREFIX.length) : undefined;
-
-// A line that is no header has no format, and reads as NaN, which is never
-// newer.
-const isNewerFormat = (format: string | undefined): format is string =>
-  Number(format) > FORMAT_VERSION;
-
-// Text from the file is quoted the way JSON does it, so that a control
-// character in it cannot change what a terminal or a log shows.
-const describeFormat = (format: string): string =>
-  `unsupported lockfile format ${JSON.stringify(format)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
-
-// A file that a newer version wrote must never be written over, also when
-// something stands above its header, such as the marker of a merge conflict.
-// So every line counts, and not only the first.
-const findNewerFormat = (
-  lines: readonly string[],
-): ParsedLockfile | undefined => {
-  for (const [index, line] of lines.entries()) {
-    const format = formatOf(line);
-    if (isNewerFormat(format)) {
-      return fail(index + FIRST_LINE, describeFormat(format), true);
-    }
-  }
-  return undefined;
-};
-
-const checkHeader = (header: string): ParsedLockfile | undefined => {
-  if (header === HEADER) {
-    return undefined;
-  }
-  const format = formatOf(header);
-  return format === undefined
-    ? fail(FIRST_LINE, `expected the first line to be "${HEADER}"`)
-    : fail(FIRST_LINE, describeFormat(format));
-};
+const fail = (line: number, reason: string): ParsedLockfile => ({
+  ok: false,
+  problem: { line, newerFormat: false, reason },
+});
 
 const isIgnoredLine = (line: string): boolean =>
   line === "" || line.startsWith(COMMENT_PREFIX);
@@ -244,11 +189,9 @@ const parseLockfile = (text: string): ParsedLockfile => {
     return fail(FIRST_LINE, NOT_UTF8);
   }
   const lines = linesOf(text);
-  return (
-    findNewerFormat(lines) ??
-    checkHeader(textAt(lines, HEADER_INDEX)) ??
-    parseLines(lines)
-  );
+  const problem =
+    findNewerFormat(lines) ?? checkHeader(textAt(lines, HEADER_INDEX));
+  return problem === undefined ? parseLines(lines) : { ok: false, problem };
 };
 
 // A line that cannot be read gives no route, and so leaves nothing open.
@@ -276,11 +219,5 @@ export {
   parseLockfile,
   serializeLockfile,
 };
-export type {
-  LockfileProblem,
-  ParsedLockfile,
-  PathCount,
-  Revalidate,
-  Route,
-  RouteMode,
-};
+export type { ParsedLockfile, PathCount, Revalidate, Route, RouteMode };
+export type { LockfileProblem } from "./lockfile-header.js";
