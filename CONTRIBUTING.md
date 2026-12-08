@@ -85,6 +85,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
 - Every dependency is pinned to an exact version.
+- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json` and as `NPM_VERSION` in both workflows, and a test fails while the four differ.
 - Comments explain why, not what.
 - Every message that a user sees says what happened, why it matters and what to do next.
 

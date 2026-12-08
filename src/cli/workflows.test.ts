@@ -85,3 +85,30 @@ describe("the setup-node steps of the workflows", () => {
     },
   );
 });
+
+// Read from the env block at the top of a workflow.
+const NPM_PIN = /^ {2}NPM_VERSION: (?<version>\S+)$/mu;
+const SEMVER = /^\d+\.\d+\.\d+$/u;
+
+const pinnedNpm = (workflow: string): string =>
+  NPM_PIN.exec(workflow)?.groups?.["version"] ?? "";
+
+describe("the npm version", () => {
+  it("is the same in package.json and in both workflows", async () => {
+    expect.hasAssertions();
+
+    const [manifest, ci, release] = await Promise.all([
+      readFile("package.json"),
+      readFile(CI),
+      readFile(RELEASE),
+    ]);
+    const version = pinnedNpm(ci);
+
+    expect(version).toMatch(SEMVER);
+    expect(pinnedNpm(release)).toBe(version);
+    expect(JSON.parse(manifest)).toMatchObject({
+      devEngines: { packageManager: { name: "npm", version } },
+      packageManager: `npm@${version}`,
+    });
+  });
+});
