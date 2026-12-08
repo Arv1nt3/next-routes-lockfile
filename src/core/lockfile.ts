@@ -1,3 +1,5 @@
+import { isUtf8Text, linesOf } from "./lockfile-text.js";
+
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
 
@@ -55,23 +57,8 @@ const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
 const COMMENT_PREFIX = "#";
-// Windows editors and PowerShell start a UTF-8 file with this mark. It says
-// nothing about the content, so the file is read as if it were not there.
-const BYTE_ORDER_MARK = "\uFEFF";
-// What reading as UTF-8 gives for a file that is not UTF-8 text. A UTF-16
-// file starts with bytes that are not UTF-8, which read as this character,
-// and holds a NUL byte beside every ASCII character.
-const REPLACEMENT_CHARACTER = "\uFFFD";
-const NUL = "\u0000";
 const NOT_UTF8 =
   "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
-// Git may rewrite line endings on checkout, and old Mac editors end a line in
-// a carriage return alone.
-const LINE_BREAK = /\r\n|\r|\n/u;
-// An editor may leave blanks at the end of a line, where nobody sees them.
-// The last field of a line never ends in one, since a route is written with
-// its white space encoded.
-const TRAILING_BLANKS = /[ \t]+$/u;
 const WHITESPACE = /\s/gu;
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
@@ -222,18 +209,6 @@ const parseLines = (lines: readonly string[]): ParsedLockfile => {
   }
   return { ok: true, routes: [...routes.values()] };
 };
-
-const isUtf8Text = (text: string): boolean =>
-  !text.startsWith(REPLACEMENT_CHARACTER) && !text.includes(NUL);
-
-const withoutByteOrderMark = (text: string): string =>
-  text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
-
-// The lines of a lockfile as an editor shows them.
-const linesOf = (text: string): string[] =>
-  withoutByteOrderMark(text)
-    .split(LINE_BREAK)
-    .map((line) => line.replace(TRAILING_BLANKS, ""));
 
 /**
  * Reads lockfile text. Accepts LF, CRLF and CR line endings, blanks at the end
