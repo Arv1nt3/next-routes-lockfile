@@ -48,6 +48,15 @@ runs:
         # hand it on to the build of the app, which it starts.
         INPUT_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
       run: |
+        # Anything else, such as `yes` or `True`, would quietly mean no
+        # comment, or be taken as true for the token but not for the command.
+        case "${INPUT_COMMENT}" in
+          true | false) ;;
+          *)
+            echo "::error::The input comment of the action is \"${INPUT_COMMENT}\", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out."
+            exit 2
+            ;;
+        esac
         arguments=(check)
         if [ -n "${INPUT_DIR}" ]; then
           arguments+=(--dir "${INPUT_DIR}")

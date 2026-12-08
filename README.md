@@ -187,13 +187,13 @@ jobs:
 
 The action runs the version of the package that it was released with, whatever version the app has installed, so `@v0.1.0` runs `next-routes-lockfile@0.1.0`. The app does not need the package as a dependency for it. An app that wraps its config with `withRoutesLockfile` does, and should keep both at the same version.
 
-| Input           | Meaning                                                                           |
-| --------------- | --------------------------------------------------------------------------------- |
-| `dir`           | The folder of the app, when it is not the root of the repository.                 |
-| `build-command` | The command that builds the app, when it is not `next build`.                     |
-| `comment`       | `true` to write the result as a comment on the pull request. Off by default.      |
-| `token`         | The token that the comment is written with. The default is the token of the job.  |
-| `package`       | The package that is run. The default is the version the action was released with. |
+| Input           | Meaning                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `dir`           | The folder of the app, when it is not the root of the repository.                                                            |
+| `build-command` | The command that builds the app, when it is not `next build`.                                                                |
+| `comment`       | `true` to write the result as a comment on the pull request. `false`, the default, does not. Any other value fails the step. |
+| `token`         | The token that the comment is written with. The default is the token of the job.                                             |
+| `package`       | The package that is run. The default is the version the action was released with.                                            |
 
 | Output      | Meaning                                                                                                                      |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
