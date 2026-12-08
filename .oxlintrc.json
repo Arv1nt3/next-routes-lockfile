@@ -21,6 +21,8 @@
     "nursery": "error"
   },
   "options": {
+    // A rule at "warn" would print and still pass the gate.
+    "denyWarnings": true,
     "typeAware": true,
     "typeCheck": true
   },
