@@ -12,6 +12,11 @@ const LINE_BREAK = "\n";
 const SECTION_BREAK = "\n\n";
 // What `findIndex` gives when no element was found.
 const NOT_FOUND = -1;
+// Four spaces start a block that Markdown shows as it is.
+const CODE_BLOCK = /^ {4}/u;
+// A line break, and the indent after it, that does not start an item of a
+// list.
+const BREAK_INSIDE = /\n(?!\s*- )\s*/gu;
 
 // Letters, digits and a few signs mean nothing to Markdown or HTML wherever
 // they stand. Every other character is written as a character reference:
@@ -49,6 +54,21 @@ const fenced = (text: string, language: string): string => {
   const fence = BACKTICK.repeat(length);
   return `${fence}${language}\n${text}\n${fence}`;
 };
+
+// GitHub shows a line break inside a paragraph of a comment as a break, so
+// text wrapped for a terminal would show in ragged lines. In Markdown, a
+// paragraph is one line, and so is each item of a list. A block indented as
+// code, such as a command, stays as it is.
+const unwrapParagraph = (paragraph: string): string =>
+  CODE_BLOCK.test(paragraph)
+    ? paragraph
+    : paragraph.replaceAll(BREAK_INSIDE, " ");
+
+const unwrap = (text: string): string =>
+  text
+    .split(SECTION_BREAK)
+    .map((paragraph) => unwrapParagraph(paragraph))
+    .join(SECTION_BREAK);
 
 const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
 
@@ -105,7 +125,7 @@ const compose = (report: Report, file: string, shown: Shown): string => {
     `**${escapeMarkdown(headlineOf(report.status, report.headline, plainly))}**`,
     rows.length > 0 ? [TABLE_HEAD, ...rows].join(LINE_BREAK) : NOTHING,
     leftOut > 0 ? leftOutNote(leftOut) : NOTHING,
-    report.detail,
+    report.detail === undefined ? undefined : unwrap(report.detail),
     report.accept === undefined ? undefined : fenced(report.accept, "sh"),
     prompt === undefined ? undefined : promptBlock(prompt),
   ]);

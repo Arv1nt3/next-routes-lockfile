@@ -58,7 +58,8 @@ describe(summarize, () => {
           "| added | <code>/pricing</code> |  | <code>static</code> |",
           "| removed | <code>/legacy</code> | <code>static</code> |  |",
         ].join("\n"),
-        DRIFT_REPORT.detail,
+        "How a route renders decides how fast it is and what it costs to serve. A route that turns dynamic is rendered on every request, and a route that turns static stops showing data that differs per request. A change like that should be a decision, so it has to be recorded.",
+        "If this change is intended, record it and commit the lockfile:",
         "```sh\nnpx next-routes-lockfile update\n```",
         [
           "<details>",
