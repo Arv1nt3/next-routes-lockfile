@@ -16,7 +16,7 @@ describe("commentOnPullRequest outside a pull request", () => {
     "refs/pull/abc/merge",
     // A branch may be named like the ref of a pull request.
     "refs/heads/refs/pull/7/merge",
-  ])("says why it wrote no comment for %s", async (ref) => {
+  ])("says in a plain line why it wrote no comment for %s", async (ref) => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
@@ -27,12 +27,12 @@ describe("commentOnPullRequest outside a pull request", () => {
 
     expect(github.calls).toHaveLength(0);
     expect(recorded.errors()).toBe(
-      `::warning title=next-routes-lockfile::No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
+      `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
     );
   });
 
   it.each<JobEnvironment>([{}, { GITHUB_REF: "" }])(
-    "says why it wrote no comment in %o",
+    "says in a plain line why it wrote no comment in %o",
     async (environment) => {
       expect.hasAssertions();
 
@@ -45,7 +45,7 @@ describe("commentOnPullRequest outside a pull request", () => {
 
       expect(github.calls).toHaveLength(0);
       expect(recorded.errors()).toBe(
-        `::warning title=next-routes-lockfile::No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}\n`,
+        `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}\n`,
       );
     },
   );

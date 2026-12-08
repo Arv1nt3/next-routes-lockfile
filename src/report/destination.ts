@@ -3,6 +3,7 @@ import type { CallGitHub } from "./github-api.js";
 import type { Environment } from "../shared/environment.js";
 import type { System } from "../cli/system.js";
 import { repositoryAddressOf } from "./repository-address.js";
+import { warningOf } from "./github.js";
 
 /** The pull request a comment goes to, and what may write there. */
 interface Destination {
@@ -12,6 +13,11 @@ interface Destination {
   /** The address of the repository in the GitHub API. */
   readonly repository: string;
   readonly token: string;
+}
+
+/** Why a comment has nowhere to go, as the line to print about it. */
+interface Nowhere {
+  readonly line: string;
 }
 
 // GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
@@ -43,6 +49,14 @@ const notForPullRequest = (ref: string | undefined): string =>
     ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
     : `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}`;
 
+// A job that runs for a branch or a tag does nothing wrong, and one workflow
+// often runs for pushes and for pull requests alike. A plain line says why
+// there is no comment: a warning would mark every such run.
+const outsidePullRequest = (ref: string | undefined): Nowhere => ({
+  line: `${notForPullRequest(ref)}
+`,
+});
+
 /**
  * Says that a comment could not be written, and why.
  * @param problem - Why, and what to do about it.
@@ -50,6 +64,11 @@ const notForPullRequest = (ref: string | undefined): string =>
  */
 const cannotComment = (problem: string): string =>
   `Could not comment on the pull request. ${problem}`;
+
+// Something in the job is wrong, which is worth a warning.
+const blocked = (problem: string): Nowhere => ({
+  line: warningOf(cannotComment(problem)),
+});
 
 // The variable of this tool comes first: the build is started without it.
 // `GITHUB_TOKEN` is for a workflow that sets it already, and the build of the
@@ -72,10 +91,10 @@ const tokenProblemOf = (token: string): string | undefined => {
 const withToken = (
   found: Omit<Destination, "token">,
   environment: Environment,
-): Destination | string => {
+): Destination | Nowhere => {
   const token = tokenOf(environment);
   const problem = tokenProblemOf(token);
-  return problem === undefined ? { ...found, token } : cannotComment(problem);
+  return problem === undefined ? { ...found, token } : blocked(problem);
 };
 
 /**
@@ -83,18 +102,19 @@ const withToken = (
  * Whatever keeps a comment from being written is found here, before any
  * request is sent.
  * @param system - Where the command line runs.
- * @returns Where the comment goes, or the warning that says why it cannot.
+ * @returns Where the comment goes, or the line that says why it goes
+ *   nowhere.
  */
-const destinationOf = (system: System): Destination | string => {
+const destinationOf = (system: System): Destination | Nowhere => {
   const { environment } = system;
   const ref = settingOf(environment, "GITHUB_REF");
   const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
   if (pull === undefined) {
-    return notForPullRequest(ref);
+    return outsidePullRequest(ref);
   }
   const repository = repositoryAddressOf(environment);
   if (typeof repository !== "string") {
-    return cannotComment(repository.problem);
+    return blocked(repository.problem);
   }
   return withToken({ call: system.github, pull, repository }, environment);
 };

@@ -166,8 +166,9 @@ const attemptComment = async (
  * runs for. The comment of an earlier run is written over, so a pull request
  * has one comment per lockfile, and it says how things stand now.
  *
- * A comment that cannot be written is a warning. It never fails the run: the
- * result of the check does not depend on a comment.
+ * A comment that cannot be written is a warning, and a job that runs for no
+ * pull request gets a plain line. Neither fails the run: the result of the
+ * check does not depend on a comment.
  * @param report - The report.
  * @param lockfile - Absolute path of the lockfile.
  * @param system - Where the command line runs.
@@ -178,8 +179,8 @@ const commentOnPullRequest = async (
   system: System,
 ): Promise<void> => {
   const destination = destinationOf(system);
-  if (typeof destination === "string") {
-    system.stderr.write(warningOf(destination));
+  if ("line" in destination) {
+    system.stderr.write(destination.line);
     return;
   }
   const problem = await attemptComment(
