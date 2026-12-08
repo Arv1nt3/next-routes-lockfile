@@ -34,7 +34,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "next-routes-lockfile": "./dist/bin.js"
+    "next-routes-lockfile": "dist/bin.js"
   },
   "files": [
     "dist"
