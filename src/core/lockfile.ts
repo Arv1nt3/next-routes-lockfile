@@ -43,7 +43,12 @@ type ParsedLockfile =
 const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
+// Routes start on the line below the header.
+const FIRST_ROUTE_INDEX = 1;
+const FIRST_ROUTE_LINE = FIRST_ROUTE_INDEX + FIRST_LINE;
 const COMMENT_PREFIX = "#";
+const NO_COMMENTS =
+  "a lockfile keeps no comments, since update writes every line of it from the build";
 const NOT_UTF8 =
   "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
 const PATH_COUNT_EXPECTED = `expected a number of paths up to ${String(Number.MAX_SAFE_INTEGER)}, or *`;
@@ -153,9 +158,6 @@ const fail = (line: number, reason: string): ParsedLockfile => ({
   problem: { line, newerFormat: false, reason },
 });
 
-const isIgnoredLine = (line: string): boolean =>
-  line === "" || line.startsWith(COMMENT_PREFIX);
-
 // What one line of a lockfile gives: its route, or why it has none.
 type LineReading =
   | { readonly ok: false; readonly reason: string }
@@ -168,7 +170,12 @@ const rejected = (reason: string): LineReading => ({ ok: false, reason });
 const isExactCount = (paths: PathCount | undefined): boolean =>
   typeof paths !== "number" || Number.isSafeInteger(paths);
 
+// A lockfile holds only what `update` writes, which writes it again from the
+// build: a note that a person adds would go without a word.
 const readRouteLine = (line: string): LineReading => {
+  if (line.startsWith(COMMENT_PREFIX)) {
+    return rejected(NO_COMMENTS);
+  }
   const route = parseRouteLine(line);
   if (route === undefined) {
     return rejected(`expected "${ROUTE_LINE_SHAPE}"`);
@@ -181,18 +188,18 @@ const readRouteLine = (line: string): LineReading => {
 const listedTwice = (route: Route): string =>
   `route ${JSON.stringify(route.route)} is listed more than once`;
 
-// Expects every line of the file: the header is a comment, so it is skipped
-// like any other, and each index maps straight to a line number.
-const parseLines = (lines: readonly string[]): ParsedLockfile => {
+// Reads the lines below the header. An empty line holds nothing, so it does
+// no harm anywhere, and editors add one at the end of a file.
+const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
   const routes = new Map<string, Route>();
   for (const [index, line] of lines.entries()) {
-    if (!isIgnoredLine(line)) {
+    if (line !== "") {
       const reading = readRouteLine(line);
       if (!reading.ok) {
-        return fail(index + FIRST_LINE, reading.reason);
+        return fail(index + FIRST_ROUTE_LINE, reading.reason);
       }
       if (routes.has(reading.route.route)) {
-        return fail(index + FIRST_LINE, listedTwice(reading.route));
+        return fail(index + FIRST_ROUTE_LINE, listedTwice(reading.route));
       }
       routes.set(reading.route.route, reading.route);
     }
@@ -214,7 +221,9 @@ const parseLockfile = (text: string): ParsedLockfile => {
   const lines = linesOf(text);
   const problem =
     findNewerFormat(lines) ?? checkHeader(textAt(lines, HEADER_INDEX));
-  return problem === undefined ? parseLines(lines) : { ok: false, problem };
+  return problem === undefined
+    ? parseRouteLines(lines.slice(FIRST_ROUTE_INDEX))
+    : { ok: false, problem };
 };
 
 // A line that cannot be read gives no route, and so leaves nothing open.

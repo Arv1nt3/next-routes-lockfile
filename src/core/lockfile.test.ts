@@ -101,10 +101,10 @@ describe(parseLockfile, () => {
     });
   });
 
-  it("accepts CRLF line endings, comments and blank lines", () => {
+  it("accepts CRLF line endings and blank lines", () => {
     expect.hasAssertions();
 
-    const text = [HEADER, "# a comment", "", "/ static", ""].join("\r\n");
+    const text = [HEADER, "", "/ static", "", ""].join("\r\n");
 
     expect(parseLockfile(text)).toStrictEqual({ ok: true, routes: [home] });
   });
