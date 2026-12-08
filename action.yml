@@ -52,4 +52,20 @@ runs:
         if [ -n "${INPUT_BUILD_COMMAND}" ]; then
           arguments+=(-- "${INPUT_BUILD_COMMAND}")
         fi
-        npx --yes --package "${INPUT_PACKAGE}" next-routes-lockfile "${arguments[@]}"
+        # npx would run in the folder of the app, where npm refuses every
+        # command when package.json names another package manager or npm
+        # version in devEngines. An install into a folder of its own does
+        # not read that package.json.
+        package="${INPUT_PACKAGE}"
+        # npm reads a relative path such as dist/package.tgz as a repository
+        # on GitHub. Written from the current folder, it is read as a file.
+        if [ -f "${package}" ]; then
+          case "${package}" in
+            /* | ./* | ../* | [A-Za-z]:*) ;;
+            *) package="./${package}" ;;
+          esac
+        fi
+        tool="${RUNNER_TEMP}/next-routes-lockfile"
+        rm -rf "${tool}"
+        npm install --prefix "${tool}" --no-save --no-package-lock --no-audit --no-fund "${package}"
+        node "${tool}/node_modules/next-routes-lockfile/dist/bin.js" "${arguments[@]}"
