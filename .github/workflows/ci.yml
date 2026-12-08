@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Every night, so that a new Next.js release that changes what a build
+    # reports is noticed without waiting for the next pull request.
+    - cron: "17 4 * * *"
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_VERSION: 12.2.3
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    name: Check (${{ matrix.name }})
+    # Set the repository variable RUNS_ON to use another runner.
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An empty version means the one in .node-version.
+          - name: Node.js from .node-version
+            node: ""
+          - name: Node.js 24
+            node: "24"
+          - name: Node.js 22
+            node: "22"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          node-version-file: ${{ matrix.node == '' && '.node-version' || '' }}
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      - run: npm run check
+
+  windows:
+    name: Unit tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global "npm@$env:NPM_VERSION"
+      - run: npm ci
+      - run: npm run test:unit
+
+  next:
+    name: Next.js ${{ matrix.next }}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    # A canary may break on purpose before it is released, so it reports and
+    # does not block.
+    continue-on-error: ${{ matrix.next == 'canary' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version pinned in package.json is covered by the check job.
+        next: ["16.2.0", latest, canary]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      - run: npm install --no-save "next@${NEXT_VERSION}"
+        env:
+          NEXT_VERSION: ${{ matrix.next }}
+      - run: npm run build
+      - run: npm run test:integration
