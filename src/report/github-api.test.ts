@@ -10,6 +10,7 @@ vi.setConfig({ testTimeout: 5000 });
 
 const OK = 200;
 const CREATED = 201;
+const FORBIDDEN = 403;
 const BAD_GATEWAY = 502;
 const TOKEN = "token-of-the-job";
 // How long a request may wait for its answer, and a wait that a test can afford.
@@ -30,7 +31,7 @@ describe(callGitHub, () => {
 
     const received = await request;
 
-    expect(answer).toStrictEqual({ body: [{ id: 1 }], status: OK });
+    expect(answer).toMatchObject({ body: [{ id: 1 }], status: OK });
     expect(received).toMatchObject({
       body: "",
       headers: {
@@ -58,7 +59,7 @@ describe(callGitHub, () => {
       url: `${github.url}/comments`,
     });
 
-    expect(answer).toStrictEqual({ body: {}, status: CREATED });
+    expect(answer).toMatchObject({ body: {}, status: CREATED });
     await expect(request).resolves.toMatchObject({
       body: '{"body":"The routes changed."}',
       headers: {
@@ -68,6 +69,29 @@ describe(callGitHub, () => {
       },
       method: "POST",
     });
+  });
+});
+
+describe("callGitHub with the headers of an answer", () => {
+  it("gives them by their names in lower case", async () => {
+    expect.hasAssertions();
+
+    const github = await startLocalGitHub();
+    const request = github.answerNext(FORBIDDEN, "{}", {
+      "Retry-After": "60",
+      "X-RateLimit-Remaining": "0",
+    });
+    const answer = await callGitHub({
+      method: "GET",
+      token: TOKEN,
+      url: github.url,
+    });
+
+    expect(answer.headers).toMatchObject({
+      "retry-after": "60",
+      "x-ratelimit-remaining": "0",
+    });
+    await expect(request).resolves.toMatchObject({ method: "GET" });
   });
 });
 
@@ -83,7 +107,7 @@ describe("callGitHub with an answer that is not JSON", () => {
       url: github.url,
     });
 
-    expect(answer).toStrictEqual({ body: undefined, status: BAD_GATEWAY });
+    expect(answer).toMatchObject({ body: undefined, status: BAD_GATEWAY });
     await expect(request).resolves.toMatchObject({ method: "GET" });
   });
 });

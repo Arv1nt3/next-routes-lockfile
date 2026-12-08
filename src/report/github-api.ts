@@ -22,6 +22,8 @@ type GitHubCall = ReadCall | WriteCall;
 interface GitHubAnswer {
   /** The JSON of the answer, parsed; undefined when the answer is not JSON. */
   readonly body: unknown;
+  /** The headers of the answer, by their names in lower case. */
+  readonly headers: Readonly<Record<string, string>>;
   readonly status: number;
 }
 
@@ -83,7 +85,11 @@ const callGitHub: CallGitHub = async (call) => {
   try {
     const response = await fetch(call.url, { ...requestOf(call), signal });
     const text = await response.text();
-    return { body: parseJson(text), status: response.status };
+    return {
+      body: parseJson(text),
+      headers: Object.fromEntries(response.headers),
+      status: response.status,
+    };
   } catch (error) {
     throw new Error(noAnswerOf(error, signal.aborted), { cause: error });
   }

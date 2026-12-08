@@ -36,15 +36,15 @@ const fakeGitHub = (written: readonly string[] = []): FakeGitHub => {
   // Answers like GitHub: a page of comments, a new comment, a changed one.
   const answerOf = (call: GitHubCall): GitHubAnswer => {
     if (call.method === "GET") {
-      return { body: pageOf(call.url), status: OK };
+      return { body: pageOf(call.url), headers: {}, status: OK };
     }
     const text = String(call.json["body"]);
     if (call.method === "POST") {
       bodies.push(text);
-      return { body: {}, status: CREATED };
+      return { body: {}, headers: {}, status: CREATED };
     }
     bodies[idIn(call.url) - FIRST] = text;
-    return { body: {}, status: OK };
+    return { body: {}, headers: {}, status: OK };
   };
   return {
     bodies: (): readonly string[] => bodies,

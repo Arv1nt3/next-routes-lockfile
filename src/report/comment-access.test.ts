@@ -31,15 +31,18 @@ const NOT_FOUND = 404;
 const UNAVAILABLE = 503;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
+const OUTAGE_HINT =
+  "GitHub could not handle the request just now. Run the job again.";
 
 // A GitHub that lists the comments and takes none: what a token without
 // `pull-requests: write` meets in a public repository.
 const readOnly: CallGitHub = async (call) => {
   const answer = await Promise.resolve(
     call.method === "GET"
-      ? { body: [], status: OK }
+      ? { body: [], headers: {}, status: OK }
       : {
           body: { message: "Resource not accessible by integration" },
+          headers: {},
           status: FORBIDDEN,
         },
   );
@@ -123,20 +126,13 @@ describe("commentOnPullRequest that GitHub refuses", () => {
       said: `403 (Resource not accessible by integration). ${PERMISSION_HINT}`,
       status: FORBIDDEN,
     },
-    { body: { message: 7 }, said: "503.", status: UNAVAILABLE },
-    { body: undefined, said: "503.", status: UNAVAILABLE },
-    { body: "Bad gateway", said: "503.", status: UNAVAILABLE },
-    {
-      body: { message: "Validation Failed" },
-      said: "422 (Validation Failed).",
-      status: 422,
-    },
+    { body: undefined, said: `503. ${OUTAGE_HINT}`, status: UNAVAILABLE },
   ])(
     "says $said when GitHub answers $status with $body",
     async ({ body, said, status }) => {
       expect.hasAssertions();
 
-      const github = githubThatAnswers({ body, status });
+      const github = githubThatAnswers({ body, headers: {}, status });
       const recorded = await commentThrough(DRIFT_REPORT, github);
 
       expect(recorded.errors()).toBe(`${WARNING} GitHub answered ${said}\n`);

@@ -1,0 +1,103 @@
+import { COMMENT_TOKEN_VARIABLE, settingOf } from "../shared/environment.js";
+import type { CallGitHub } from "./github-api.js";
+import type { Environment } from "../shared/environment.js";
+import type { System } from "../cli/system.js";
+import { repositoryAddressOf } from "./repository-address.js";
+
+/** The pull request a comment goes to, and what may write there. */
+interface Destination {
+  readonly call: CallGitHub;
+  /** The number of the pull request. */
+  readonly pull: string;
+  /** The address of the repository in the GitHub API. */
+  readonly repository: string;
+  readonly token: string;
+}
+
+// GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
+const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>\d+)\//u;
+// Where a match of that pattern has the number of the pull request.
+const PULL = 1;
+
+// A token is made of visible ASCII characters. Anything else, such as a line
+// break left over from a file, cannot be sent in a header, and the error
+// about that header would quote the token in the log.
+const TOKEN_SHAPE = /^[!-~]+$/u;
+const BAD_TOKEN =
+  "The token has a character that no token has, such as a space or a line break. Check how the step sets it.";
+
+// The action passes its `token` input on, and that input has the token of the
+// job unless the workflow sets it. An empty one names a secret that does not
+// exist. A step that runs the command itself sets the variable in its `env`.
+const NO_TOKEN = `No token is set. With the action of next-routes-lockfile, its \`token\` input is empty: name a secret that exists, or leave the input out to use the token of the job. When the step runs the command itself, give it \`${COMMENT_TOKEN_VARIABLE}: \${{ github.token }}\` in its \`env\`.`;
+
+// The number of the pull request is read from the ref only. A workflow that
+// runs on `pull_request_target` has it in its event too, but such a job holds
+// a token that can write while it builds the code of a fork, and this command
+// must not invite anyone to build that way.
+const ON_PULL_REQUEST =
+  "A comment is written in a job of a workflow that runs on `pull_request`.";
+
+const notForPullRequest = (ref: string | undefined): string =>
+  ref === undefined
+    ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
+    : `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}`;
+
+/**
+ * Says that a comment could not be written, and why.
+ * @param problem - Why, and what to do about it.
+ * @returns The text of the warning.
+ */
+const cannotComment = (problem: string): string =>
+  `Could not comment on the pull request. ${problem}`;
+
+// The variable of this tool comes first: the build is started without it.
+// `GITHUB_TOKEN` is for a workflow that sets it already, and the build of the
+// app gets that one too. An empty variable counts as one that is not set: a
+// workflow gives an empty value for a secret that does not exist, and that
+// must not hide the token of the job.
+const tokenOf = (environment: Environment): string =>
+  settingOf(environment, COMMENT_TOKEN_VARIABLE) ??
+  settingOf(environment, "GITHUB_TOKEN") ??
+  "";
+
+const tokenProblemOf = (token: string): string | undefined => {
+  if (token === "") {
+    return NO_TOKEN;
+  }
+  return TOKEN_SHAPE.test(token) ? undefined : BAD_TOKEN;
+};
+
+// Adds the token, once it is one that can be sent.
+const withToken = (
+  found: Omit<Destination, "token">,
+  environment: Environment,
+): Destination | string => {
+  const token = tokenOf(environment);
+  const problem = tokenProblemOf(token);
+  return problem === undefined ? { ...found, token } : cannotComment(problem);
+};
+
+/**
+ * Finds the pull request that a job runs for, from the variables of the job.
+ * Whatever keeps a comment from being written is found here, before any
+ * request is sent.
+ * @param system - Where the command line runs.
+ * @returns Where the comment goes, or the warning that says why it cannot.
+ */
+const destinationOf = (system: System): Destination | string => {
+  const { environment } = system;
+  const ref = settingOf(environment, "GITHUB_REF");
+  const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
+  if (pull === undefined) {
+    return notForPullRequest(ref);
+  }
+  const repository = repositoryAddressOf(environment);
+  if (typeof repository !== "string") {
+    return cannotComment(repository.problem);
+  }
+  return withToken({ call: system.github, pull, repository }, environment);
+};
+
+export { cannotComment, destinationOf };
+export type { Destination };

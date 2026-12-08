@@ -1,30 +1,14 @@
-import { COMMENT_TOKEN_VARIABLE, settingOf } from "../shared/environment.js";
-import type { CallGitHub, GitHubAnswer } from "./github-api.js";
+import { cannotComment, destinationOf } from "./destination.js";
 import { isList, isRecord } from "../shared/guards.js";
 import { repositoryPathOf, warningOf } from "./github.js";
 import { Buffer } from "node:buffer";
-
-import type { Environment } from "../shared/environment.js";
+import type { Destination } from "./destination.js";
+import type { GitHubAnswer } from "./github-api.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
 import { messageOf } from "../shared/errors.js";
-import { repositoryAddressOf } from "./repository-address.js";
+import { refusalOf } from "./refusal.js";
 import { summarize } from "./markdown.js";
-
-/** The pull request a comment goes to, and what may write there. */
-interface Destination {
-  readonly call: CallGitHub;
-  /** The number of the pull request. */
-  readonly pull: string;
-  /** The address of the repository in the GitHub API. */
-  readonly repository: string;
-  readonly token: string;
-}
-
-// GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
-const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>\d+)\//u;
-// Where a match of that pattern has the number of the pull request.
-const PULL = 1;
 
 const PAGE_SIZE = 100;
 const FIRST_PAGE = 1;
@@ -34,19 +18,10 @@ const LAST_PAGE = 10;
 
 const OK = 200;
 const CREATED = 201;
-const FORBIDDEN = 403;
-const NOT_FOUND = 404;
 
 // GitHub takes no comment longer than this.
 const COMMENT_ROOM = 65_536;
 const LINE_BREAK = "\n";
-
-// A token is made of visible ASCII characters. Anything else, such as a line
-// break left over from a file, cannot be sent in a header, and the error
-// about that header would quote the token in the log.
-const TOKEN_SHAPE = /^[!-~]+$/u;
-const BAD_TOKEN =
-  "The token has a character that no token has, such as a space or a line break. Check how the step sets it.";
 
 // Who GitHub says wrote a comment, for the ones who may write to the
 // repository.
@@ -55,25 +30,6 @@ const WRITERS: ReadonlySet<unknown> = new Set([
   "MEMBER",
   "OWNER",
 ]);
-
-// The action passes its `token` input on, and that input has the token of the
-// job unless the workflow sets it. An empty one names a secret that does not
-// exist. A step that runs the command itself sets the variable in its `env`.
-const NO_TOKEN = `No token is set. With the action of next-routes-lockfile, its \`token\` input is empty: name a secret that exists, or leave the input out to use the token of the job. When the step runs the command itself, give it \`${COMMENT_TOKEN_VARIABLE}: \${{ github.token }}\` in its \`env\`.`;
-const PERMISSION_HINT =
-  "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
-
-// The number of the pull request is read from the ref only. A workflow that
-// runs on `pull_request_target` has it in its event too, but such a job holds
-// a token that can write while it builds the code of a fork, and this command
-// must not invite anyone to build that way.
-const ON_PULL_REQUEST =
-  "A comment is written in a job of a workflow that runs on `pull_request`.";
-
-const notForPullRequest = (ref: string | undefined): string =>
-  ref === undefined
-    ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
-    : `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}`;
 
 /**
  * Makes the mark that a comment about a lockfile starts with. It is hidden
@@ -84,28 +40,6 @@ const notForPullRequest = (ref: string | undefined): string =>
  */
 const markerOf = (file: string): string =>
   `<!-- next-routes-lockfile ${encodeURI(file)} -->`;
-
-// The variable of this tool comes first: the build is started without it.
-// `GITHUB_TOKEN` is for a workflow that sets it already, and the build of the
-// app gets that one too. An empty variable counts as one that is not set: a
-// workflow gives an empty value for a secret that does not exist, and that
-// must not hide the token of the job.
-const tokenOf = (environment: Environment): string =>
-  settingOf(environment, COMMENT_TOKEN_VARIABLE) ??
-  settingOf(environment, "GITHUB_TOKEN") ??
-  "";
-
-// GitHub says why it refused in the `message` of its answer.
-const refusalOf = ({ body, status }: GitHubAnswer): string => {
-  const said =
-    isRecord(body) && typeof body["message"] === "string"
-      ? ` (${body["message"]})`
-      : "";
-  const answer = `GitHub answered ${String(status)}${said}.`;
-  return status === FORBIDDEN || status === NOT_FOUND
-    ? `${answer} ${PERMISSION_HINT}`
-    : answer;
-};
 
 // An answer that says no is thrown, so that every way a comment can fail
 // ends in one place.
@@ -214,41 +148,12 @@ const attemptComment = async (
   file: string,
   destination: Destination,
 ): Promise<string | undefined> => {
-  if (destination.token === "") {
-    return NO_TOKEN;
-  }
-  if (!TOKEN_SHAPE.test(destination.token)) {
-    return BAD_TOKEN;
-  }
   try {
     await writeComment(report, file, destination);
     return undefined;
   } catch (error) {
     return messageOf(error);
   }
-};
-
-const cannotComment = (problem: string): string =>
-  `Could not comment on the pull request. ${problem}`;
-
-// Gives the pull request to comment on, or why there is none.
-const destinationOf = (system: System): Destination | string => {
-  const { environment } = system;
-  const ref = settingOf(environment, "GITHUB_REF");
-  const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
-  if (pull === undefined) {
-    return notForPullRequest(ref);
-  }
-  const repository = repositoryAddressOf(environment);
-  if (typeof repository !== "string") {
-    return cannotComment(repository.problem);
-  }
-  return {
-    call: system.github,
-    pull,
-    repository,
-    token: tokenOf(environment),
-  };
 };
 
 /**
