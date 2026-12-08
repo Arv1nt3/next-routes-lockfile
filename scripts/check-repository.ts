@@ -20,7 +20,7 @@ const listFiles = async (root: string): Promise<string[]> => {
   const child = spawn(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
+    { cwd: root },
   );
   const listing = text(child.stdout);
   const complaint = text(child.stderr);

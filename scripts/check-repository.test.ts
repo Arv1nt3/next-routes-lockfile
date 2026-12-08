@@ -77,9 +77,13 @@ describe("the files checkRepository looks at", () => {
     const folder = await makeFolder();
     const output = { write: vi.fn<(text: string) => void>() };
 
-    await expect(checkRepository(folder, output)).rejects.toThrow(
+    const refused = checkRepository(folder, output);
+
+    await expect(refused).rejects.toThrow(
       `Git could not list the files of ${folder}: fatal: not a git repository`,
     );
+    // What Git printed ends the message, without its line break.
+    await expect(refused).rejects.toThrow(/not a git repository.*\S$/u);
     expect(output.write).not.toHaveBeenCalled();
   });
 });

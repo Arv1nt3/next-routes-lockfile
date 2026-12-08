@@ -140,6 +140,7 @@ describe(uncheckedTestsReporter, () => {
     uncheckedTestsReporter({ write }).onTestRunEnd([
       moduleOf("src/a.test.ts", [
         reported("is skipped", { mode: "skip", state: "skipped" }),
+        reported("is unfinished", { mode: "todo", state: "skipped" }),
       ]),
     ]);
 
@@ -148,6 +149,7 @@ describe(uncheckedTestsReporter, () => {
 These tests did not check anything:
 
   src/a.test.ts > suite > is skipped  (skipped)
+  src/a.test.ts > suite > is unfinished  (unfinished)
 
 Vitest counts these as tests that did not fail, but none of them showed that
 the code works. Let every test run and pass on its first try, or delete it,

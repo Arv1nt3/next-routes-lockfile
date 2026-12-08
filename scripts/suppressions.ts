@@ -85,21 +85,11 @@ const aliasedTest = String.raw`\b(?:${TEST_ALIASES})(?=\s*\()`;
 const IN_COMMENT = String.raw`(?<=\/\/[^\n]*|\/\*(?:(?!\*\/)[\s\S])*)`;
 const unusedExportTag = String.raw`(?=@)${IN_COMMENT}@(?:${UNUSED_EXPORT_TAGS})\b`;
 
-// Everywhere, since a workflow or a document has no switch of its own to
-// hide behind these words.
-const IN_EVERY_FILE: readonly string[] = [...dashed, ...spaced];
-// Elsewhere the same words are a word in a sentence, a key of a workflow or
-// a method of an object.
-const IN_TEST_FILES: readonly string[] = [
-  switchedTest,
-  indexedTest,
-  computedTest,
-  optionOfTest,
-  quotedOptionOfTest,
-  skippingCall,
-  aliasedTest,
-];
-const IN_CODE_FILES: readonly string[] = [unusedExportTag];
+/** Patterns, and the files in which what they match switches a check off. */
+interface Scope {
+  readonly holds: (file: string) => boolean;
+  readonly patterns: readonly string[];
+}
 
 // The tests and their helpers, and everything the integration tests run.
 const TEST_FILE =
@@ -107,13 +97,31 @@ const TEST_FILE =
 // The files knip reads.
 const CODE_FILE = /\.[cm]?[jt]sx?$/u;
 
+const SCOPES: readonly Scope[] = [
+  // The tools read these comments in any file they are given.
+  { holds: () => true, patterns: [...dashed, ...spaced] },
+  // Outside the tests the same words are a key of a workflow, an option of
+  // a query or a word in a sentence.
+  {
+    holds: (file) => TEST_FILE.test(file),
+    patterns: [
+      switchedTest,
+      indexedTest,
+      computedTest,
+      optionOfTest,
+      quotedOptionOfTest,
+      skippingCall,
+      aliasedTest,
+    ],
+  },
+  { holds: (file) => CODE_FILE.test(file), patterns: [unusedExportTag] },
+];
+
 const forbiddenIn = (file: string): RegExp =>
   new RegExp(
-    [
-      ...IN_EVERY_FILE,
-      ...(TEST_FILE.test(file) ? IN_TEST_FILES : []),
-      ...(CODE_FILE.test(file) ? IN_CODE_FILES : []),
-    ].join("|"),
+    SCOPES.filter((scope) => scope.holds(file))
+      .flatMap((scope) => scope.patterns)
+      .join("|"),
     "gmu",
   );
 
