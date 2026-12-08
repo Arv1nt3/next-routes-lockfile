@@ -236,6 +236,35 @@ describe("parseInvocation empty build command", () => {
   });
 });
 
+describe("parseInvocation second command", () => {
+  it.each<RejectedCommandLine>([
+    {
+      argv: ["check", "update"],
+      problem:
+        "`update` after `check` is a second command, and only one can run. If the build command is a program named `update`, put `--` in front of it (in PowerShell, `'--'`).",
+    },
+    {
+      argv: ["--json", "update", "--dir", "web", "check", "--fast"],
+      problem:
+        "`check` after `update` is a second command, and only one can run. If the build command is a program named `check`, put `--` in front of it (in PowerShell, `'--'`).",
+    },
+  ])("rejects $argv", ({ argv, problem }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({ kind: "invalid", problem });
+  });
+
+  it.each<BuildCommandLine>([
+    { argv: ["check", "--", "update"], build: ["update"] },
+    { argv: ["update", "--", "check", "x"], build: ["check", "x"] },
+    { argv: ["check", "npm", "update"], build: ["npm", "update"] },
+  ])("takes the build command of $argv as it is", ({ argv, build }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toMatchObject({ build, kind: "run" });
+  });
+});
+
 describe("usage text", () => {
   it.each([
     "check",

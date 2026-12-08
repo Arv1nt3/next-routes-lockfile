@@ -48,6 +48,8 @@ interface Words {
   readonly build: readonly string[] | undefined;
   /** The command and the options of next-routes-lockfile. */
   readonly own: readonly string[];
+  /** Whether `--` stood in front of the build command. */
+  readonly separated: boolean;
 }
 
 const SEPARATOR = "--";
@@ -125,10 +127,12 @@ const splitAtBuildCommand = (argv: readonly string[]): Words => {
     word?.index ?? argv.length,
   );
   const [first, ...others] = argv.slice(end);
-  const build = first === SEPARATOR ? others : argv.slice(end);
+  const separated = first === SEPARATOR;
+  const build = separated ? others : argv.slice(end);
   return {
     build: first === undefined ? undefined : build,
     own: argv.slice(0, end),
+    separated,
   };
 };
 
@@ -180,10 +184,25 @@ const informationRequestOf = (
   return hasFlag(options, "version") ? { kind: "version" } : undefined;
 };
 
+// Without `--`, a second command name such as `check update` is far more
+// likely a slip than a program of that name.
+const buildCommandProblem = (
+  command: Command,
+  { build, separated }: Words,
+): string | undefined => {
+  if (build?.every((word) => isBlank(word)) === true) {
+    return EMPTY_BUILD_COMMAND;
+  }
+  const [program = ""] = build ?? [];
+  return !separated && isCommand(program)
+    ? `\`${program}\` after \`${command}\` is a second command, and only one can run. If the build command is a program named \`${program}\`, put \`--\` in front of it (in PowerShell, \`'--'\`).`
+    : undefined;
+};
+
 const toRunRequest = (
   tokens: readonly Token[],
   options: readonly OptionToken[],
-  build: readonly string[] | undefined,
+  words: Words,
 ): Invocation => {
   const command = tokens.find((token) => token.kind === "positional")?.value;
   if (command === undefined) {
@@ -194,11 +213,12 @@ const toRunRequest = (
       `Unknown command \`${command}\`. Expected \`check\` or \`update\`.`,
     );
   }
-  if (build?.every((word) => isBlank(word)) === true) {
-    return invalid(EMPTY_BUILD_COMMAND);
+  const problem = buildCommandProblem(command, words);
+  if (problem !== undefined) {
+    return invalid(problem);
   }
   return {
-    build: build ?? [],
+    build: words.build ?? [],
     command,
     comment: hasFlag(options, "comment"),
     dir: options.findLast((option) => option.name === "dir")?.value,
@@ -213,7 +233,8 @@ const toRunRequest = (
  * @returns What was asked for, or what is wrong with the arguments.
  */
 const parseInvocation = (argv: readonly string[]): Invocation => {
-  const { build, own } = splitAtBuildCommand(argv);
+  const words = splitAtBuildCommand(argv);
+  const { own } = words;
   const tokens = tokenize(own);
   const options = tokens.filter((token) => token.kind === "option");
   const problem = options
@@ -222,7 +243,7 @@ const parseInvocation = (argv: readonly string[]): Invocation => {
   if (problem !== undefined) {
     return invalid(problem);
   }
-  return informationRequestOf(options) ?? toRunRequest(tokens, options, build);
+  return informationRequestOf(options) ?? toRunRequest(tokens, options, words);
 };
 
 export { USAGE, parseInvocation };
