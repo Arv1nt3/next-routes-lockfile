@@ -56,7 +56,10 @@ const WRITERS: ReadonlySet<unknown> = new Set([
   "OWNER",
 ]);
 
-const NO_TOKEN = `No token is set. Give the step the token of the job as \`${COMMENT_TOKEN_VARIABLE}\` in its \`env\`.`;
+// The action passes its `token` input on, and that input has the token of the
+// job unless the workflow sets it. An empty one names a secret that does not
+// exist. A step that runs the command itself sets the variable in its `env`.
+const NO_TOKEN = `No token is set. With the action of next-routes-lockfile, its \`token\` input is empty: name a secret that exists, or leave the input out to use the token of the job. When the step runs the command itself, give it \`${COMMENT_TOKEN_VARIABLE}: \${{ github.token }}\` in its \`env\`.`;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
 
@@ -84,9 +87,13 @@ const markerOf = (file: string): string =>
 
 // The variable of this tool comes first: the build is started without it.
 // `GITHUB_TOKEN` is for a workflow that sets it already, and the build of the
-// app gets that one too.
+// app gets that one too. An empty variable counts as one that is not set: a
+// workflow gives an empty value for a secret that does not exist, and that
+// must not hide the token of the job.
 const tokenOf = (environment: Environment): string =>
-  environment[COMMENT_TOKEN_VARIABLE] ?? environment["GITHUB_TOKEN"] ?? "";
+  settingOf(environment, COMMENT_TOKEN_VARIABLE) ??
+  settingOf(environment, "GITHUB_TOKEN") ??
+  "";
 
 // GitHub says why it refused in the `message` of its answer.
 const refusalOf = ({ body, status }: GitHubAnswer): string => {

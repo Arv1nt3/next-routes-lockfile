@@ -61,6 +61,11 @@ describe("commentOnPullRequest with a token", () => {
       tokens: { GITHUB_TOKEN: "general", NEXT_ROUTES_LOCKFILE_TOKEN: "own" },
       used: "own",
     },
+    // A secret that does not exist gives an empty variable.
+    {
+      tokens: { GITHUB_TOKEN: "general", NEXT_ROUTES_LOCKFILE_TOKEN: "" },
+      used: "general",
+    },
   ])("writes with the token $used out of $tokens", async ({ tokens, used }) => {
     expect.hasAssertions();
 
@@ -78,11 +83,12 @@ describe("commentOnPullRequest without a token it can send", () => {
     const github = fakeGitHub();
     const recorded = await commentThrough(DRIFT_REPORT, github.call, {
       ...PULL_REQUEST,
+      GITHUB_TOKEN: token,
       NEXT_ROUTES_LOCKFILE_TOKEN: token,
     });
 
     expect(recorded.errors()).toBe(
-      `${WARNING} No token is set. Give the step the token of the job as \`NEXT_ROUTES_LOCKFILE_TOKEN\` in its \`env\`.\n`,
+      `${WARNING} No token is set. With the action of next-routes-lockfile, its \`token\` input is empty: name a secret that exists, or leave the input out to use the token of the job. When the step runs the command itself, give it \`NEXT_ROUTES_LOCKFILE_TOKEN: \${{ github.token }}\` in its \`env\`.\n`,
     );
     expect(github.calls).toHaveLength(0);
   });
