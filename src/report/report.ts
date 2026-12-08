@@ -88,9 +88,16 @@ const UNREADABLE_DETAIL = "Fix that line, or write the file again:";
 
 // Writing the file again with this version would throw away what the newer
 // one recorded, so the report offers no command that does.
+// The report does not know the package manager that installed the package,
+// so the command is the one for npm, and the text says so.
 const NEWER_FORMAT_DETAIL = `A newer version of next-routes-lockfile wrote this file, and this version
-cannot read it. Run that version or a newer one: upgrade the package, or the
-version that your workflow names.`;
+cannot read it. Install the newest version, then run this again. This is the
+command for npm; with another package manager, add the same package:
+
+    npm install --save-dev next-routes-lockfile@latest
+
+With the action of next-routes-lockfile in GitHub Actions, raise the version
+in its \`uses:\` line, or in its \`package\` input if the workflow sets one.`;
 
 const MISSING_DETAIL = `The lockfile records how every route renders, so that a later change shows up
 in review. Create it and commit it:`;

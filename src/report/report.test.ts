@@ -262,7 +262,7 @@ describe(unreadableReport, () => {
     expect(report).toMatchObject({
       accept: undefined,
       detail:
-        "A newer version of next-routes-lockfile wrote this file, and this version\ncannot read it. Run that version or a newer one: upgrade the package, or the\nversion that your workflow names.",
+        "A newer version of next-routes-lockfile wrote this file, and this version\ncannot read it. Install the newest version, then run this again. This is the\ncommand for npm; with another package manager, add the same package:\n\n    npm install --save-dev next-routes-lockfile@latest\n\nWith the action of next-routes-lockfile in GitHub Actions, raise the version\nin its `uses:` line, or in its `package` input if the workflow sets one.",
       headline:
         'Cannot read next-routes.lock:1: unsupported lockfile format "2".',
       status: "error",
