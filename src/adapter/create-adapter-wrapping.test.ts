@@ -1,39 +1,20 @@
 import {
-  INNER_ADAPTER_VARIABLE,
-  PROJECT_DIR_VARIABLE,
-  SNAPSHOT_FILE_VARIABLE,
-} from "../shared/environment.js";
+  SNAPSHOT_NAME,
+  moduleOf,
+  wrapProject,
+} from "./wrapped-project.fixtures.js";
 import { assert, describe, expect, it, vi } from "vitest";
-import { buildOf, functionsOf } from "../core/classify.fixtures.js";
-import type { Adapter } from "./create-adapter.js";
-import type { BuildContext } from "./read-build.js";
+import type { InnerModule } from "./wrapped-project.fixtures.js";
 import fs from "node:fs/promises";
-import { loadAdapter } from "./create-adapter.js";
-import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 5000 });
-
-// The adapter a project already has: a module in the project, and the way
-// the project refers to it.
-interface InnerModule {
-  readonly file: string;
-  readonly source: string;
-  readonly specifier: string;
-}
 
 interface DescribedModule extends InnerModule {
   readonly format: string;
 }
 
-interface WrappedProject {
-  readonly adapter: Adapter;
-  readonly context: BuildContext;
-  readonly projectDir: string;
-}
-
 const HOME_PAGE_SNAPSHOT = "# next-routes-lockfile format 1\n/ dynamic\n";
-const SNAPSHOT_NAME = "snapshot.lock";
 
 // Copies the snapshot when the build completes, which shows that the routes
 // were recorded before the wrapped adapter ran.
@@ -95,35 +76,6 @@ const FAILING_ADAPTER = `
     onBuildComplete: () => Promise.reject(new Error("deploy failed")),
   };
 `;
-
-const moduleOf = (source: string): InnerModule => ({
-  file: "adapter.mjs",
-  source,
-  specifier: "./adapter.mjs",
-});
-
-// Loads the adapter for a project that has `inner` as its own adapter.
-const wrapProject = async (inner: InnerModule): Promise<WrappedProject> => {
-  const projectDir = await makeTempDir();
-  const file = path.join(projectDir, inner.file);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, inner.source);
-  const adapter = await loadAdapter({
-    [INNER_ADAPTER_VARIABLE]: inner.specifier,
-    [PROJECT_DIR_VARIABLE]: projectDir,
-    [SNAPSHOT_FILE_VARIABLE]: path.join(projectDir, SNAPSHOT_NAME),
-  });
-  return {
-    adapter,
-    context: {
-      config: {},
-      distDir: path.join(projectDir, ".next"),
-      outputs: buildOf({ appPages: functionsOf("/") }).outputs,
-      projectDir,
-    },
-    projectDir,
-  };
-};
 
 describe("loadAdapter around another adapter", () => {
   it("keeps the name and the hooks of that adapter", async () => {

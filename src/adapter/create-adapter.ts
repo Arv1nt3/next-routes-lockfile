@@ -22,49 +22,68 @@ interface Adapter {
   readonly onBuildComplete: (context: BuildContext) => Promise<void>;
 }
 
-type Hook = (...parameters: readonly unknown[]) => unknown;
-
-// One run of the command line, which asks the adapter for the routes.
-interface Session extends Recording {
-  readonly innerAdapter: string | undefined;
+/** Where the adapter is loaded. */
+interface Place {
+  /** The folder that the build runs in. */
+  readonly cwd: string;
+  /** The absolute path of the module of this adapter. */
+  readonly self: string;
 }
+
+type Hook = (...parameters: readonly unknown[]) => unknown;
 
 const ADAPTER_NAME = "next-routes-lockfile";
 // Stands in for the wrapped adapter when there is none.
 const NO_ADAPTER: object = {};
 
-const sessionOf = (environment: Environment): Session | undefined => {
+// One run of the command line asks the adapter for the routes of one app.
+const recordingOf = (environment: Environment): Recording | undefined => {
   const projectDir = settingOf(environment, PROJECT_DIR_VARIABLE);
   const snapshotFile = settingOf(environment, SNAPSHOT_FILE_VARIABLE);
   return projectDir === undefined || snapshotFile === undefined
     ? undefined
-    : {
-        innerAdapter: settingOf(environment, INNER_ADAPTER_VARIABLE),
-        projectDir,
-        snapshotFile,
-      };
+    : { projectDir, snapshotFile };
 };
 
 const isHook = (value: unknown): value is Hook => typeof value === "function";
 
+// An adapter is an object with hooks. A function can carry hooks as well: a
+// class with static methods is one.
+const isAdapter = (value: unknown): value is object =>
+  isRecord(value) || isHook(value);
+
+const hasDefault = (loaded: Readonly<Record<string, unknown>>): boolean =>
+  Boolean(loaded["default"]);
+
 // Next.js takes the default export of an adapter module, or the module itself
-// when it has none. The wrapped adapter must load the same way.
+// when it has none, or one that counts as false. The wrapped adapter must load
+// the same way.
 const unwrapDefault = (loaded: unknown): unknown =>
-  isRecord(loaded) && loaded["default"] !== undefined
-    ? loaded["default"]
-    : loaded;
+  isRecord(loaded) && hasDefault(loaded) ? loaded["default"] : loaded;
+
+// Two spellings of one path, on Windows also in another case, are one file.
+const isSameFile = (one: string, other: string): boolean =>
+  path.relative(one, other) === "";
 
 // A package name is looked up from the app, where the adapter is installed.
 // A specifier that cannot be found fails the build, as it would without
 // next-routes-lockfile in between.
+//
+// This adapter is never the one it wraps. A module that imports itself while
+// it loads waits for itself, and Node.js then ends the build without an error
+// and without having built anything.
 const loadInner = async (
   specifier: string,
-  projectDir: string,
+  from: string,
+  self: string,
 ): Promise<object> => {
-  const fromProject = createRequire(path.join(projectDir, "package.json"));
-  const location = pathToFileURL(fromProject.resolve(specifier)).href;
-  const adapter = unwrapDefault(await import(location));
-  return isRecord(adapter) ? adapter : NO_ADAPTER;
+  const fromProject = createRequire(path.join(from, "package.json"));
+  const file = fromProject.resolve(specifier);
+  if (isSameFile(file, self)) {
+    return NO_ADAPTER;
+  }
+  const adapter = unwrapDefault(await import(pathToFileURL(file).href));
+  return isAdapter(adapter) ? adapter : NO_ADAPTER;
 };
 
 // Reads a member of the wrapped adapter. A hook is handed out tied to that
@@ -83,12 +102,12 @@ const memberOf = (inner: object, name: string | symbol): unknown => {
 // miss what it inherits and what it sets later. The proxy stands on an object
 // of its own, because a proxy of the adapter itself could not answer
 // `onBuildComplete` differently when the adapter is frozen.
-const wrap = (inner: object, session: Session | undefined): Adapter => {
+const wrap = (inner: object, recording: Recording | undefined): Adapter => {
   const own: Adapter = {
     name: ADAPTER_NAME,
     onBuildComplete: async (context: BuildContext): Promise<void> => {
-      if (session !== undefined) {
-        await recordRoutes(context, session);
+      if (recording !== undefined) {
+        await recordRoutes(context, recording);
       }
       const hook = memberOf(inner, "onBuildComplete");
       if (isHook(hook)) {
@@ -112,18 +131,29 @@ const wrap = (inner: object, session: Session | undefined): Adapter => {
  * command line. It records the routes of the build and hands everything else
  * on to the adapter that was configured before, if there was one.
  *
- * Outside such a build it does nothing.
+ * Outside such a build it records nothing. An adapter it was told to wrap
+ * runs all the same: `withRoutesLockfile` may have put this adapter in the
+ * place of the one of the project, which must not go missing from a build.
  * @param environment - The environment variables of the build.
+ * @param place - Where the adapter is loaded.
  * @returns The adapter.
  */
-const loadAdapter = async (environment: Environment): Promise<Adapter> => {
-  const session = sessionOf(environment);
+const loadAdapter = async (
+  environment: Environment,
+  place: Place,
+): Promise<Adapter> => {
+  const recording = recordingOf(environment);
+  const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
   const inner =
-    session?.innerAdapter === undefined
+    specifier === undefined
       ? NO_ADAPTER
-      : await loadInner(session.innerAdapter, session.projectDir);
-  return wrap(inner, session);
+      : await loadInner(
+          specifier,
+          recording?.projectDir ?? place.cwd,
+          place.self,
+        );
+  return wrap(inner, recording);
 };
 
 export { loadAdapter };
-export type { Adapter };
+export type { Adapter, Place };

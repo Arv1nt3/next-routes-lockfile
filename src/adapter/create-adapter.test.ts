@@ -4,13 +4,14 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
 } from "../shared/environment.js";
+import { NOWHERE, contextOf } from "./wrapped-project.fixtures.js";
 import {
   buildOf,
-  functionsOf,
   localizedOf,
   mountedFunctionOf,
 } from "../core/classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
+import type { Adapter } from "./create-adapter.js";
 import type { BuildContext } from "./read-build.js";
 import type { Environment } from "../shared/environment.js";
 import fs from "node:fs/promises";
@@ -32,12 +33,12 @@ const HOME_PAGE_SNAPSHOT = "# next-routes-lockfile format 1\n/ dynamic\n";
 // The entry of the prerender manifest for a route that revalidates each hour.
 const HOURLY = { initialRevalidateSeconds: 3600 };
 
-const contextOf = (projectDir: string): BuildContext => ({
-  config: {},
-  distDir: path.join(projectDir, ".next"),
-  outputs: buildOf({ appPages: functionsOf("/") }).outputs,
-  projectDir,
-});
+// No test here has another adapter, so where one would be looked for does
+// not matter.
+const load = async (environment: Environment): Promise<Adapter> => {
+  const adapter = await loadAdapter(environment, NOWHERE);
+  return adapter;
+};
 
 const startRun = async (): Promise<Run> => {
   const projectDir = await makeTempDir();
@@ -57,7 +58,7 @@ describe("loadAdapter outside a run", () => {
   it("is an adapter that does nothing", async () => {
     expect.hasAssertions();
 
-    const adapter = await loadAdapter({});
+    const adapter = await load({});
     const context = contextOf(await makeTempDir());
 
     expect(adapter["name"]).toBe("next-routes-lockfile");
@@ -70,7 +71,7 @@ describe("loadAdapter outside a run", () => {
       expect.hasAssertions();
 
       const run = await startRun();
-      const adapter = await loadAdapter({
+      const adapter = await load({
         [variable]: run.environment[variable],
       });
       await adapter.onBuildComplete(run.context);
@@ -85,7 +86,7 @@ describe("loadAdapter recording", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter(run.environment);
+    const adapter = await load(run.environment);
     await adapter.onBuildComplete(run.context);
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
@@ -97,7 +98,7 @@ describe("loadAdapter recording", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter(run.environment);
+    const adapter = await load(run.environment);
     const pages = localizedOf("/about", ["en", "fr"]);
     await adapter.onBuildComplete({
       ...run.context,
@@ -114,7 +115,7 @@ describe("loadAdapter recording", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter(run.environment);
+    const adapter = await load(run.environment);
     const appPages = [mountedFunctionOf("/news", "/docs")];
     await adapter.onBuildComplete({
       ...run.context,
@@ -133,7 +134,7 @@ describe("loadAdapter without another adapter", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter({
+    const adapter = await load({
       ...run.environment,
       [INNER_ADAPTER_VARIABLE]: "",
     });
@@ -160,7 +161,7 @@ describe("loadAdapter and the prerender manifest", () => {
       path.join(distDir, "prerender-manifest.json"),
       JSON.stringify({ routes: { "/sitemap.xml": HOURLY } }),
     );
-    const adapter = await loadAdapter(run.environment);
+    const adapter = await load(run.environment);
     await adapter.onBuildComplete({
       ...run.context,
       outputs: buildOf({ staticFiles: [sitemap] }).outputs,
@@ -177,7 +178,7 @@ describe("loadAdapter in a build of several apps", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter({
+    const adapter = await load({
       ...run.environment,
       [PROJECT_DIR_VARIABLE]: `${run.projectDir}${path.sep}.`,
     });
@@ -192,7 +193,7 @@ describe("loadAdapter in a build of several apps", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter(run.environment);
+    const adapter = await load(run.environment);
     await adapter.onBuildComplete(contextOf(await makeTempDir()));
 
     await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([]);
@@ -205,7 +206,7 @@ describe("loadAdapter when recording fails", () => {
 
     const run = await startRun();
     const failureFile = failureFileOf(run.snapshotFile);
-    const adapter = await loadAdapter({
+    const adapter = await load({
       ...run.environment,
       [PROJECT_DIR_VARIABLE]: path.join(run.projectDir, "missing"),
     });
@@ -221,7 +222,7 @@ describe("loadAdapter when recording fails", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const adapter = await loadAdapter({
+    const adapter = await load({
       ...run.environment,
       [SNAPSHOT_FILE_VARIABLE]: path.join(run.projectDir, "missing", "file"),
     });
