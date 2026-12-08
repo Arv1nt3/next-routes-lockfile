@@ -101,7 +101,9 @@ There is no changelog file. The [releases](https://github.com/Arv1nt3/next-route
 A maintainer makes a release in two steps:
 
 1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in the example of the README. A test fails while they differ.
-2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs every job of CI on that commit, builds the package once, publishes that file to npm, and creates the tag and the release.
+2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs every job of CI on that commit, builds the package once, publishes that file to npm, and creates the tag and the release. Before the publish the run waits until a maintainer approves the deployment to the `npm` environment.
+
+The publish uses no token. npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then.
 
 ## Reporting a bug
 
