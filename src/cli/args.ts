@@ -5,7 +5,7 @@ type Command = "check" | "update";
 
 /** A request to build an app and compare or record its routes. */
 interface RunRequest {
-  /** The build command given after `--`, word by word; empty for `next build`. */
+  /** The build command that was given, word by word; empty for `next build`. */
   readonly build: readonly string[];
   readonly command: Command;
   /** Whether the result is also written as a comment on the pull request. */
@@ -24,6 +24,8 @@ type Invocation =
   | { readonly kind: "version" };
 
 interface OptionToken {
+  /** Where the option is on the command line. */
+  readonly index: number;
   readonly kind: "option";
   readonly name: string;
   /** The option as it was typed, for example `-h` for `help`. */
@@ -33,17 +35,25 @@ interface OptionToken {
 
 type Token =
   | OptionToken
-  | { readonly kind: "option-terminator" }
-  | { readonly kind: "positional"; readonly value: string };
+  | { readonly index: number; readonly kind: "option-terminator" }
+  | {
+      readonly index: number;
+      readonly kind: "positional";
+      readonly value: string;
+    };
 
-// The command line, cut at the first `--`.
+// The command line, cut where the build command starts.
 interface Words {
-  /** What follows `--`; undefined when there is no `--`. */
+  /** The build command; undefined when the command line has none. */
   readonly build: readonly string[] | undefined;
+  /** The command and the options of next-routes-lockfile. */
   readonly own: readonly string[];
 }
 
 const SEPARATOR = "--";
+// The first word that is not an option is the command, `check` or `update`.
+// The one after it starts the build command.
+const BUILD_WORD = 1;
 const OPTION_PREFIX = "-";
 const FLAGS: ReadonlySet<string> = new Set([
   "comment",
@@ -52,7 +62,7 @@ const FLAGS: ReadonlySet<string> = new Set([
   "version",
 ]);
 
-const USAGE = `Usage: next-routes-lockfile <command> [options] [-- <build command>]
+const USAGE = `Usage: next-routes-lockfile <command> [options] [--] [<build command>]
 
 Records how every route of a Next.js app renders, and fails when that changes.
 
@@ -69,20 +79,15 @@ Options:
   -h, --help     Show this help
   -v, --version  Show the version
 
-The app is built with \`next build\`. To build it another way, give the command
-after \`--\`, for example:
+The app is built with \`next build\`. To build it another way, put the build
+command last, for example:
 
   next-routes-lockfile check -- npm run build
-`;
 
-const splitAtSeparator = (argv: readonly string[]): Words => {
-  if (!argv.includes(SEPARATOR)) {
-    return { build: undefined, own: argv };
-  }
-  const index = argv.indexOf(SEPARATOR);
-  const [, ...build] = argv.slice(index);
-  return { build, own: argv.slice(0, index) };
-};
+Everything after \`--\` is the build command. Without \`--\`, the build command
+starts at the first word after \`check\` or \`update\` that is not one of the
+options above, so the options come first.
+`;
 
 // `parseArgs` only splits the words here. It runs in its lenient mode, because
 // the messages of its strict mode point at `--`, which means something else
@@ -101,6 +106,28 @@ const tokenize = (words: readonly string[]): readonly Token[] =>
     strict: false,
     tokens: true,
   }).tokens;
+
+// The build command starts after `--`, or at the first word after the command
+// that is not an option, whichever comes first. The second rule is there
+// because PowerShell takes a bare `--` away before a command line gets here,
+// and a line from the documentation has to work in every shell.
+const splitAtBuildCommand = (argv: readonly string[]): Words => {
+  const tokens = tokenize(argv);
+  const separator = tokens.find((token) => token.kind === "option-terminator");
+  const word = tokens.filter((token) => token.kind === "positional")[
+    BUILD_WORD
+  ];
+  const end = Math.min(
+    separator?.index ?? argv.length,
+    word?.index ?? argv.length,
+  );
+  const [first, ...others] = argv.slice(end);
+  const build = first === SEPARATOR ? others : argv.slice(end);
+  return {
+    build: first === undefined ? undefined : build,
+    own: argv.slice(0, end),
+  };
+};
 
 const isUsablePath = (value: string | undefined): boolean =>
   value !== undefined && value !== "" && !value.startsWith(OPTION_PREFIX);
@@ -142,9 +169,7 @@ const toRunRequest = (
   options: readonly OptionToken[],
   build: readonly string[] | undefined,
 ): Invocation => {
-  const [command, extra] = tokens
-    .filter((token) => token.kind === "positional")
-    .map((token) => token.value);
+  const command = tokens.find((token) => token.kind === "positional")?.value;
   if (command === undefined) {
     return invalid("Expected a command: `check` or `update`.");
   }
@@ -152,9 +177,6 @@ const toRunRequest = (
     return invalid(
       `Unknown command \`${command}\`. Expected \`check\` or \`update\`.`,
     );
-  }
-  if (extra !== undefined) {
-    return invalid(`Unexpected argument \`${extra}\`.`);
   }
   if (build?.length === 0) {
     return invalid("Expected a build command after `--`.");
@@ -175,7 +197,7 @@ const toRunRequest = (
  * @returns What was asked for, or what is wrong with the arguments.
  */
 const parseInvocation = (argv: readonly string[]): Invocation => {
-  const { build, own } = splitAtSeparator(argv);
+  const { build, own } = splitAtBuildCommand(argv);
   const tokens = tokenize(own);
   const options = tokens.filter((token) => token.kind === "option");
   const problem = options

@@ -3,11 +3,12 @@ import {
   locateNext,
   supportsAdapters,
 } from "./next-install.js";
+import { commandLineOf, commandTextOf } from "../shared/shell.js";
+import { execPath, platform } from "node:process";
 import { failed, succeeded } from "./attempt.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildCommand } from "./run-build.js";
 import type { NextInstall } from "./next-install.js";
-import { execPath } from "node:process";
 import { isDirectory } from "../shared/files.js";
 
 /** The app to build, and how the user asked to build it. */
@@ -25,8 +26,9 @@ interface BuildSubject {
 const customBuildOf = (subject: BuildSubject): BuildCommand => ({
   arguments: [],
   cwd: subject.cwd,
-  file: subject.command.join(" "),
+  file: commandLineOf(subject.command, platform),
   shell: true,
+  text: commandTextOf(subject.command),
 });
 
 // Runs the `next` script of the app with the Node.js that runs this command
@@ -45,6 +47,7 @@ const nextBuildOf = (
         cwd: projectDir,
         file: execPath,
         shell: false,
+        text: "next build",
       });
 
 /**

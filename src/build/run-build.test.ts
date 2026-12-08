@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { env, execPath } from "node:process";
+import { env, execPath, platform } from "node:process";
 import type { BuildCommand } from "./run-build.js";
+import { commandLineOf } from "../shared/shell.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -14,6 +15,7 @@ const scriptOf = (cwd: string, source: string): BuildCommand => ({
   cwd,
   file: execPath,
   shell: false,
+  text: "node --eval",
 });
 
 describe(runBuild, () => {
@@ -60,12 +62,9 @@ describe(runBuild, () => {
     expect.hasAssertions();
 
     const cwd = await makeTempDir();
-    const command = {
-      arguments: [],
-      cwd,
-      file: "node --eval \"require('node:fs').writeFileSync('shell.txt', 'ran')\"",
-      shell: true,
-    };
+    const line =
+      "node --eval \"require('node:fs').writeFileSync('shell.txt', 'ran')\"";
+    const command = { arguments: [], cwd, file: line, shell: true, text: line };
 
     await expect(runBuild(command, env)).resolves.toBe(true);
     await expect(
@@ -88,5 +87,44 @@ describe("runBuild with a variable that is set to nothing", () => {
     await expect(fs.readFile(path.join(cwd, "seen.txt"), "utf8")).resolves.toBe(
       "false",
     );
+  });
+});
+
+// Text that a shell would act on if it were not quoted.
+const SHELL_WORDS = [
+  "two words",
+  "a&&b|c",
+  "it's",
+  'say "hi"',
+  "100%",
+  "%PATH%",
+  "$HOME",
+  "back\\slash\\",
+  "",
+  "(x)",
+  "a^b",
+  "<in>",
+  "wow!",
+  "*.js",
+  'x" & echo no & "',
+];
+const WRITE_WORDS =
+  "require('node:fs').writeFileSync('words.json', JSON.stringify(process.argv.slice(1)))";
+
+describe("runBuild with a command of several words", () => {
+  it("hands every word to the program as it was given", async () => {
+    expect.hasAssertions();
+
+    const cwd = await makeTempDir();
+    const line = commandLineOf(
+      [execPath, "--eval", WRITE_WORDS, ...SHELL_WORDS],
+      platform,
+    );
+    const command = { arguments: [], cwd, file: line, shell: true, text: line };
+
+    await expect(runBuild(command, env)).resolves.toBe(true);
+    await expect(
+      fs.readFile(path.join(cwd, "words.json"), "utf8"),
+    ).resolves.toBe(JSON.stringify(SHELL_WORDS));
   });
 });

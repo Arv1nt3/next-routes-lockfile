@@ -120,7 +120,7 @@ const recordBuild = async (
       ? await readRecording(snapshotFile)
       : failed(
           "The build failed, so its routes could not be recorded.",
-          "Fix the build and run this again.",
+          `This command failed:\n\n  ${command.text}\n\nFix the build and run this again.`,
         );
   } finally {
     await fs.rm(scratchDir, { force: true, recursive: true });

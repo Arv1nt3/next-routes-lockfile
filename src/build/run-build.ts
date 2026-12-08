@@ -10,6 +10,8 @@ interface BuildCommand {
   readonly file: string;
   /** Whether a shell runs the command, as it must for `npm run build`. */
   readonly shell: boolean;
+  /** The command as a person would type it, for a message about it. */
+  readonly text: string;
 }
 
 /** Runs a build and tells whether it succeeded. */

@@ -7,6 +7,10 @@ interface CommandLine {
   readonly argv: readonly string[];
 }
 
+interface BuildCommandLine extends CommandLine {
+  readonly build: readonly string[];
+}
+
 interface RejectedCommandLine extends CommandLine {
   readonly problem: string;
 }
@@ -69,6 +73,54 @@ describe(parseInvocation, () => {
   });
 });
 
+describe("parseInvocation build command", () => {
+  it.each<BuildCommandLine>([
+    { argv: ["check", "npm", "run", "build"], build: ["npm", "run", "build"] },
+    { argv: ["check", "now"], build: ["now"] },
+    {
+      argv: ["--json", "check", "--dir", "apps/web", "npm", "run", "build"],
+      build: ["npm", "run", "build"],
+    },
+    {
+      argv: ["check", "npm", "run", "build", "--", "--webpack"],
+      build: ["npm", "run", "build", "--", "--webpack"],
+    },
+    {
+      argv: ["check", "next", "build", "--json", "--dir", "x"],
+      build: ["next", "build", "--json", "--dir", "x"],
+    },
+    { argv: ["check", "--", "--", "x"], build: ["--", "x"] },
+    { argv: ["check", "--", "check"], build: ["check"] },
+  ])("reads the build command of $argv", ({ argv, build }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toMatchObject({ build, kind: "run" });
+  });
+
+  it("reads its own options only in front of the build command", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseInvocation(["check", "--dir", "apps/web", "npm", "test", "--json"]),
+    ).toStrictEqual({
+      build: ["npm", "test", "--json"],
+      command: "check",
+      comment: false,
+      dir: "apps/web",
+      json: false,
+      kind: "run",
+    });
+  });
+
+  it("takes a word in front of -- as the start of the build command", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseInvocation(["update", "sh", "--", "-c", "npm run build"]),
+    ).toMatchObject({ build: ["sh", "--", "-c", "npm run build"] });
+  });
+});
+
 describe("parseInvocation --comment", () => {
   it("reads the request for a comment on the pull request", () => {
     expect.hasAssertions();
@@ -119,7 +171,14 @@ describe("parseInvocation problems", () => {
       argv: ["build"],
       problem: "Unknown command `build`. Expected `check` or `update`.",
     },
-    { argv: ["check", "now"], problem: "Unexpected argument `now`." },
+    {
+      argv: ["build", "now"],
+      problem: "Unknown command `build`. Expected `check` or `update`.",
+    },
+    {
+      argv: ["--", "check"],
+      problem: "Expected a command: `check` or `update`.",
+    },
     { argv: ["check", "--"], problem: "Expected a build command after `--`." },
     { argv: ["check", "--watch"], problem: "Unknown option `--watch`." },
     { argv: ["check", "-x"], problem: "Unknown option `-x`." },

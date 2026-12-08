@@ -15,6 +15,9 @@ describe("a run that cannot tell how the routes render", () => {
     expect(run.stderr).toContain(
       "✗ The build failed, so its routes could not be recorded.\n",
     );
+    expect(run.stderr).toContain(
+      "This command failed:\n\n  node no-such-script.js\n",
+    );
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);
   });
@@ -22,7 +25,8 @@ describe("a run that cannot tell how the routes render", () => {
   it("reports a build command that does not build the app", async () => {
     expect.hasAssertions();
 
-    const run = await runCli([...CHECK, "--", "node", "--version"]);
+    // Without `--`, which PowerShell takes out of a command line.
+    const run = await runCli([...CHECK, "node", "--version"]);
 
     expect(run.stderr).toContain(
       "The build finished without reporting its routes.",

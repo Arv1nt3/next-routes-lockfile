@@ -102,7 +102,7 @@ In GitHub Actions, `check` also puts an error annotation on the lines of the loc
 ## Usage
 
 ```
-next-routes-lockfile <command> [options] [-- <build command>]
+next-routes-lockfile <command> [options] [--] [<build command>]
 ```
 
 | Command  | What it does                                                     |
@@ -189,11 +189,19 @@ npx next-routes-lockfile check --dir apps/web
 
 ### Your own build command
 
-By default the app is built with `next build`. If your build does more than that, give the command after `--`. It runs in the current folder, as it would in your terminal.
+By default the app is built with `next build`. If your build does more than that, put the build command last. It runs in the current folder, as it would in your terminal.
 
 ```sh
 npx next-routes-lockfile check -- npm run build
 npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
+```
+
+Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too.
+
+A build command of several words is a program and its arguments, and each word reaches the program as you wrote it. For a line of shell, give the whole line as one word:
+
+```sh
+npx next-routes-lockfile check -- "cd apps/web && npm run build"
 ```
 
 The command has to really build the app. A build cache that replays an earlier build (Turborepo, Nx) produces nothing to record, so turn the cache off for this command. If your build tool filters environment variables, let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCKFILE_` through.

@@ -22,6 +22,7 @@ const COMMAND: BuildCommand = {
   cwd: PROJECT_DIR,
   file: "next build",
   shell: true,
+  text: "next build",
 };
 const RECORDING = recordingOf([PRICING]);
 // What the adapter writes for that build.
@@ -149,7 +150,8 @@ describe("recordBuild failures", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: "Fix the build and run this again.",
+        detail:
+          "This command failed:\n\n  next build\n\nFix the build and run this again.",
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,

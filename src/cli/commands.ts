@@ -13,9 +13,9 @@ import type { Recording } from "../build/record-build.js";
 import type { Route } from "../core/lockfile.js";
 import type { RunRequest } from "./args.js";
 import type { System } from "./system.js";
+import { acceptCommandOf } from "./accept-command.js";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { runnerOf } from "./package-manager.js";
 
 /** The app and the lockfile that one run works on. */
 interface Target {
@@ -30,19 +30,6 @@ interface Target {
 type Place = Pick<System, "cwd" | "environment">;
 
 const LOCKFILE_NAME = "next-routes.lock";
-const WHITESPACE = /\s/u;
-
-const quote = (word: string): string =>
-  WHITESPACE.test(word) ? JSON.stringify(word) : word;
-
-// The command that records the routes of the same app, built the same way,
-// as this person runs commands.
-const acceptCommandOf = (request: RunRequest, runner: string): string =>
-  [
-    `${runner} next-routes-lockfile update`,
-    ...(request.dir === undefined ? [] : ["--dir", quote(request.dir)]),
-    ...(request.build.length > 0 ? ["--", ...request.build] : []),
-  ].join(" ");
 
 /**
  * Works out which app and which lockfile a request is about.
@@ -59,7 +46,7 @@ const targetOf = (request: RunRequest, place: Place): Target => {
     file,
     projectDir,
     subject: {
-      accept: acceptCommandOf(request, runnerOf(place.environment)),
+      accept: acceptCommandOf(request, place.environment),
       command: request.command,
       lockfile: toPosix(path.relative(cwd, file)),
     },

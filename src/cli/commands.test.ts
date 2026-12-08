@@ -102,13 +102,27 @@ describe("targetOf accept command", () => {
     );
   });
 
-  it("quotes a folder with a space in its name", () => {
+  it("quotes every word that a shell would not read as it is", () => {
     expect.hasAssertions();
 
-    const request = { ...REQUEST, dir: "my app" };
+    const request = {
+      ...REQUEST,
+      build: ["cd apps/web && pnpm build"],
+      dir: "my app",
+    };
 
     expect(targetOf(request, WORK).subject.accept).toBe(
-      'npx next-routes-lockfile update --dir "my app"',
+      "npx next-routes-lockfile update --dir 'my app' -- 'cd apps/web && pnpm build'",
+    );
+  });
+
+  it("writes the folder with forward slashes", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, dir: path.join("apps", "web") };
+
+    expect(targetOf(request, WORK).subject.accept).toBe(
+      "npx next-routes-lockfile update --dir apps/web",
     );
   });
 });

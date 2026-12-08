@@ -170,11 +170,14 @@ describe("run update", () => {
     ]);
   });
 
-  it("builds with the command given after --", async () => {
+  it.each<{ readonly argv: readonly string[] }>([
+    { argv: ["update", "--", "npm", "run", "build"] },
+    { argv: ["update", "npm", "run", "build"] },
+  ])("builds with the build command of $argv", async ({ argv }) => {
     expect.hasAssertions();
 
     const app = await appWith();
-    await run(["update", "--", "npm", "run", "build"], app.system);
+    await run(argv, app.system);
 
     expect(app.builds).toMatchObject([
       { command: { cwd: app.system.cwd, file: "npm run build", shell: true } },

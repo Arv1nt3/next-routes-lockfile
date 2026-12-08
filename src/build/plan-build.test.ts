@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { execPath, platform } from "node:process";
 import { installNext, makeProject } from "./project.fixtures.js";
-import { execPath } from "node:process";
+import { commandLineOf } from "../shared/shell.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
 import { planBuild } from "./plan-build.js";
@@ -26,11 +27,14 @@ describe(planBuild, () => {
         cwd: projectDir,
         file: execPath,
         shell: false,
+        text: "next build",
       },
     });
   });
+});
 
-  it("runs a build command of the user in a shell, where the user is", async () => {
+describe("planBuild with a build command of the user", () => {
+  it("runs it in a shell, where the user is", async () => {
     expect.hasAssertions();
 
     const subject = {
@@ -41,7 +45,27 @@ describe(planBuild, () => {
 
     await expect(planBuild(subject)).resolves.toStrictEqual({
       ok: true,
-      value: { arguments: [], cwd: CWD, file: "npm run build", shell: true },
+      value: {
+        arguments: [],
+        cwd: CWD,
+        file: "npm run build",
+        shell: true,
+        text: "npm run build",
+      },
+    });
+  });
+
+  it("writes each word of a build command so that the shell hands it on", async () => {
+    expect.hasAssertions();
+
+    const command = ["sh", "-c", "cd apps/web && npm run build"];
+    const subject = { command, cwd: CWD, projectDir: await makeProject() };
+    const line = commandLineOf(command, platform);
+
+    expect(line).not.toBe(command.join(" "));
+    await expect(planBuild(subject)).resolves.toMatchObject({
+      ok: true,
+      value: { file: line, text: "sh -c 'cd apps/web && npm run build'" },
     });
   });
 
