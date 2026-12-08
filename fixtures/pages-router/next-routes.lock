@@ -1,0 +1,11 @@
+# next-routes-lock format 1
+/ static
+/about static
+/api/edge dynamic
+/api/hello dynamic
+/edge dynamic
+/items/[id] isr revalidate=30 paths=1
+/modern static
+/news isr revalidate=120
+/posts/[slug] static paths=2
+/profile dynamic

@@ -1,0 +1,29 @@
+import { describe, expect, it, vi } from "vitest";
+import { runCli } from "./harness.ts";
+
+vi.setConfig({ testTimeout: 300_000 });
+
+interface Case {
+  readonly fixture: string;
+  readonly routes: number;
+}
+
+describe("check against the committed lockfile of a fixture", () => {
+  it.each<Case>([
+    { fixture: "app-router", routes: 13 },
+    { fixture: "ppr", routes: 5 },
+    { fixture: "pages-router", routes: 10 },
+    { fixture: "i18n", routes: 5 },
+    { fixture: "custom-dist-dir", routes: 2 },
+  ])("passes for $fixture", async ({ fixture, routes }) => {
+    expect.hasAssertions();
+
+    const run = await runCli(["check", "--dir", `fixtures/${fixture}`]);
+
+    // The output comes first: when the routes differ, it says how.
+    expect(run.stdout).toBe(
+      `fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
+    );
+    expect(run.code).toBe(0);
+  });
+});

@@ -1,0 +1,6 @@
+# next-routes-lock format 1
+/ static
+/about static
+/news isr revalidate=60
+/posts/[slug] static paths=4
+/profile dynamic

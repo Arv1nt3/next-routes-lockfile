@@ -1,0 +1,90 @@
+import { REPOSITORY, runCli } from "./harness.ts";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+
+vi.setConfig({ testTimeout: 300_000 });
+
+const EXIT_DIFFERENT = 1;
+const CHECK = ["check", "--dir", "fixtures/drift"];
+const ACCEPT = "npx next-routes-lock update --dir fixtures/drift";
+
+// The root layout of this fixture reads a cookie, which made its pages
+// dynamic. Its lockfile still has them static, and has a route that is gone.
+const DIFFERENCES = [
+  "fixtures/drift/next-routes.lock does not match this build: 5 routes differ.",
+  "",
+  "  changed  /: static -> dynamic",
+  "  changed  /blog/[slug]: static paths=2 -> dynamic",
+  "  changed  /pricing: static -> dynamic",
+  "  added    /api/health: static",
+  "  removed  /legacy: static",
+  "",
+].join("\n");
+
+describe("check of an app whose routes changed", () => {
+  it("fails, lists every difference and gives the command that accepts them", async () => {
+    expect.hasAssertions();
+
+    const run = await runCli(CHECK);
+
+    expect(run.stdout.startsWith(DIFFERENCES)).toBe(true);
+    expect(run.stdout.endsWith(`\n  ${ACCEPT}\n`)).toBe(true);
+    expect(run.code).toBe(EXIT_DIFFERENT);
+  });
+
+  it("prints the same result as JSON, and nothing else, with --json", async () => {
+    expect.hasAssertions();
+
+    const run = await runCli([...CHECK, "--json"]);
+    const report: unknown = JSON.parse(run.stdout);
+
+    expect(report).toMatchObject({
+      accept: ACCEPT,
+      added: [{ now: "static", route: "/api/health" }],
+      changed: [
+        { now: "dynamic", route: "/", was: "static" },
+        { now: "dynamic", route: "/blog/[slug]", was: "static paths=2" },
+        { now: "dynamic", route: "/pricing", was: "static" },
+      ],
+      lockfile: "fixtures/drift/next-routes.lock",
+      removed: [{ route: "/legacy", was: "static" }],
+      status: "drift",
+      version: 1,
+    });
+    expect(run.code).toBe(EXIT_DIFFERENT);
+  });
+});
+
+describe("check in GitHub Actions", () => {
+  it("annotates the lines of the lockfile and fills in the job summary", async () => {
+    expect.hasAssertions();
+
+    const summaryFile = path.join(
+      os.tmpdir(),
+      `next-routes-lock-summary-${String(process.pid)}.md`,
+    );
+    onTestFinished(async () => {
+      await fs.rm(summaryFile, { force: true });
+    });
+    const run = await runCli(CHECK, {
+      environment: {
+        GITHUB_ACTIONS: "true",
+        GITHUB_STEP_SUMMARY: summaryFile,
+        GITHUB_WORKSPACE: REPOSITORY,
+      },
+    });
+
+    expect(run.stderr).toContain(
+      '::error file=fixtures/drift/next-routes.lock,line=3,title=Route renders differently::/blog/[slug] is recorded as "static paths=2" and now renders as "dynamic".',
+    );
+    expect(run.stderr).toContain(
+      "::error file=fixtures/drift/next-routes.lock,line=4,title=Route removed::",
+    );
+    await expect(fs.readFile(summaryFile, "utf8")).resolves.toContain(
+      "| changed | `/pricing` | `static` | `dynamic` |",
+    );
+  });
+});

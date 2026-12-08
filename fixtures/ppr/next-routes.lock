@@ -1,0 +1,6 @@
+# next-routes-lock format 1
+/ static
+/api/agent dynamic
+/dashboard ppr
+/guides/[slug] ppr paths=2
+/shop/[id] ppr paths=2

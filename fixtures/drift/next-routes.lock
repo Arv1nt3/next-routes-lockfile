@@ -1,0 +1,5 @@
+# next-routes-lock format 1
+/ static
+/blog/[slug] static paths=2
+/legacy static
+/pricing static

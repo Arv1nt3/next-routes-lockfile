@@ -1,6 +1,9 @@
 node_modules/
 dist/
 coverage/
+.next/
+fixtures/custom-dist-dir/build/
+fixtures/static-export/out/
 .stryker-tmp/
 reports/
 *.tsbuildinfo

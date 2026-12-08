@@ -27,6 +27,9 @@
   "env": {
     "node": true
   },
+  // The fixtures are Next.js apps in plain JavaScript. Next.js requires default
+  // exports there, and the rules that need types have none to work with.
+  "ignorePatterns": ["fixtures/**"],
   "rules": {
     // Options: how a rule is applied. Every one of these rules stays an error.
 

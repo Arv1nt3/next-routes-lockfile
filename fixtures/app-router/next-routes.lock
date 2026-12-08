@@ -1,0 +1,14 @@
+# next-routes-lock format 1
+/ static
+/account dynamic
+/api/echo dynamic
+/api/edge dynamic
+/api/health static
+/blog/[slug] static paths=2
+/docs/[...parts] dynamic
+/edge dynamic
+/feed.xml isr revalidate=3600
+/news isr revalidate=300
+/pricing static
+/products/[id] isr revalidate=60 paths=3
+/sitemap.xml static

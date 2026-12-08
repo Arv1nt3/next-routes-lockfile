@@ -1,0 +1,3 @@
+# next-routes-lock format 1
+/ static
+/visitor dynamic
