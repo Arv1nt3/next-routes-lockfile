@@ -11,38 +11,42 @@ interface NextInstall {
   readonly version: string;
 }
 
-// The first release of a minor line, such as 16.2.0.
-interface MinorRelease {
+// A release, such as 16.2.0. Semver compares its numbers one by one.
+interface Release {
   readonly major: number;
   readonly minor: number;
+  readonly patch: number;
 }
 
-// The numbers of a version, which semver compares part by part.
-interface Version extends MinorRelease {
-  readonly patch: number;
+interface Version extends Release {
   /** The part after `-`, such as `canary.3`; undefined for a release. */
   readonly prerelease: string | undefined;
 }
 
-// The patch number of the first release of a minor line.
-const FIRST_PATCH = 0;
-
-// The Adapter API, which reports how routes render, is stable since 16.2.
-const MINIMUM_RELEASE: MinorRelease = { major: 16, minor: 2 };
+// The Adapter API, which reports how routes render, is stable since 16.2.0.
+const MINIMUM_RELEASE: Release = { major: 16, minor: 2, patch: 0 };
 
 /** The oldest Next.js that next-routes-lockfile works with. */
 const MINIMUM_NEXT_VERSION: string = [
   MINIMUM_RELEASE.major,
   MINIMUM_RELEASE.minor,
-  FIRST_PATCH,
+  MINIMUM_RELEASE.patch,
 ].join(".");
 
 // The first release that builds, with an adapter attached, an app that has a
 // metadata file in a folder below a dynamic segment.
-const METADATA_FILES_RELEASE: MinorRelease = { major: 16, minor: 3 };
+const METADATA_FILES_RELEASE: Release = { major: 16, minor: 3, patch: 0 };
 
 const METADATA_FILES_FAILURE =
   'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
+
+// The first release after 16.3.0 that finishes, with an adapter attached, a
+// build of an app that has `output: "standalone"`. The releases before 16.3.0
+// finish it too.
+const STANDALONE_RELEASE: Release = { major: 16, minor: 3, patch: 5 };
+
+const STANDALONE_FAILURE =
+  'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.';
 
 // A semver version. What follows a `+` names a build and does not count.
 const VERSION =
@@ -114,19 +118,21 @@ const versionPartsOf = (version: string): Version | undefined => {
       };
 };
 
-// Every release of a minor line belongs to it. A prerelease of its first
-// release comes before the line, which it leads up to.
-const isInLine = (version: Version): boolean =>
-  version.prerelease === undefined || version.patch > FIRST_PATCH;
+// A prerelease of a release comes before it, which it leads up to. One of a
+// later patch comes after it.
+const reachesPatch = (version: Version, patch: number): boolean =>
+  version.patch > patch ||
+  (version.patch === patch && version.prerelease === undefined);
 
 // The first number that differs decides.
-const isAtLeast = (version: Version, release: MinorRelease): boolean =>
+const isAtLeast = (version: Version, release: Release): boolean =>
   version.major > release.major ||
   (version.major === release.major &&
     (version.minor > release.minor ||
-      (version.minor === release.minor && isInLine(version))));
+      (version.minor === release.minor &&
+        reachesPatch(version, release.patch))));
 
-const reaches = (version: string, release: MinorRelease): boolean => {
+const reaches = (version: string, release: Release): boolean => {
   const parts = versionPartsOf(version);
   return parts !== undefined && isAtLeast(parts, release);
 };
@@ -147,12 +153,19 @@ const supportsAdapters = (version: string): boolean =>
  * Names the failure that a build with an adapter has in an older Next.js and
  * not in a newer one. Without the adapter the same app builds, so the person
  * would look for a mistake of their own that is not there.
+ *
+ * The two failures are of releases that follow each other, so a version has
+ * at most one.
  * @param version - The version of the Next.js that the app uses.
  * @returns What to say beside a failed build, or undefined for a version
  *   without such a failure.
  */
-const knownFailureOf = (version: string): string | undefined =>
-  reaches(version, METADATA_FILES_RELEASE) ? undefined : METADATA_FILES_FAILURE;
+const knownFailureOf = (version: string): string | undefined => {
+  if (!reaches(version, METADATA_FILES_RELEASE)) {
+    return METADATA_FILES_FAILURE;
+  }
+  return reaches(version, STANDALONE_RELEASE) ? undefined : STANDALONE_FAILURE;
+};
 
 export { MINIMUM_NEXT_VERSION, knownFailureOf, locateNext, supportsAdapters };
 export type { NextInstall };

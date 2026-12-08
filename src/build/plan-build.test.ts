@@ -14,7 +14,7 @@ const CWD = path.resolve("work");
 // Creates the folder of an app whose Next.js has no failure of its own.
 const makeNewerProject = async (): Promise<string> => {
   const projectDir = await makeTempDir();
-  await installNext(projectDir, '{"version":"16.3.0"}');
+  await installNext(projectDir, '{"version":"16.3.5"}');
   return projectDir;
 };
 

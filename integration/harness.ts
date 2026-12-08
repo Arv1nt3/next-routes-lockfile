@@ -77,4 +77,19 @@ const runCli = async (
   return run;
 };
 
-export { REPOSITORY, fixtureDir, runCli, runNode };
+/**
+ * Asks which Next.js the fixtures are built with. CI builds them with every
+ * release since the oldest supported one, and a few of those have failures of
+ * their own.
+ * @returns Its version, such as `16.4.6`.
+ */
+const nextVersion = async (): Promise<string> => {
+  const run = await runNode([
+    "--print",
+    "require('next/package.json').version",
+  ]);
+  return run.stdout.trim();
+};
+
+export { REPOSITORY, fixtureDir, nextVersion, runCli, runNode };
+export type { Run };

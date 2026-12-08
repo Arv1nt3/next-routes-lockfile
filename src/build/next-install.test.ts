@@ -158,12 +158,28 @@ describe(knownFailureOf, () => {
     },
   );
 
-  it.each(["16.3.0", "16.3.8", "16.4.6", "17.0.0", "16.6.0-canary.9"])(
-    "names no failure for %s",
+  it.each(["16.3.0", "16.3.4", "16.3.5-canary.1"])(
+    "names the standalone build that %s cannot finish with an adapter",
     (version) => {
       expect.hasAssertions();
 
-      expect(knownFailureOf(version)).toBeUndefined();
+      expect(knownFailureOf(version)).toBe(
+        'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.',
+      );
     },
   );
+
+  it.each([
+    "16.3.5",
+    "16.3.8",
+    "16.3.10",
+    "16.4.0",
+    "16.4.6",
+    "17.0.0",
+    "16.6.0-canary.9",
+  ])("names no failure for %s", (version) => {
+    expect.hasAssertions();
+
+    expect(knownFailureOf(version)).toBeUndefined();
+  });
 });
