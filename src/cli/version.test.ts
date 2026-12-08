@@ -19,4 +19,24 @@ describe("the version", () => {
 
     expect(manifest).toMatchObject({ version: VERSION });
   });
+
+  it("is the version that the action runs", async () => {
+    expect.hasAssertions();
+
+    const actionFile = path.resolve(import.meta.dirname, "../../action.yml");
+
+    await expect(fs.readFile(actionFile, "utf8")).resolves.toContain(
+      `\n    default: next-routes-lockfile@${VERSION}\n`,
+    );
+  });
+
+  it("is the version of the action in the example of the README", async () => {
+    expect.hasAssertions();
+
+    const readmeFile = path.resolve(import.meta.dirname, "../../README.md");
+
+    await expect(fs.readFile(readmeFile, "utf8")).resolves.toContain(
+      `\n      - uses: Arv1nt3/next-routes-lockfile@v${VERSION}\n`,
+    );
+  });
 });

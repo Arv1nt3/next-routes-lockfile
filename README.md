@@ -97,7 +97,7 @@ A new route and a removed route fail the check in the same way, as `+ added` and
 
 On a terminal the result is in colour. In a pipe, a file or a CI log it is the same text without colour codes, and its first line starts with `✓` when the run passed and with `✗` when it did not. The `NO_COLOR` and `FORCE_COLOR` environment variables turn the colours off and on, as in other tools.
 
-In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. It writes a comment on the pull request only when you ask for it, with [`--comment`](#a-comment-on-the-pull-request).
+In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
 
 ## Usage
 
@@ -141,9 +141,9 @@ jobs:
 
 The step builds the app, so it needs the environment variables that your build needs.
 
-### A comment on the pull request
+### GitHub Action
 
-With `--comment`, `check` also writes its result as a comment on the pull request. The step needs the token of the job, and the job needs the permission to write to pull requests:
+The same check as an action, which can also write the result as a comment on the pull request:
 
 ```yaml
 jobs:
@@ -158,14 +158,24 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npx next-routes-lockfile check --comment
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - uses: Arv1nt3/next-routes-lockfile@v0.1.0
+        with:
+          comment: true
 ```
+
+| Input           | Meaning                                                                           |
+| --------------- | --------------------------------------------------------------------------------- |
+| `dir`           | The folder of the app, when it is not the root of the repository.                 |
+| `build-command` | The command that builds the app, when it is not `next build`.                     |
+| `comment`       | `true` to write the result as a comment on the pull request. Off by default.      |
+| `token`         | The token that the comment is written with. The default is the token of the job.  |
+| `package`       | The package that is run. The default is the version the action was released with. |
 
 The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there.
 
 A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
+
+Without the action, `--comment` does the same: `npx next-routes-lockfile check --comment`, with `GITHUB_TOKEN` in the environment of the step.
 
 ### Monorepos
 

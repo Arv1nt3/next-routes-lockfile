@@ -1,0 +1,55 @@
+name: next-routes-lockfile
+description: Fails when a route of a Next.js app renders differently than the committed next-routes.lock records.
+author: Alexandru Arvinte
+branding:
+  icon: lock
+  color: gray-dark
+
+inputs:
+  dir:
+    description: The folder of the app, when it is not the root of the repository.
+    default: ""
+  build-command:
+    description: The command that builds the app, when it is not `next build`.
+    default: ""
+  comment:
+    description: >-
+      Set to `true` to also write the result as a comment on the pull request.
+      The job then needs the permission `pull-requests: write`.
+    default: "false"
+  token:
+    description: The token that the comment is written with.
+    default: ${{ github.token }}
+  package:
+    description: >-
+      The package that is run, as npm names it. The default is the version
+      that this version of the action was released with.
+    default: next-routes-lockfile@0.1.0
+
+runs:
+  using: composite
+  steps:
+    - name: Check the routes
+      shell: bash
+      env:
+        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_DIR: ${{ inputs.dir }}
+        INPUT_PACKAGE: ${{ inputs.package }}
+        # Only a run that comments gets the token. The build of the app runs
+        # in this step too, and has no use for it.
+        INPUT_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
+      run: |
+        arguments=(check)
+        if [ -n "${INPUT_DIR}" ]; then
+          arguments+=(--dir "${INPUT_DIR}")
+        fi
+        if [ "${INPUT_COMMENT}" = "true" ]; then
+          arguments+=(--comment)
+          export GITHUB_TOKEN="${INPUT_TOKEN}"
+        fi
+        unset INPUT_TOKEN
+        if [ -n "${INPUT_BUILD_COMMAND}" ]; then
+          arguments+=(-- "${INPUT_BUILD_COMMAND}")
+        fi
+        npx --yes --package "${INPUT_PACKAGE}" next-routes-lockfile "${arguments[@]}"

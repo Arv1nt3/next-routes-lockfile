@@ -67,6 +67,43 @@ jobs:
       - run: npm ci
       - run: npm run test:unit
 
+  action:
+    name: Action
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      # The action runs the package from npm. Here it runs the package as
+      # this commit builds it.
+      - name: Pack the package
+        id: pack
+        run: echo "tarball=${RUNNER_TEMP}/$(npm pack --silent --pack-destination "${RUNNER_TEMP}" | tail -n 1)" >> "${GITHUB_OUTPUT}"
+      - name: Check an app whose routes match its lockfile
+        uses: ./
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.pack.outputs.tarball }}
+      - name: Check an app whose routes changed
+        id: changed
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/drift
+          package: ${{ steps.pack.outputs.tarball }}
+      - name: Expect the changed routes to have failed the step
+        run: test "${OUTCOME}" = "failure"
+        env:
+          OUTCOME: ${{ steps.changed.outcome }}
+
   next:
     name: Next.js ${{ matrix.next }}
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
