@@ -94,13 +94,14 @@ const pinnedNpm = (workflow: string): string =>
   NPM_PIN.exec(workflow)?.groups?.["version"] ?? "";
 
 describe("the npm version", () => {
-  it("is the same in package.json and in both workflows", async () => {
+  it("is the same in package.json, both workflows and CONTRIBUTING", async () => {
     expect.hasAssertions();
 
-    const [manifest, ci, release] = await Promise.all([
+    const [manifest, ci, release, contributing] = await Promise.all([
       readFile("package.json"),
       readFile(CI),
       readFile(RELEASE),
+      readFile("CONTRIBUTING.md"),
     ]);
     const version = pinnedNpm(ci);
 
@@ -110,5 +111,6 @@ describe("the npm version", () => {
       devEngines: { packageManager: { name: "npm", version } },
       packageManager: `npm@${version}`,
     });
+    expect(contributing).toContain(`\nnpm install --global npm@${version}\n`);
   });
 });

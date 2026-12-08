@@ -6,9 +6,10 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
-You need the Node.js version in [`.node-version`](.node-version) and the npm version in the `packageManager` field of `package.json`. npm refuses to install with another one.
+You need the Node.js version in [`.node-version`](.node-version) and the npm version in the `packageManager` field of `package.json`. Another npm version refuses every command in this folder, not only the install, so set it up first:
 
 ```sh
+npm install --global npm@12.2.3
 npm ci
 npm run check
 ```
@@ -85,7 +86,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
 - Every dependency is pinned to an exact version.
-- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json` and as `NPM_VERSION` in both workflows, and a test fails while the four differ.
+- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in both workflows and under [Setup](#setup), and a test fails while they differ.
 - Comments explain why, not what.
 - Every message that a user sees says what happened, why it matters and what to do next.
 
