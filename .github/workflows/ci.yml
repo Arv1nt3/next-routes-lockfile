@@ -8,21 +8,29 @@ on:
     # Every night, so that a new Next.js release that changes what a build
     # reports is noticed without waiting for the next pull request.
     - cron: "17 4 * * *"
+  # The release runs these same jobs before it publishes.
+  workflow_call:
 
 permissions: {}
 
+# A new push to a pull request ends the run of the push before it. Every other
+# run (a push to main, the nightly run, a release) has a group of its own, so
+# it is never cancelled and never waits for another.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NPM_VERSION: 12.2.3
   NEXT_TELEMETRY_DISABLED: "1"
 
+# The repository variable RUNS_ON names another runner for the Linux jobs.
+# Leave it unset while outside contributors can open pull requests: on a
+# self-hosted runner, a pull request from a fork that a maintainer approves
+# runs its code on that machine.
 jobs:
   check:
     name: Check (${{ matrix.name }})
-    # Set the repository variable RUNS_ON to use another runner.
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
@@ -67,6 +75,33 @@ jobs:
       - run: npm ci
       - run: npm run test:unit
 
+  oldest-node:
+    # The oldest Node.js that package.json lets the package run on. The tools
+    # of this repository need a newer one, so the package is built with the
+    # usual version, and only the integration tests, which run the built
+    # command, use the oldest.
+    name: Node.js 22.12.0
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.12.0
+      # Started without npm, which needs a newer Node.js itself.
+      - name: Run the integration tests
+        run: node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts
+
   action:
     name: Action
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
@@ -108,9 +143,10 @@ jobs:
     name: Next.js ${{ matrix.next }}
     runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
-    # A canary may break on purpose before it is released, so it reports and
-    # does not block.
-    continue-on-error: ${{ matrix.next == 'canary' }}
+    # A canary may break on purpose before it is released, so it does not
+    # block a pull request or a release. The nightly run is where it is
+    # watched: there it fails the run, and the failure is the notice.
+    continue-on-error: ${{ matrix.next == 'canary' && github.event_name != 'schedule' }}
     permissions:
       contents: read
     strategy:
@@ -138,14 +174,15 @@ jobs:
     # job only, so a job that is added or renamed above is covered without a
     # change to those rules.
     name: Required checks
-    needs: [check, windows, action, next]
+    needs: [check, windows, oldest-node, action, next]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      # The canary job never counts as failed here: it continues on error.
+      # Outside the nightly run the canary job never counts as failed here: it
+      # continues on error.
       - name: Fail unless every job above passed
         run: |
           echo "Results of the jobs above: ${RESULTS}"
