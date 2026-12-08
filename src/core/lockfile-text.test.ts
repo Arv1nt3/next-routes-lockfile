@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { openRoutesOf, parseLockfile } from "./lockfile.js";
 import { Buffer } from "node:buffer";
-import { parseLockfile } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -20,6 +20,13 @@ const home = {
   paths: undefined,
   revalidate: undefined,
   route: "/",
+};
+// A route whose line leaves the number of paths open.
+const news = {
+  mode: "static",
+  paths: "*",
+  revalidate: undefined,
+  route: "/news/[id]",
 };
 
 // What Node.js gives when it reads the bytes of text saved as UTF-16 as if
@@ -72,5 +79,77 @@ describe("parseLockfile text that is not UTF-8", () => {
       ok: true,
       routes: [{ ...home, route: "/\uFFFD" }],
     });
+  });
+});
+
+describe("parseLockfile line endings", () => {
+  it.each([
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+    ["a carriage return alone", "\r"],
+  ])("reads lines that end in %s", (_name, end) => {
+    expect.hasAssertions();
+
+    const text = [HEADER, "/ static", "/news/[id] static paths=*", ""].join(
+      end,
+    );
+
+    expect(parseLockfile(text)).toStrictEqual({
+      ok: true,
+      routes: [home, news],
+    });
+  });
+
+  it.each([
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+    ["a carriage return alone", "\r"],
+  ])("counts lines that end in %s as an editor does", (_name, end) => {
+    expect.hasAssertions();
+
+    const text = [HEADER, "/ static", "/about cached", ""].join(end);
+
+    expect(parseLockfile(text)).toMatchObject({ problem: { line: 3 } });
+  });
+});
+
+describe("parseLockfile blanks at the end of a line", () => {
+  it("reads each line without its spaces and tabs at the end", () => {
+    expect.hasAssertions();
+
+    const text = [
+      `${HEADER} `,
+      "/ static\t",
+      "/news/[id] static paths=* \t",
+      "",
+    ];
+
+    expect(parseLockfile(text.join("\n"))).toStrictEqual({
+      ok: true,
+      routes: [home, news],
+    });
+  });
+
+  it("reads a line of blanks between two routes as an empty line", () => {
+    expect.hasAssertions();
+
+    const text = [HEADER, "/ static", " \t ", "/news/[id] static paths=*", ""];
+
+    expect(parseLockfile(text.join("\n"))).toStrictEqual({
+      ok: true,
+      routes: [home, news],
+    });
+  });
+});
+
+describe("openRoutesOf on text that an editor changed", () => {
+  it("finds a star with blanks after it, on lines that end in a carriage return", () => {
+    expect.hasAssertions();
+
+    const text = [HEADER, "/ static", "/news/[id] static paths=* ", ""].join(
+      "\r",
+    );
+
+    expect(openRoutesOf(text)).toStrictEqual([news]);
   });
 });

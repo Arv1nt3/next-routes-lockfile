@@ -9,21 +9,23 @@ const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
 
 describe("parseLockfile header problems", () => {
-  it.each(["/ static\n", "", "# next-routes-lock format 1\n/ static\n"])(
-    "rejects %j, which does not start with the header",
-    (text) => {
-      expect.hasAssertions();
+  it.each([
+    "/ static\n",
+    "",
+    "# next-routes-lock format 1\n/ static\n",
+    "# next-routes-lockfile format \n",
+  ])("rejects %j, which does not start with the header", (text) => {
+    expect.hasAssertions();
 
-      expect(parseLockfile(text)).toStrictEqual({
-        ok: false,
-        problem: {
-          line: 1,
-          newerFormat: false,
-          reason: `expected the first line to be "${HEADER}"`,
-        },
-      });
-    },
-  );
+    expect(parseLockfile(text)).toStrictEqual({
+      ok: false,
+      problem: {
+        line: 1,
+        newerFormat: false,
+        reason: `expected the first line to be "${HEADER}"`,
+      },
+    });
+  });
 });
 
 describe("parseLockfile formats", () => {
@@ -43,7 +45,7 @@ describe("parseLockfile formats", () => {
     });
   });
 
-  it.each(["0", "01", "one", ""])(
+  it.each(["0", "01", "one"])(
     "rejects the format %j without taking it for a newer one",
     (format) => {
       expect.hasAssertions();
@@ -65,10 +67,10 @@ describe("parseLockfile formats", () => {
     expect.hasAssertions();
 
     expect(
-      parseLockfile("# next-routes-lockfile format 1\rhidden\n"),
+      parseLockfile("# next-routes-lockfile format 1\thidden\n"),
     ).toMatchObject({
       problem: {
-        reason: String.raw`unsupported lockfile format "1\rhidden"; this version of next-routes-lockfile reads format 1`,
+        reason: String.raw`unsupported lockfile format "1\thidden"; this version of next-routes-lockfile reads format 1`,
       },
     });
   });

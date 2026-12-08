@@ -65,7 +65,13 @@ const REPLACEMENT_CHARACTER = "\uFFFD";
 const NUL = "\u0000";
 const NOT_UTF8 =
   "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
-const LINE_BREAK = /\r?\n/u;
+// Git may rewrite line endings on checkout, and old Mac editors end a line in
+// a carriage return alone.
+const LINE_BREAK = /\r\n|\r|\n/u;
+// An editor may leave blanks at the end of a line, where nobody sees them.
+// The last field of a line never ends in one, since a route is written with
+// its white space encoded.
+const TRAILING_BLANKS = /[ \t]+$/u;
 const WHITESPACE = /\s/gu;
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
@@ -225,11 +231,14 @@ const withoutByteOrderMark = (text: string): string =>
 
 // The lines of a lockfile as an editor shows them.
 const linesOf = (text: string): string[] =>
-  withoutByteOrderMark(text).split(LINE_BREAK);
+  withoutByteOrderMark(text)
+    .split(LINE_BREAK)
+    .map((line) => line.replace(TRAILING_BLANKS, ""));
 
 /**
- * Reads lockfile text. Accepts LF and CRLF line endings, since Git may rewrite
- * them on checkout, and a UTF-8 byte order mark, which some editors write.
+ * Reads lockfile text. Accepts LF, CRLF and CR line endings, blanks at the end
+ * of a line, and a UTF-8 byte order mark: what editors and Git may change in a
+ * file without anyone seeing it.
  * @param text - The content of a lockfile.
  * @returns The routes, or the first problem found.
  */
