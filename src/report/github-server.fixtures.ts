@@ -62,4 +62,20 @@ const startLocalGitHub = async (): Promise<LocalGitHub> => {
   };
 };
 
-export { startLocalGitHub };
+/**
+ * Gives an address on this machine that nothing listens at: the one of a
+ * server that has stopped.
+ * @returns The address.
+ */
+const addressOfNothing = async (): Promise<string> => {
+  const server = createServer();
+  server.listen(0, LOOPBACK);
+  await once(server, "listening");
+  const address = server.address();
+  ok(isRecord(address));
+  server.close();
+  await once(server, "close");
+  return `http://${LOOPBACK}:${String(address.port)}`;
+};
+
+export { addressOfNothing, startLocalGitHub };

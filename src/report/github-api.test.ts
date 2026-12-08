@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+  addressOfNothing,
+  startLocalGitHub,
+} from "./github-server.fixtures.js";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { callGitHub } from "./github-api.js";
-import { startLocalGitHub } from "./github-server.fixtures.js";
+import { reasonOf } from "../shared/errors.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -8,6 +12,9 @@ const OK = 200;
 const CREATED = 201;
 const BAD_GATEWAY = 502;
 const TOKEN = "token-of-the-job";
+// How long a request may wait for its answer, and a wait that a test can afford.
+const TEN_SECONDS = 10_000;
+const SOON = 50;
 
 describe(callGitHub, () => {
   it("reads with the token and gives the JSON of the answer", async () => {
@@ -78,5 +85,39 @@ describe("callGitHub with an answer that is not JSON", () => {
 
     expect(answer).toStrictEqual({ body: undefined, status: BAD_GATEWAY });
     await expect(request).resolves.toMatchObject({ method: "GET" });
+  });
+});
+
+describe("callGitHub with a request that gets no answer", () => {
+  it("is rejected with the reason in its cause when nothing listens", async () => {
+    expect.hasAssertions();
+
+    const call = callGitHub({
+      method: "GET",
+      token: TOKEN,
+      url: await addressOfNothing(),
+    });
+    const failure: unknown = await call.catch((error: unknown) => error);
+
+    expect(reasonOf(failure)).toMatch(
+      /^fetch failed: connect ECONNREFUSED 127\.0\.0\.1:\d+$/u,
+    );
+  });
+
+  it("stops waiting for a GitHub that does not answer", async () => {
+    expect.hasAssertions();
+
+    // The server takes the request and never answers it.
+    const github = await startLocalGitHub();
+    const soon = AbortSignal.timeout(SOON);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(soon);
+    onTestFinished(() => {
+      timeout.mockRestore();
+    });
+
+    await expect(
+      callGitHub({ method: "GET", token: TOKEN, url: github.url }),
+    ).rejects.toThrow("The operation was aborted due to timeout");
+    expect(timeout).toHaveBeenCalledWith(TEN_SECONDS);
   });
 });

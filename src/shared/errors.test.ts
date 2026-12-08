@@ -3,6 +3,9 @@ import { messageOf, reasonOf } from "./errors.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
+// Node.js gives an error for several failed attempts no message of its own.
+const NO_MESSAGE = "";
+
 describe(messageOf, () => {
   it("gives the message of an error", () => {
     expect.hasAssertions();
@@ -39,5 +42,33 @@ describe(reasonOf, () => {
     expect.hasAssertions();
 
     expect(reasonOf("out of memory")).toBe("out of memory");
+  });
+});
+
+describe("reasonOf an error that stands for several", () => {
+  it("gives the reason of each one when it has no message of its own", () => {
+    expect.hasAssertions();
+
+    // What a request reports when no address of its host answered.
+    const refused = new AggregateError(
+      [
+        new Error("connect ECONNREFUSED ::1:443"),
+        new Error("connect ECONNREFUSED 127.0.0.1:443"),
+      ],
+      NO_MESSAGE,
+    );
+    const error = new TypeError("fetch failed", { cause: refused });
+
+    expect(reasonOf(error)).toBe(
+      "fetch failed: connect ECONNREFUSED ::1:443, connect ECONNREFUSED 127.0.0.1:443",
+    );
+  });
+
+  it("gives its message when it has one", () => {
+    expect.hasAssertions();
+
+    const error = new AggregateError([new Error("first")], "two things failed");
+
+    expect(reasonOf(error)).toBe("two things failed");
   });
 });
