@@ -1,4 +1,5 @@
 import type { Finding, Report } from "./report.js";
+import type { Place } from "./markdown.js";
 import type { System } from "../cli/system.js";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -84,19 +85,22 @@ const warningOf = (text: string): string =>
   `::warning title=next-routes-lockfile::${escapeMessage(text)}\n`;
 
 /**
- * Gives the path of a lockfile as GitHub knows it: from the root of the
- * repository. That is not where the command ran when a job sets a working
- * directory.
+ * Gives the paths of a lockfile and of the folder the command ran in as
+ * GitHub knows them: from the root of the repository. That is not where the
+ * command ran when a job sets a working directory.
  * @param lockfile - Absolute path of the lockfile.
  * @param system - Where the command line runs.
- * @returns The path inside the repository, with forward slashes.
+ * @returns The paths inside the repository, with forward slashes.
  */
-const repositoryPathOf = (
+const repositoryPlaceOf = (
   lockfile: string,
   system: Pick<System, "cwd" | "environment">,
-): string => {
+): Place => {
   const root = system.environment["GITHUB_WORKSPACE"] ?? system.cwd;
-  return toPosix(path.relative(root, lockfile));
+  return {
+    file: toPosix(path.relative(root, lockfile)),
+    folder: toPosix(path.relative(root, system.cwd)),
+  };
 };
 
 // The check has its result by now, and the summary only shows it. A summary
@@ -129,18 +133,18 @@ const publishToGitHub = async (
   system: System,
 ): Promise<void> => {
   const { environment } = system;
-  const file = repositoryPathOf(lockfile, system);
+  const place = repositoryPlaceOf(lockfile, system);
   if (environment["GITHUB_ACTIONS"] === "true") {
-    system.stderr.write(annotate(report, file));
+    system.stderr.write(annotate(report, place.file));
   }
   const summaryFile = settingOf(environment, "GITHUB_STEP_SUMMARY");
   if (summaryFile !== undefined) {
     await addToSummary(
       summaryFile,
-      summarize(report, file, SUMMARY_ROOM),
+      summarize(report, place, SUMMARY_ROOM),
       system,
     );
   }
 };
 
-export { annotate, publishToGitHub, repositoryPathOf, warningOf };
+export { annotate, publishToGitHub, repositoryPlaceOf, warningOf };

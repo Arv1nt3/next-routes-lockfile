@@ -11,6 +11,7 @@ import { summarize } from "./markdown.js";
 vi.setConfig({ testTimeout: 1000 });
 
 const FILE = "next-routes.lock";
+const AT_ROOT = { file: FILE, folder: "" };
 const HEADING = "### next-routes-lockfile: <code>next-routes&#46;lock</code>";
 // More than any report of these tests needs.
 const ROOMY = Number.MAX_SAFE_INTEGER;
@@ -40,7 +41,7 @@ const reportOfAdded = (routes: readonly string[]): Report =>
 const THREE = reportOfAdded(["/a", "/b", "/c"]);
 const ROW_SIZE = sizeOf(rowOf("/a")) + LINE_BREAK;
 // The size of the report without a row and without its prompt.
-const FRAME_SIZE = sizeOf(summarize(THREE, FILE, 0));
+const FRAME_SIZE = sizeOf(summarize(THREE, AT_ROOT, 0));
 const ROOM_FOR_TWO =
   FRAME_SIZE + sizeOf(TABLE_HEAD) + SECTION_BREAK + TWO_ROWS * ROW_SIZE;
 
@@ -48,7 +49,7 @@ describe(summarize, () => {
   it("shows the changes as a table with the command to accept them", () => {
     expect.hasAssertions();
 
-    expect(summarize(DRIFT_REPORT, FILE, ROOMY)).toBe(
+    expect(summarize(DRIFT_REPORT, AT_ROOT, ROOMY)).toBe(
       `${joinSections([
         HEADING,
         "**✗ next-routes&#46;lock does not match this build&#58; 3 routes differ&#46;**",
@@ -79,7 +80,7 @@ describe(summarize, () => {
     expect.hasAssertions();
 
     // The blank line at the end keeps the heading of a next report apart.
-    expect(summarize(MATCH_REPORT, FILE, ROOMY)).toBe(
+    expect(summarize(MATCH_REPORT, AT_ROOT, ROOMY)).toBe(
       `${HEADING}\n\n**✓ next-routes&#46;lock matches this build &#40;2 routes&#41;&#46;**\n\n`,
     );
   });
@@ -92,7 +93,7 @@ describe(summarize, () => {
       headline: "The build <failed>.",
     });
 
-    expect(summarize(report, FILE, ROOMY)).toBe(
+    expect(summarize(report, AT_ROOT, ROOMY)).toBe(
       `${HEADING}\n\n**✗ The build &#60;failed&#62;&#46;**\n\nFix the build and run this again.\n\n`,
     );
   });
@@ -103,7 +104,7 @@ describe("summarize with text that Markdown would read as syntax", () => {
     expect.hasAssertions();
 
     const report = reportOfAdded(["/a|b`<i>*_@c", "/😀"]);
-    const summary = summarize(report, FILE, ROOMY);
+    const summary = summarize(report, AT_ROOT, ROOMY);
 
     expect(summary).toContain(
       `${rowOf("/a&#124;b&#96;&#60;i&#62;&#42;&#95;&#64;c")}\n`,
@@ -114,7 +115,13 @@ describe("summarize with text that Markdown would read as syntax", () => {
   it("names the lockfile by the path it was given", () => {
     expect.hasAssertions();
 
-    expect(summarize(MATCH_REPORT, "apps/web/next-routes.lock", ROOMY)).toMatch(
+    expect(
+      summarize(
+        MATCH_REPORT,
+        { file: "apps/web/next-routes.lock", folder: "" },
+        ROOMY,
+      ),
+    ).toMatch(
       /^### next-routes-lockfile: <code>apps\/web\/next-routes&#46;lock<\/code>\n\n/u,
     );
   });
@@ -123,7 +130,7 @@ describe("summarize with text that Markdown would read as syntax", () => {
     expect.hasAssertions();
 
     const accept = "npx next-routes-lockfile update -- 'echo ```'";
-    const summary = summarize({ ...DRIFT_REPORT, accept }, FILE, ROOMY);
+    const summary = summarize({ ...DRIFT_REPORT, accept }, AT_ROOT, ROOMY);
 
     expect(summary).toContain(`\n\n\`\`\`\`sh\n${accept}\n\`\`\`\`\n\n`);
     expect(summary).toContain("\n\n````text\n`next-routes-lockfile check`");
@@ -135,17 +142,17 @@ describe("summarize for a place that takes only so much", () => {
   it("gives the whole report when it is exactly as long as allowed", () => {
     expect.hasAssertions();
 
-    const whole = summarize(THREE, FILE, ROOMY);
+    const whole = summarize(THREE, AT_ROOT, ROOMY);
 
     expect(whole).toContain("<summary>Prompt for a coding agent</summary>");
-    expect(summarize(THREE, FILE, sizeOf(whole))).toBe(whole);
+    expect(summarize(THREE, AT_ROOT, sizeOf(whole))).toBe(whole);
   });
 
   it("leaves out the prompt first", () => {
     expect.hasAssertions();
 
-    const whole = summarize(THREE, FILE, ROOMY);
-    const shorter = summarize(THREE, FILE, sizeOf(whole) - LINE_BREAK);
+    const whole = summarize(THREE, AT_ROOT, ROOMY);
+    const shorter = summarize(THREE, AT_ROOT, sizeOf(whole) - LINE_BREAK);
 
     expect(shorter).not.toContain("Prompt for a coding agent");
     expect(shorter).not.toContain("too long");
@@ -157,7 +164,7 @@ describe("summarize for a place that takes only so much", () => {
   it("then shows the rows that fit and says how many it left out", () => {
     expect.hasAssertions();
 
-    const summary = summarize(THREE, FILE, ROOM_FOR_TWO);
+    const summary = summarize(THREE, AT_ROOT, ROOM_FOR_TWO);
 
     expect(sizeOf(summary)).toBeLessThanOrEqual(ROOM_FOR_TWO);
     expect(summary).toContain(
@@ -169,7 +176,7 @@ describe("summarize for a place that takes only so much", () => {
   it("leaves out a row that is one byte too long", () => {
     expect.hasAssertions();
 
-    const summary = summarize(THREE, FILE, ROOM_FOR_TWO - LINE_BREAK);
+    const summary = summarize(THREE, AT_ROOT, ROOM_FOR_TWO - LINE_BREAK);
 
     expect(summary).toContain(
       `${[TABLE_HEAD, rowOf("/a")].join("\n")}\n\nThis report is too long for GitHub, so it leaves out 2 routes.`,
@@ -180,7 +187,7 @@ describe("summarize for a place that takes only so much", () => {
   it("shows no table when not one row fits", () => {
     expect.hasAssertions();
 
-    const summary = summarize(THREE, FILE, 0);
+    const summary = summarize(THREE, AT_ROOT, 0);
 
     expect(summary).toContain("so it leaves out 3 routes.");
     expect(summary).not.toContain("| Change |");

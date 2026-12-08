@@ -25,6 +25,7 @@ const SUMMARY_ROOM = 1_048_576;
 const MANY_ROUTES = 30_000;
 // The lockfile of the job, from the root of its repository.
 const FILE = "apps/web/next-routes.lock";
+const PLACE = { file: FILE, folder: "apps/web" };
 
 // A job for an app in a folder of its repository. Its summary goes to a file
 // of its own, as in GitHub Actions.
@@ -52,8 +53,8 @@ describe("publishToGitHub with a summary of the job", () => {
     await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
 
     await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(
-      summarize(MATCH_REPORT, FILE, SUMMARY_ROOM) +
-        summarize(DRIFT_REPORT, FILE, SUMMARY_ROOM),
+      summarize(MATCH_REPORT, PLACE, SUMMARY_ROOM) +
+        summarize(DRIFT_REPORT, PLACE, SUMMARY_ROOM),
     );
     expect(job.recorded.errors()).toBe("");
   });
@@ -82,7 +83,7 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
 
     expect(size).toBeLessThanOrEqual(SUMMARY_ROOM);
     await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(
-      summarize(report, FILE, SUMMARY_ROOM),
+      summarize(report, PLACE, SUMMARY_ROOM),
     );
   });
 

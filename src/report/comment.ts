@@ -1,9 +1,10 @@
 import { cannotComment, destinationOf } from "./destination.js";
 import { isList, isRecord } from "../shared/guards.js";
-import { repositoryPathOf, warningOf } from "./github.js";
+import { repositoryPlaceOf, warningOf } from "./github.js";
 import { Buffer } from "node:buffer";
 import type { Destination } from "./destination.js";
 import type { GitHubAnswer } from "./github-api.js";
+import type { Place } from "./markdown.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
 import { messageOf } from "../shared/errors.js";
@@ -106,24 +107,28 @@ const findComment = async (
 };
 
 // The comment: the mark, then as much of the report as GitHub takes.
-const commentOf = (report: Report, file: string): string => {
-  const start = `${markerOf(file)}${LINE_BREAK}`;
+const commentOf = (report: Report, place: Place): string => {
+  const start = `${markerOf(place.file)}${LINE_BREAK}`;
   const room = COMMENT_ROOM - Buffer.byteLength(start);
-  return `${start}${summarize(report, file, room)}`;
+  return `${start}${summarize(report, place, room)}`;
 };
 
 const writeComment = async (
   report: Report,
-  file: string,
+  place: Place,
   destination: Destination,
 ): Promise<void> => {
   const { pull, repository, token } = destination;
-  const existing = await findComment(destination, markerOf(file), FIRST_PAGE);
+  const existing = await findComment(
+    destination,
+    markerOf(place.file),
+    FIRST_PAGE,
+  );
   if (existing === undefined && report.status === "ok") {
     // Nothing differs, and no earlier comment says otherwise.
     return;
   }
-  const json = { body: commentOf(report, file) };
+  const json = { body: commentOf(report, place) };
   const answer = await destination.call(
     existing === undefined
       ? {
@@ -145,11 +150,11 @@ const writeComment = async (
 // Gives what kept the comment from being written, if anything did.
 const attemptComment = async (
   report: Report,
-  file: string,
+  place: Place,
   destination: Destination,
 ): Promise<string | undefined> => {
   try {
-    await writeComment(report, file, destination);
+    await writeComment(report, place, destination);
     return undefined;
   } catch (error) {
     return messageOf(error);
@@ -179,7 +184,7 @@ const commentOnPullRequest = async (
   }
   const problem = await attemptComment(
     report,
-    repositoryPathOf(lockfile, system),
+    repositoryPlaceOf(lockfile, system),
     destination,
   );
   if (problem !== undefined) {

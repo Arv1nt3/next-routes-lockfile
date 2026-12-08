@@ -25,7 +25,7 @@ describe("commentOnPullRequest with more routes than a comment holds", () => {
     expect(Buffer.byteLength(comment)).toBeLessThanOrEqual(COMMENT_ROOM);
     // The mark counts too: without it, one more row would fit.
     expect(comment).toBe(
-      `${MARK}${summarize(report, "next-routes.lock", COMMENT_ROOM - Buffer.byteLength(MARK))}`,
+      `${MARK}${summarize(report, { file: "next-routes.lock", folder: "" }, COMMENT_ROOM - Buffer.byteLength(MARK))}`,
     );
     expect(comment).toContain("This report is too long for GitHub");
     expect(recorded.errors()).toBe("");

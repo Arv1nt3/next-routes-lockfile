@@ -109,6 +109,14 @@ const promptBlock = (prompt: string): string =>
 const leftOutNote = (routes: number): string =>
   `This report is too long for GitHub, so it leaves out ${countOf(routes, "route")}. The output of the command lists every route that differs.`;
 
+/** Where the report is about, as paths from the root of the repository. */
+interface Place {
+  /** The lockfile. */
+  readonly file: string;
+  /** The folder the command ran in; empty for the root. */
+  readonly folder: string;
+}
+
 // What a summary shows of its report. The rows and the prompt are the parts
 // that grow with the app, so they are the parts that can be left out.
 interface Shown {
@@ -118,15 +126,36 @@ interface Shown {
   readonly rows: readonly string[];
 }
 
-const compose = (report: Report, file: string, shown: Shown): string => {
+// The headline names the lockfile from where the command ran. A summary and
+// a comment are read in the repository, so they name it from its root, as
+// their heading does.
+const headlineIn = (report: Report, file: string): string =>
+  headlineOf(
+    report.status,
+    report.headline.replace(report.lockfile, () => file),
+    plainly,
+  );
+
+// Someone who copies the command from a comment runs it at the root of the
+// repository, unless the comment says where the job ran it.
+const acceptBlock = (accept: string, folder: string): string => {
+  const block = fenced(accept, "sh");
+  return folder === ""
+    ? block
+    : `Run it in ${code(folder)}:${SECTION_BREAK}${block}`;
+};
+
+const compose = (report: Report, place: Place, shown: Shown): string => {
   const { leftOut, prompt, rows } = shown;
   const sections = joinSections([
-    `### next-routes-lockfile: ${code(file)}`,
-    `**${escapeMarkdown(headlineOf(report.status, report.headline, plainly))}**`,
+    `### next-routes-lockfile: ${code(place.file)}`,
+    `**${escapeMarkdown(headlineIn(report, place.file))}**`,
     rows.length > 0 ? [TABLE_HEAD, ...rows].join(LINE_BREAK) : NOTHING,
     leftOut > 0 ? leftOutNote(leftOut) : NOTHING,
     report.detail === undefined ? undefined : unwrap(report.detail),
-    report.accept === undefined ? undefined : fenced(report.accept, "sh"),
+    report.accept === undefined
+      ? undefined
+      : acceptBlock(report.accept, place.folder),
     prompt === undefined ? undefined : promptBlock(prompt),
   ]);
   // The blank line at the end keeps a report that is added after this one,
@@ -155,13 +184,13 @@ const countFitting = (rows: readonly string[], room: number): number => {
  * long loses its prompt first, then the rows that do not fit, and says how
  * many it left out.
  * @param report - The report.
- * @param file - Path of the lockfile inside the repository.
+ * @param place - Where the report is about, in the repository.
  * @param room - The size in bytes that the Markdown may have.
  * @returns The Markdown.
  */
-const summarize = (report: Report, file: string, room: number): string => {
+const summarize = (report: Report, place: Place, room: number): string => {
   const rows = rowsOf(report.diff);
-  const whole = compose(report, file, {
+  const whole = compose(report, place, {
     leftOut: 0,
     prompt: renderPrompt(report),
     rows,
@@ -169,7 +198,7 @@ const summarize = (report: Report, file: string, room: number): string => {
   if (sizeOf(whole) <= room) {
     return whole;
   }
-  const frame = compose(report, file, {
+  const frame = compose(report, place, {
     leftOut: rows.length,
     prompt: undefined,
     rows: [],
@@ -178,7 +207,7 @@ const summarize = (report: Report, file: string, room: number): string => {
     rows,
     room - sizeOf(frame) - TABLE_HEAD.length - SECTION_BREAK.length,
   );
-  return compose(report, file, {
+  return compose(report, place, {
     leftOut: rows.length - fitting,
     prompt: undefined,
     rows: rows.slice(0, fitting),
@@ -186,3 +215,4 @@ const summarize = (report: Report, file: string, room: number): string => {
 };
 
 export { summarize };
+export type { Place };

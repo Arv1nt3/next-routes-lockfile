@@ -31,7 +31,7 @@ const OLD = `${MARKER}\nold`;
 const ROOMY = Number.MAX_SAFE_INTEGER;
 
 const summaryOf = (report: Report): string =>
-  summarize(report, "next-routes.lock", ROOMY);
+  summarize(report, { file: "next-routes.lock", folder: "" }, ROOMY);
 const COMMENTS = "https://api.github.com/repos/acme/shop/issues/7/comments";
 const PAGE_SIZE = 100;
 const LAST_PAGE = 10;

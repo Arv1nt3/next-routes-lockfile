@@ -6,6 +6,7 @@ import { summarize } from "./markdown.js";
 vi.setConfig({ testTimeout: 1000 });
 
 const FILE = "next-routes.lock";
+const AT_ROOT = { file: FILE, folder: "" };
 // More than any report of these tests needs.
 const ROOMY = Number.MAX_SAFE_INTEGER;
 
@@ -13,7 +14,7 @@ const ROOMY = Number.MAX_SAFE_INTEGER;
 const detailIn = (detail: string): string => {
   const summary = summarize(
     failureReport(SUBJECT, { detail, headline: "Failed." }),
-    FILE,
+    AT_ROOT,
     ROOMY,
   );
   return summary.slice(summary.indexOf("**\n\n") + "**\n\n".length);
