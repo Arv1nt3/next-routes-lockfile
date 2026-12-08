@@ -6,6 +6,7 @@ import {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  settingOf,
 } from "../shared/environment.js";
 import type { BuildCommand, RunBuild } from "./run-build.js";
 import { failed, succeeded } from "./attempt.js";
@@ -108,7 +109,10 @@ const recordBuild = async (
       [COMMENT_TOKEN_VARIABLE]: undefined,
       // An adapter that was already set this way keeps running: the adapter
       // of next-routes-lockfile loads it and hands every hook on to it.
-      [INNER_ADAPTER_VARIABLE]: session.environment[ADAPTER_PATH_VARIABLE],
+      [INNER_ADAPTER_VARIABLE]: settingOf(
+        session.environment,
+        ADAPTER_PATH_VARIABLE,
+      ),
       [PROJECT_DIR_VARIABLE]: session.projectDir,
       [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
     });

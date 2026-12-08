@@ -1,4 +1,5 @@
 import {
+  INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
@@ -122,6 +123,23 @@ describe("loadAdapter recording", () => {
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
       "# next-routes-lockfile format 1\n/news dynamic\n",
+    );
+  });
+});
+
+describe("loadAdapter without another adapter", () => {
+  it("takes an empty path of another adapter for none", async () => {
+    expect.hasAssertions();
+
+    const run = await startRun();
+    const adapter = await loadAdapter({
+      ...run.environment,
+      [INNER_ADAPTER_VARIABLE]: "",
+    });
+    await adapter.onBuildComplete(run.context);
+
+    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+      HOME_PAGE_SNAPSHOT,
     );
   });
 });

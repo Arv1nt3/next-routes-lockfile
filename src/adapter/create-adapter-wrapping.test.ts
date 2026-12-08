@@ -3,8 +3,8 @@ import {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
 } from "../shared/environment.js";
+import { assert, describe, expect, it, vi } from "vitest";
 import { buildOf, functionsOf } from "../core/classify.fixtures.js";
-import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "./create-adapter.js";
 import type { BuildContext } from "./record-routes.js";
 import fs from "node:fs/promises";
@@ -51,6 +51,43 @@ const COPYING_ADAPTER = `
       );
     },
   };
+`;
+
+// Keeps what it did in a private field, which only the instance itself can
+// reach, and has its name from its class.
+const CLASS_ADAPTER = `
+  import fs from "node:fs/promises";
+  import path from "node:path";
+
+  class Adapter {
+    #calls = [];
+
+    get name() {
+      return "class-adapter";
+    }
+
+    modifyConfig(config) {
+      this.#calls.push("modifyConfig");
+      return config;
+    }
+
+    async onBuildComplete(context) {
+      this.#calls.push("onBuildComplete");
+      await fs.writeFile(
+        path.join(context.projectDir, "calls"),
+        this.#calls.join(" "),
+      );
+    }
+  }
+
+  export default new Adapter();
+`;
+
+const FROZEN_ADAPTER = `
+  export default Object.freeze({
+    name: "frozen-adapter",
+    onBuildComplete: () => Promise.reject(new Error("the frozen hook ran")),
+  });
 `;
 
 const FAILING_ADAPTER = `
@@ -127,6 +164,39 @@ describe("loadAdapter around another adapter", () => {
     const inner = { ...moduleOf(COPYING_ADAPTER), specifier: "./missing.mjs" };
 
     await expect(wrapProject(inner)).rejects.toThrow("Cannot find module");
+  });
+});
+
+describe("loadAdapter around an adapter that is more than a plain object", () => {
+  it("runs the hooks of an instance of a class as that instance", async () => {
+    expect.hasAssertions();
+
+    const { adapter, context, projectDir } = await wrapProject(
+      moduleOf(CLASS_ADAPTER),
+    );
+    const config = { reactStrictMode: true };
+    const { modifyConfig } = adapter;
+    assert(typeof modifyConfig === "function");
+    // Next.js calls a hook as a method of the adapter it loaded.
+    const modified: unknown = Reflect.apply(modifyConfig, adapter, [config]);
+    await adapter.onBuildComplete(context);
+
+    expect(adapter["name"]).toBe("class-adapter");
+    expect(modified).toBe(config);
+    await expect(
+      fs.readFile(path.join(projectDir, "calls"), "utf8"),
+    ).resolves.toBe("modifyConfig onBuildComplete");
+  });
+
+  it("wraps an adapter that is frozen", async () => {
+    expect.hasAssertions();
+
+    const { adapter, context } = await wrapProject(moduleOf(FROZEN_ADAPTER));
+
+    expect(adapter["name"]).toBe("frozen-adapter");
+    await expect(adapter.onBuildComplete(context)).rejects.toThrow(
+      "the frozen hook ran",
+    );
   });
 });
 

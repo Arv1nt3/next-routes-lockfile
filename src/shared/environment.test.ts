@@ -1,5 +1,6 @@
-import { ADAPTER_PATH, failureFileOf } from "./environment.js";
+import { ADAPTER_PATH, failureFileOf, settingOf } from "./environment.js";
 import { describe, expect, it, vi } from "vitest";
+import type { Environment } from "./environment.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 1000 });
@@ -12,6 +13,23 @@ describe("the adapter path", () => {
 
     expect(ADAPTER_PATH).toBe(path.join(entryPoints, "adapter.js"));
   });
+});
+
+describe(settingOf, () => {
+  it("reads a variable that is set", () => {
+    expect.hasAssertions();
+
+    expect(settingOf({ NAME: "value" }, "NAME")).toBe("value");
+  });
+
+  it.each<Environment>([{}, { NAME: "" }, { NAME: undefined }])(
+    "takes NAME in %o for not set",
+    (environment) => {
+      expect.hasAssertions();
+
+      expect(settingOf(environment, "NAME")).toBeUndefined();
+    },
+  );
 });
 
 describe(failureFileOf, () => {

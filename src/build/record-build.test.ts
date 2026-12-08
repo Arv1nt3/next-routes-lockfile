@@ -85,6 +85,19 @@ describe(recordBuild, () => {
     });
   });
 
+  it("takes an empty NEXT_ADAPTER_PATH for no adapter, as Next.js does", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      NEXT_ADAPTER_PATH: "",
+    });
+
+    expect(seen).toMatchObject({
+      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: undefined,
+    });
+  });
+
   it("starts the build without the token that writes the comment", async () => {
     expect.hasAssertions();
 

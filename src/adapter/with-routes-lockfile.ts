@@ -20,10 +20,13 @@ interface AdapterConfig {
  * runs, and that adapter hands every hook on to yours. In any other build the
  * config is returned untouched.
  * @example
- * // next.config.ts
+ * // next.config.mjs
+ * import { fileURLToPath } from "node:url";
  * import { withRoutesLockfile } from "next-routes-lockfile";
  *
- * export default withRoutesLockfile({ adapterPath: require.resolve("../adapter.js") });
+ * export default withRoutesLockfile({
+ *   adapterPath: fileURLToPath(new URL("./my-adapter.mjs", import.meta.url)),
+ * });
  * @param config - The Next.js config.
  * @returns The config to export.
  */

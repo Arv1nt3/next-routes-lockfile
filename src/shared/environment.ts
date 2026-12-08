@@ -31,6 +31,22 @@ const SNAPSHOT_FILE_VARIABLE = "NEXT_ROUTES_LOCKFILE_SNAPSHOT";
 const ADAPTER_PATH: string = path.join(import.meta.dirname, "..", "adapter.js");
 
 /**
+ * Reads a variable, taking an empty one for one that is not set. Next.js
+ * reads `NEXT_ADAPTER_PATH` that way, and a tool that wraps the adapter of a
+ * project has to agree with it on whether there is one.
+ * @param environment - The environment variables.
+ * @param variable - The name of the variable.
+ * @returns Its value, or undefined when it is empty or not set.
+ */
+const settingOf = (
+  environment: Environment,
+  variable: string,
+): string | undefined => {
+  const value = environment[variable];
+  return value === "" ? undefined : value;
+};
+
+/**
  * Names the file that explains why a snapshot could not be written.
  * @param snapshotFile - The file the snapshot was meant for.
  * @returns The path of the file beside it.
@@ -45,5 +61,6 @@ export {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  settingOf,
 };
 export type { Environment };
