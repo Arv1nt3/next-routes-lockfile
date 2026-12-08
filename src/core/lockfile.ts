@@ -170,6 +170,23 @@ const rejected = (reason: string): LineReading => ({ ok: false, reason });
 const isExactCount = (paths: PathCount | undefined): boolean =>
   typeof paths !== "number" || Number.isSafeInteger(paths);
 
+const REVALIDATE_EXPECTED =
+  "expected a finite number of seconds after revalidate=";
+
+// A time beyond the largest number reads as infinity. No build reports that,
+// and a report would show it as a time that no lockfile line can hold.
+const isFiniteTime = (revalidate: Revalidate | undefined): boolean =>
+  revalidate === undefined ||
+  (Number.isFinite(revalidate.min) && Number.isFinite(revalidate.max));
+
+// Why a line of the right shape still cannot stand in a lockfile.
+const refusalOf = (route: Route): string | undefined => {
+  if (!isExactCount(route.paths)) {
+    return PATH_COUNT_EXPECTED;
+  }
+  return isFiniteTime(route.revalidate) ? undefined : REVALIDATE_EXPECTED;
+};
+
 // A lockfile holds only what `update` writes, which writes it again from the
 // build: a note that a person adds would go without a word.
 const readRouteLine = (line: string): LineReading => {
@@ -180,9 +197,8 @@ const readRouteLine = (line: string): LineReading => {
   if (route === undefined) {
     return rejected(`expected "${ROUTE_LINE_SHAPE}"`);
   }
-  return isExactCount(route.paths)
-    ? { ok: true, route }
-    : rejected(PATH_COUNT_EXPECTED);
+  const refusal = refusalOf(route);
+  return refusal === undefined ? { ok: true, route } : rejected(refusal);
 };
 
 const listedTwice = (route: Route): string =>

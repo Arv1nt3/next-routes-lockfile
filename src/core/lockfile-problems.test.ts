@@ -192,6 +192,26 @@ describe("parseLockfile path counts", () => {
   });
 });
 
+describe("parseLockfile revalidation times", () => {
+  it.each(["1e+400", "1e+400..5", "5..1e+400"])(
+    "rejects the time %s, which is too large to be a number",
+    (time) => {
+      expect.hasAssertions();
+
+      expect(
+        parseLockfile(`${HEADER}\n/ static\n/a isr revalidate=${time}\n`),
+      ).toStrictEqual({
+        ok: false,
+        problem: {
+          line: 3,
+          newerFormat: false,
+          reason: "expected a finite number of seconds after revalidate=",
+        },
+      });
+    },
+  );
+});
+
 describe("parseLockfile routes that are listed twice", () => {
   it("rejects a route listed twice", () => {
     expect.hasAssertions();
