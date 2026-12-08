@@ -28,6 +28,10 @@ env:
 # Leave it unset while outside contributors can open pull requests: on a
 # self-hosted runner, a pull request from a fork that a maintainer approves
 # runs its code on that machine.
+#
+# Every actions/setup-node step sets package-manager-cache to false. Left on,
+# it asks the npm that comes with Node.js for its cache folder, and that npm
+# fails in this folder: package.json allows only the npm version it names.
 jobs:
   check:
     name: Check (${{ matrix.name }})
@@ -54,6 +58,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           node-version-file: ${{ matrix.node == '' && '.node-version' || '' }}
+          package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
       - run: npm run check
@@ -71,6 +76,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - run: npm install --global "npm@$env:NPM_VERSION"
       - run: npm ci
       - run: npm run test:unit
@@ -92,12 +98,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
       - run: npm run build
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.12.0
+          package-manager-cache: false
       # Started without npm, which needs a newer Node.js itself.
       - name: Run the integration tests
         run: node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts
@@ -115,6 +123,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
       # The action runs the package from npm. Here it runs the package as
@@ -161,6 +170,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
       - run: npm install --no-save "next@${NEXT_VERSION}"
