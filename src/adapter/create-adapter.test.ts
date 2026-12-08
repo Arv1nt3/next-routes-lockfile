@@ -3,9 +3,13 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
 } from "../shared/environment.js";
-import { buildOf, functionsOf } from "../core/classify.fixtures.js";
+import {
+  buildOf,
+  functionsOf,
+  mountedFunctionOf,
+} from "../core/classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
-import type { BuildContext } from "./create-adapter.js";
+import type { BuildContext } from "./record-routes.js";
 import type { Environment } from "../shared/environment.js";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
@@ -101,6 +105,23 @@ describe("loadAdapter recording", () => {
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
       "# next-routes-lockfile format 1\n/about dynamic\n",
+    );
+  });
+
+  it("records a route without the base path of the app", async () => {
+    expect.hasAssertions();
+
+    const run = await startRun();
+    const adapter = await loadAdapter(run.environment);
+    const appPages = [mountedFunctionOf("/news", "/docs")];
+    await adapter.onBuildComplete({
+      ...run.context,
+      config: { basePath: "/docs" },
+      outputs: buildOf({ appPages }).outputs,
+    });
+
+    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+      "# next-routes-lockfile format 1\n/news dynamic\n",
     );
   });
 });

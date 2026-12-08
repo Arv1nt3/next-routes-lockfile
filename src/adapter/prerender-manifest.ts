@@ -1,4 +1,4 @@
-import type { RevalidateTimes } from "../core/classify.js";
+import type { RevalidateTimes } from "../core/build-result.js";
 import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";

@@ -1,4 +1,3 @@
-import type { Adapter, BuildContext } from "./create-adapter.js";
 import {
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
@@ -6,6 +5,8 @@ import {
 } from "../shared/environment.js";
 import { buildOf, functionsOf } from "../core/classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
+import type { Adapter } from "./create-adapter.js";
+import type { BuildContext } from "./record-routes.js";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";

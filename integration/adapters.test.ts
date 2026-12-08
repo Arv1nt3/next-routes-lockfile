@@ -43,7 +43,7 @@ describe("an app that already has an adapter", () => {
     });
 
     expect(run.stdout).toBe(
-      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (2 routes).\n",
+      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (3 routes).\n",
     );
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
       poweredByHeader: false,

@@ -1,4 +1,4 @@
-import type { BuildResult, RevalidateTimes } from "./classify.js";
+import type { BuildResult, RevalidateTimes } from "./build-result.js";
 import {
   buildOf,
   every,

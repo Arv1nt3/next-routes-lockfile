@@ -12,9 +12,10 @@ describe("check against the committed lockfile of a fixture", () => {
   it.each<Case>([
     { fixture: "app-router", routes: 14 },
     { fixture: "ppr", routes: 5 },
-    { fixture: "pages-router", routes: 10 },
-    { fixture: "i18n", routes: 5 },
-    { fixture: "custom-dist-dir", routes: 2 },
+    { fixture: "pages-router", routes: 11 },
+    { fixture: "i18n", routes: 6 },
+    { fixture: "base-path", routes: 7 },
+    { fixture: "custom-dist-dir", routes: 3 },
   ])("passes for $fixture", async ({ fixture, routes }) => {
     expect.hasAssertions();
 

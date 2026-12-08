@@ -4,16 +4,13 @@ const FULL_SCORE = 100;
 const config = {
   // The report lists the mutants; the tests that ran against them add nothing.
   clearTextReporter: { logTests: false },
-  // What decides the result of a run, and what a person reads about it.
+  // What decides the result of a run, and what a person reads about it. Whole
+  // folders, so a module added to one of them is covered from its first day.
   mutate: [
-    "src/core/classify.ts",
-    "src/core/diff.ts",
-    "src/core/lockfile.ts",
-    "src/report/comment.ts",
-    "src/report/github-api.ts",
-    "src/report/github.ts",
-    "src/report/render.ts",
-    "src/report/report.ts",
+    "src/core/*.ts",
+    "src/report/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/*.fixtures.ts",
   ],
   plugins: ["@stryker-mutator/vitest-runner"],
   reporters: ["clear-text", "progress"],

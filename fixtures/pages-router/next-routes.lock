@@ -8,4 +8,5 @@
 /modern static
 /news isr revalidate=120
 /posts/[slug] static paths=2
+/products/[id] isr revalidate=60 paths=2
 /profile dynamic

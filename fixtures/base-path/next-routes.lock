@@ -1,0 +1,8 @@
+# next-routes-lockfile format 1
+/ isr revalidate=300
+/account dynamic
+/api/echo dynamic
+/api/hello dynamic
+/blog/[slug] static paths=2
+/legacy static
+/news isr revalidate=60

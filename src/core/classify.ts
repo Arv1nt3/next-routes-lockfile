@@ -1,131 +1,64 @@
+import type {
+  BuildResult,
+  FunctionOutput,
+  PrerenderOutput,
+} from "./build-result.js";
 import type { Revalidate, Route, RouteMode } from "./lockfile.js";
+import {
+  hasDynamicSegment,
+  isPublicRoute,
+  isRouteName,
+  toRouteName,
+  withoutBasePath,
+  withoutIndex,
+  withoutLocale,
+} from "./route-names.js";
 import path from "node:path";
-
-/** A page or route handler that Next.js runs on request. */
-interface FunctionOutput {
-  /**
-   * Names the output. On the Node.js runtime it is the route. On the edge
-   * runtime it is the entry of the function, such as `app/blog/page`.
-   */
-  readonly id: string;
-  /** The route as a request names it, on both runtimes. */
-  readonly pathname: string;
-}
-
-/**
- * What a prerender serves before any revalidation. The placeholder entry of a
- * dynamic-segment route has none unless the route is partially prerendered.
- */
-interface PrerenderFallback {
-  /** Seconds between revalidations, or `false` for a page that never revalidates. */
-  readonly initialRevalidate?: number | false;
-  /** Set when part of the page is left to render on request. */
-  readonly postponedState?: string | undefined;
-}
-
-/** A page, or one path of a page, rendered at build time. */
-interface PrerenderOutput {
-  readonly fallback?: PrerenderFallback;
-  readonly id: string;
-  /** The route this output belongs to, for example `/blog/[slug]` for `/blog/a`. */
-  readonly parentOutputId: string;
-}
-
-/** A file Next.js serves as it is. */
-interface StaticFileOutput {
-  readonly filePath: string;
-  readonly id: string;
-}
-
-/** The outputs of a build that say how routes render. */
-interface BuildOutputs {
-  readonly appPages: readonly FunctionOutput[];
-  readonly appRoutes: readonly FunctionOutput[];
-  readonly pages: readonly FunctionOutput[];
-  readonly pagesApi: readonly FunctionOutput[];
-  readonly prerenders: readonly PrerenderOutput[];
-  readonly staticFiles: readonly StaticFileOutput[];
-}
-
-/**
- * Seconds between revalidations, by route, for the routes that Next.js
- * rendered at build time. A route that never revalidates has no entry.
- */
-type RevalidateTimes = Readonly<Record<string, number>>;
-
-/** One `next build`, as far as classification needs it. */
-interface BuildResult {
-  /** Absolute path of the build directory: `.next`, or the configured `distDir`. */
-  readonly distDir: string;
-  /** Locales of the Pages Router i18n config; empty without one. */
-  readonly locales: readonly string[];
-  readonly outputs: BuildOutputs;
-  /**
-   * From the prerender manifest of the build. Read only for a route that is a
-   * plain file, because the outputs do not say how often such a file is
-   * rendered again.
-   */
-  readonly revalidateTimes: RevalidateTimes;
-}
 
 // What classification knows about one route.
 interface Evidence {
+  /** Whether a function of the Pages Router serves the route. */
+  readonly pagesRouter: boolean;
   readonly prerenders: readonly PrerenderOutput[];
   readonly route: string;
   readonly runsOnRequest: boolean;
 }
 
-// Error pages and other outputs Next.js adds on its own. No one visits them
-// as routes, so they do not belong in the lockfile.
-const INTERNAL_ROUTES: ReadonlySet<string> = new Set([
-  "/404",
-  "/500",
-  "/_error",
-  "/_global-error",
-  "/_not-found",
-]);
-const RSC_SUFFIX = ".rsc";
-const DATA_ROUTE_MARKER = "/_next/data/";
-const DYNAMIC_SEGMENT_START = "[";
-const WHITESPACE = /\s/gu;
-const ROOT = "/";
-
-// Next.js lists a page several times: once as itself, and again for each
-// payload the client router fetches (`.rsc`, segment prefetches that also end
-// in `.rsc`, and `/_next/data/<build id>/*.json`). Only the first is a route.
-const isRouteName = (name: string): boolean =>
-  !name.endsWith(RSC_SUFFIX) && !name.includes(DATA_ROUTE_MARKER);
-
-const isPublicRoute = (route: string): boolean => !INTERNAL_ROUTES.has(route);
-
-// Pages Router i18n emits every page once per locale (`/en/about`,
-// `/fr/about`). The lockfile keeps one line for the page itself.
-const withoutLocale = (id: string, locales: readonly string[]): string => {
-  const prefix = locales
-    .map((locale) => `/${locale}`)
-    .find((candidate) => id === candidate || id.startsWith(`${candidate}/`));
-  if (prefix === undefined) {
-    return id;
-  }
-  return id === prefix ? ROOT : id.slice(prefix.length);
-};
-
-// A lockfile line separates its fields with spaces, so a route cannot hold any.
-const toRouteName = (id: string): string =>
-  id.replaceAll(WHITESPACE, (space) => encodeURIComponent(space));
-
 // A function is named by its `pathname`, not by its `id`: on the edge runtime
-// the id is the entry of the function, which is not a route.
-const routesOfFunctions = (build: BuildResult): string[] => {
-  const { appPages, appRoutes, pages, pagesApi } = build.outputs;
-  const appRouter = [...appPages, ...appRoutes].map(
-    (output) => output.pathname,
-  );
-  const pagesRouter = [...pages, ...pagesApi].map((output) =>
-    withoutLocale(output.pathname, build.locales),
-  );
-  return [...appRouter, ...pagesRouter].filter((name) => isRouteName(name));
+// the id is the entry of the function, which is not a route. The pathname has
+// the `basePath` of the config in front, which is not part of the route.
+const nameOf = (output: FunctionOutput, build: BuildResult): string =>
+  withoutBasePath(output.pathname, build.basePath);
+
+const appRouterRoutes = (build: BuildResult): string[] =>
+  [...build.outputs.appPages, ...build.outputs.appRoutes]
+    .filter((output) => isRouteName(output.pathname))
+    .map((output) => nameOf(output, build));
+
+// On the Node.js runtime, where the id of a function is its name, the Pages
+// Router does not name a function by its route. The name is the file of the
+// page, so the home page is `/index`. With i18n the function is listed once
+// more per locale, as the route with the locale in front. On the edge runtime
+// the name is the route.
+const pageRouteOf = (output: FunctionOutput, build: BuildResult): string => {
+  const name = nameOf(output, build);
+  if (name !== output.id) {
+    return name;
+  }
+  const page = withoutLocale(name, build.locales);
+  return page === name ? withoutIndex(name) : page;
 };
+
+// The route of every function of the Pages Router, by the id of the function.
+const pagesRouterRoutes = (build: BuildResult): Map<string, string> =>
+  new Map(
+    [...build.outputs.pages, ...build.outputs.pagesApi]
+      .filter((output) => isRouteName(output.pathname))
+      .map((output): [string, string] => [
+        output.id,
+        pageRouteOf(output, build),
+      ]),
+  );
 
 // A page without server-side data in the Pages Router has no function and no
 // prerender: it is only an HTML file among the static files. The same goes for
@@ -148,14 +81,6 @@ const routesOfStaticFiles = (build: BuildResult): string[] => {
     );
 };
 
-const groupByRoute = (
-  prerenders: readonly PrerenderOutput[],
-): ReadonlyMap<string, readonly PrerenderOutput[]> =>
-  Map.groupBy(
-    prerenders.filter((prerender) => isRouteName(prerender.id)),
-    (prerender) => prerender.parentOutputId,
-  );
-
 // A dynamic-segment route has one entry for the route itself and one for each
 // path rendered at build time. With i18n the route's own entry carries a
 // locale, so both spellings count as the route itself.
@@ -166,6 +91,19 @@ const isPrerenderedPath = (
   prerender.id !== prerender.parentOutputId &&
   withoutLocale(prerender.id, locales) !== prerender.parentOutputId;
 
+// With `fallback: true`, the Pages Router has a page to serve while a path
+// that was not rendered at build time is rendered. Next.js reports that page
+// as the route's own entry and as revalidating every second, whatever the
+// route does. It says nothing about how the route renders.
+const isFallbackPage = (
+  prerender: PrerenderOutput,
+  evidence: Evidence,
+  locales: readonly string[],
+): boolean =>
+  evidence.pagesRouter &&
+  hasDynamicSegment(evidence.route) &&
+  !isPrerenderedPath(prerender, locales);
+
 const isPlainFile = (evidence: Evidence): boolean =>
   evidence.prerenders.length === 0 && !evidence.runsOnRequest;
 
@@ -175,19 +113,21 @@ const isPlainFile = (evidence: Evidence): boolean =>
 // then only in the prerender manifest.
 const intervalsOf = (
   evidence: Evidence,
-  revalidateTimes: RevalidateTimes,
+  build: BuildResult,
 ): readonly (number | false | undefined)[] =>
   isPlainFile(evidence)
-    ? [revalidateTimes[evidence.route]]
-    : evidence.prerenders.map(
-        (prerender) => prerender.fallback?.initialRevalidate,
-      );
+    ? [build.revalidateTimes[evidence.route]]
+    : evidence.prerenders
+        .filter(
+          (prerender) => !isFallbackPage(prerender, evidence, build.locales),
+        )
+        .map((prerender) => prerender.fallback?.initialRevalidate);
 
 const revalidateOf = (
   evidence: Evidence,
-  revalidateTimes: RevalidateTimes,
+  build: BuildResult,
 ): Revalidate | undefined => {
-  const seconds = intervalsOf(evidence, revalidateTimes).filter(
+  const seconds = intervalsOf(evidence, build).filter(
     (value) => typeof value === "number",
   );
   return seconds.length === 0
@@ -223,7 +163,7 @@ const countPaths = (
   locales: readonly string[],
 ): number | undefined => {
   const isPrerendered = evidence.prerenders.length > 0;
-  return isPrerendered && evidence.route.includes(DYNAMIC_SEGMENT_START)
+  return isPrerendered && hasDynamicSegment(evidence.route)
     ? evidence.prerenders.filter((prerender) =>
         isPrerenderedPath(prerender, locales),
       ).length
@@ -231,7 +171,7 @@ const countPaths = (
 };
 
 const classify = (evidence: Evidence, build: BuildResult): Route => {
-  const revalidate = revalidateOf(evidence, build.revalidateTimes);
+  const revalidate = revalidateOf(evidence, build);
   return {
     mode: modeOf(evidence, revalidate),
     paths: countPaths(evidence, build.locales),
@@ -249,8 +189,15 @@ const classify = (evidence: Evidence, build: BuildResult): Route => {
  * @returns One entry per route, sorted by route.
  */
 const classifyRoutes = (build: BuildResult): readonly Route[] => {
-  const prerendersByRoute = groupByRoute(build.outputs.prerenders);
-  const functionRoutes = new Set(routesOfFunctions(build));
+  const pages = pagesRouterRoutes(build);
+  const pagesRoutes = new Set(pages.values());
+  const functionRoutes = new Set([...appRouterRoutes(build), ...pagesRoutes]);
+  // A prerender names its route by the id of the function that renders it,
+  // which for a page of the Pages Router is not its route.
+  const prerendersByRoute = Map.groupBy(
+    build.outputs.prerenders.filter((prerender) => isRouteName(prerender.id)),
+    ({ parentOutputId }) => pages.get(parentOutputId) ?? parentOutputId,
+  );
   const routes = new Set([
     ...functionRoutes,
     ...prerendersByRoute.keys(),
@@ -262,6 +209,7 @@ const classifyRoutes = (build: BuildResult): readonly Route[] => {
     .map((route) =>
       classify(
         {
+          pagesRouter: pagesRoutes.has(route),
           prerenders: prerendersByRoute.get(route) ?? [],
           route,
           runsOnRequest: functionRoutes.has(route),
@@ -272,12 +220,3 @@ const classifyRoutes = (build: BuildResult): readonly Route[] => {
 };
 
 export { classifyRoutes };
-export type {
-  BuildOutputs,
-  BuildResult,
-  FunctionOutput,
-  PrerenderFallback,
-  PrerenderOutput,
-  RevalidateTimes,
-  StaticFileOutput,
-};
