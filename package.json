@@ -60,6 +60,11 @@
   "peerDependencies": {
     "next": ">=16.2.0"
   },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
     "@stryker-mutator/api": "10.1.1",
