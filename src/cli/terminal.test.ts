@@ -122,6 +122,43 @@ describe("outputOf and the stream it prints to", () => {
   });
 });
 
+describe("outputOf and the values of FORCE_COLOR", () => {
+  it.each(["", "1", "2", "3", "true"])(
+    "colours the text in a pipe for the value '%s'",
+    (value) => {
+      expect.hasAssertions();
+
+      withoutColourSettings();
+      vi.stubEnv("FORCE_COLOR", value);
+
+      expect(outputOf("stdout").paint("text", "failure")).toBe(BOLD_RED);
+    },
+  );
+
+  it.each(["0", "false", "never"])(
+    "leaves colours out on a terminal for the value '%s'",
+    (value) => {
+      expect.hasAssertions();
+
+      withoutColourSettings();
+      makeTerminal("stdout");
+      vi.stubEnv("FORCE_COLOR", value);
+
+      expect(outputOf("stdout").paint("text", "failure")).toBe("text");
+    },
+  );
+
+  it("counts for more than NO_COLOR", () => {
+    expect.hasAssertions();
+
+    withoutColourSettings();
+    vi.stubEnv("NO_COLOR", "1");
+    vi.stubEnv("FORCE_COLOR", "1");
+
+    expect(outputOf("stdout").paint("text", "failure")).toBe(BOLD_RED);
+  });
+});
+
 describe("outputOf writing", () => {
   it.each<StreamName>(["stderr", "stdout"])(
     "writes to the %s stream of the process",

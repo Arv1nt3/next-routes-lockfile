@@ -20,18 +20,45 @@ const FORMATS: Readonly<Record<Tone, Format>> = {
   success: ["bold", "green"],
 };
 
+// The values of `FORCE_COLOR` that Node.js takes for "on". Any other value
+// switches the colours off.
+const FORCED_ON: ReadonlySet<string> = new Set(["", "1", "2", "3", "true"]);
+
+// What a terminal answers when it shows no colours, for its type or because
+// `NO_COLOR` is set.
+const NO_COLOURS = 1;
+
+// Decided here, by the rules of Node.js, and not left to `styleText`: only
+// its newer versions look at the stream, and the oldest that this package
+// supports colour the text for a file or a pipe as well.
+const showsColours = (name: StreamName): boolean => {
+  const forced = process.env["FORCE_COLOR"];
+  if (forced !== undefined) {
+    return FORCED_ON.has(forced);
+  }
+  // Only a terminal can be asked for its colours. A pipe or a file is a
+  // stream of another kind, which has neither property.
+  const stream = process[name];
+  if (!stream.isTTY) {
+    return false;
+  }
+  return stream.getColorDepth() > NO_COLOURS;
+};
+
 /**
  * Makes an output of a stream of the process.
  *
- * Text painted for it has colours only where they show. Node.js decides that
- * for the stream: a terminal gets colours, a pipe, a file and a log get plain
- * text, and the `NO_COLOR` and `FORCE_COLOR` variables override both.
+ * Text painted for it has colours only where they show: a terminal gets
+ * colours, a pipe, a file and a log get plain text, and the `NO_COLOR` and
+ * `FORCE_COLOR` variables override both.
  * @param name - Which stream of the process.
  * @returns The output.
  */
 const outputOf = (name: StreamName): Output => ({
   paint: (text, tone) =>
-    styleText(FORMATS[tone], text, { stream: process[name] }),
+    showsColours(name)
+      ? styleText(FORMATS[tone], text, { validateStream: false })
+      : text,
   write: (text) => process[name].write(text),
 });
 
