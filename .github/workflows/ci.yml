@@ -132,3 +132,25 @@ jobs:
           NEXT_VERSION: ${{ matrix.next }}
       - run: npm run build
       - run: npm run test:integration
+
+  required:
+    # The one check that the rules of the main branch ask for. They name this
+    # job only, so a job that is added or renamed above is covered without a
+    # change to those rules.
+    name: Required checks
+    needs: [check, windows, action, next]
+    # Also when a job above failed: a skipped check would count as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # The canary job never counts as failed here: it continues on error.
+      - name: Fail unless every job above passed
+        run: |
+          echo "Results of the jobs above: ${RESULTS}"
+          for result in ${RESULTS}; do
+            test "${result}" = "success"
+          done
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
