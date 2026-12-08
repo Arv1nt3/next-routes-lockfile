@@ -1,0 +1,243 @@
+# next-routes-lock
+
+[![CI](https://github.com/Arv1nt3/next-routes-lock/actions/workflows/ci.yml/badge.svg)](https://github.com/Arv1nt3/next-routes-lock/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/next-routes-lock)](https://www.npmjs.com/package/next-routes-lock)
+[![license](https://img.shields.io/npm/l/next-routes-lock)](LICENSE)
+
+A lockfile for how your Next.js routes render.
+
+`next-routes-lock` records every route of your app and how it renders (static, ISR, partially prerendered or dynamic) in a text file that you commit. In CI it builds the app and fails when a route renders differently from what the file says. The diff of that file in a pull request shows what changed.
+
+## The problem
+
+In Next.js, one line can change how a route is served, and nothing tells you.
+
+- A layout starts reading a cookie, and every page under it turns from static to dynamic. Pages that came from a CDN are now rendered on every request.
+- A setup wizard of a library adds a locale lookup to the root layout. The whole site turns dynamic and the wizard does not mention it.
+- A page gets `export const dynamic = "force-static"` in an app whose security headers need every document rendered per request. The page is prerendered again and its scripts are blocked.
+- Someone changes `revalidate` from an hour to a second.
+
+`next build` reports all of this in its route table (`○`, `●`, `◐`, `ƒ`), then exits with 0. In CI nobody reads that table. The change is found weeks later, on the hosting bill or in a performance report.
+
+## Quick start
+
+```sh
+npm install --save-dev next-routes-lock
+npx next-routes-lock update   # builds the app and writes next-routes.lock
+npx next-routes-lock check    # builds the app and fails if a route renders differently
+```
+
+Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure and nothing to add to `next.config`.
+
+## The lockfile
+
+`update` writes `next-routes.lock` next to the `package.json` of the app:
+
+```
+# next-routes-lock format 1
+/ static
+/account dynamic
+/api/health static
+/blog/[slug] static paths=2
+/dashboard ppr
+/docs/[...parts] dynamic
+/feed.xml isr revalidate=3600
+/products/[id] isr revalidate=60 paths=3
+```
+
+One line per route, sorted, with nothing in it that differs from one build to the next. The same app gives the same bytes on every machine. When two branches change the file, merge them and run `update` again.
+
+| Mode               | Meaning                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `static`           | Rendered at build time and served as it is.                                                         |
+| `isr revalidate=N` | Rendered at build time and rendered again at most every `N` seconds.                                |
+| `ppr`              | Partially prerendered: a static shell from the build, with parts that are rendered on each request. |
+| `dynamic`          | Rendered on every request.                                                                          |
+
+A route with dynamic segments also records how many of its paths were rendered at build time, as `paths=N`. When those paths have different revalidation times, the line shows the range, as `revalidate=60..3600`.
+
+When the paths of a route come from a CMS or a database, their number changes with the content, and `check` would fail on a change that nobody made in the code. For such a route, replace the number with a star in the lockfile:
+
+```
+/blog/[slug] static paths=*
+```
+
+That line holds for any number of paths. The mode and the revalidation time of the route are still checked, and `update` keeps the star.
+
+Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of the Pages Router are all routes. Assets, internal routes such as `/_not-found`, and middleware are not recorded. An app with `i18n` in its config has one line per route, not one per locale.
+
+## When a route changes
+
+```
+$ npx next-routes-lock check
+next-routes.lock does not match this build: 3 routes differ.
+
+  changed  /: static -> dynamic
+  changed  /blog/[slug]: static paths=2 -> dynamic
+  changed  /pricing: static -> dynamic
+
+How a route renders decides how fast it is and what it costs to serve. A route
+that turns dynamic is rendered on every request, and a route that turns static
+stops showing data that differs per request. A change like that should be a
+decision, so it has to be recorded.
+
+If this change is intended, record it and commit the lockfile:
+
+  npx next-routes-lock update
+```
+
+A new route and a removed route fail the check in the same way, so the lockfile always lists the routes the app really has.
+
+In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary. It needs no token and posts no comments.
+
+## Usage
+
+```
+next-routes-lock <command> [options] [-- <build command>]
+```
+
+| Command  | What it does                                                     |
+| -------- | ---------------------------------------------------------------- |
+| `check`  | Builds the app and fails if its routes differ from the lockfile. |
+| `update` | Builds the app and writes its routes to the lockfile.            |
+
+| Option            | Meaning                                                   |
+| ----------------- | --------------------------------------------------------- |
+| `--dir <path>`    | The folder of the app, when it is not the current folder. |
+| `--json`          | Print the result as JSON.                                 |
+| `-h`, `--help`    | Show the help.                                            |
+| `-v`, `--version` | Show the version.                                         |
+
+| Exit code | Meaning                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| `0`       | The routes match the lockfile, or the lockfile was written.                                        |
+| `1`       | The routes differ from the lockfile, or there is no lockfile yet.                                  |
+| `2`       | The run could not tell: the build failed, the command line is wrong, or something else went wrong. |
+
+### In CI
+
+```yaml
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx next-routes-lock check
+```
+
+The step builds the app, so it needs the environment variables that your build needs.
+
+### Monorepos
+
+Give the folder of the app with `--dir`. The lockfile is written into that folder.
+
+```sh
+npx next-routes-lock check --dir apps/web
+```
+
+### Your own build command
+
+By default the app is built with `next build`. If your build does more than that, give the command after `--`. It runs in the current folder, as it would in your terminal.
+
+```sh
+npx next-routes-lock check -- npm run build
+npx next-routes-lock check --dir apps/web -- npm run build --workspace web
+```
+
+The command has to really build the app. A build cache that replays an earlier build (Turborepo, Nx) produces nothing to record, so turn the cache off for this command. If your build tool filters environment variables, let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCK_` through.
+
+### Apps that already use an adapter
+
+An adapter set with the `NEXT_ADAPTER_PATH` environment variable keeps working without any change.
+
+An adapter set with `adapterPath` in `next.config` needs one line, because Next.js prefers the adapter of the config:
+
+```js
+// next.config.mjs
+import { fileURLToPath } from "node:url";
+import { withRoutesLock } from "next-routes-lock";
+
+export default withRoutesLock({
+  adapterPath: fileURLToPath(new URL("./my-adapter.mjs", import.meta.url)),
+});
+```
+
+`withRoutesLock` returns the config untouched in every build that `next-routes-lock` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it.
+
+### JSON output
+
+With `--json`, the result is printed as one JSON document on the standard output, for scripts and other tools. Everything else, including the output of the build, goes to the standard error stream.
+
+```json
+{
+  "accept": "npx next-routes-lock update",
+  "added": [{ "now": "static", "route": "/api/health" }],
+  "changed": [{ "now": "dynamic", "route": "/pricing", "was": "static" }],
+  "command": "check",
+  "detail": "How a route renders decides how fast it is…",
+  "lockfile": "next-routes.lock",
+  "message": "next-routes.lock does not match this build: 3 routes differ.",
+  "removed": [{ "route": "/legacy", "was": "static" }],
+  "status": "drift",
+  "version": 1
+}
+```
+
+`status` is `ok`, `drift`, `missing` (there is no lockfile yet) or `error`. `accept` is the command that records the routes of this build. The `detail` text is shortened in this example.
+
+### From code
+
+The package also exports what it uses to read, write and compare lockfiles:
+
+```ts
+import { diffRoutes, parseLockfile, serializeLockfile } from "next-routes-lock";
+```
+
+## How it works
+
+Next.js 16.2 made the [Adapter API](https://nextjs.org/docs/app/api-reference/adapters) stable. When a build ends, Next.js hands an adapter the list of everything the build produced: every function, every prerendered path with its revalidation time, every static file.
+
+`check` and `update` run your build with the environment variable [`NEXT_ADAPTER_PATH`](https://nextjs.org/docs/app/api-reference/config/next-config-js/adapterPath) pointing at a small adapter of their own. That adapter turns the list into routes and modes, and the command compares them with the lockfile. It reads no file in `.next` and parses no build log, so it does not depend on files that Next.js may rearrange.
+
+The adapter only reads. It does not touch your config or the output of the build, and an error inside it is reported by the command instead of failing the build. If your project has an adapter already, it wraps that adapter instead of replacing it.
+
+Only what Next.js has reported since 16.2.0 is used, so the fixtures of this repository give the same lockfile on 16.2.0, on the latest release and on the current canary. All three are tested on every change and every night.
+
+## Limitations
+
+- **Next.js 16.2 or newer.** Older versions have no stable way to ask a build how its routes render.
+- **`check` runs a build.** Next.js lays out its build output a little differently when any adapter is attached. Run `check` as a step of its own and deploy from your usual build.
+- **It says that a route changed, not why.** To find out, add `export const dynamic = "error"` to that route for one build: Next.js then names the API that makes it dynamic.
+- **Static exports have nothing to lock.** With `output: "export"` every route is static and Next.js already fails the build when one cannot be. `next-routes-lock` says so and exits with 2.
+- **Fallback behaviour is not recorded.** For a route with dynamic segments, the lockfile has the paths rendered at build time, not what happens for the other paths (`dynamicParams`, or `fallback` in the Pages Router).
+- **Some things are not routes.** Middleware, redirects, rewrites, headers, the runtime of a route and the size of a prerendered shell are not recorded.
+- **`withRoutesLock` takes a config object.** A config written as a function has to call it on the object that it returns.
+- **Builds on a hosting platform are not tested.** A platform may attach an adapter of its own during its build. Run `check` in CI.
+
+## Why not `dynamic = "error"`?
+
+`export const dynamic = "error"` makes one route fail the build when it would render dynamically. It is a good guard, and it is different from a lockfile in four ways.
+
+- It has to be added to every route. A new page is unguarded until someone remembers.
+- It guards one direction. It does not notice a route that turns static, a `revalidate` that changes, a route with fewer prerendered paths, or a route that disappears.
+- It is not available with Cache Components. With `cacheComponents` in the config, Next.js rejects the `dynamic` option at build time.
+- It leaves nothing to review. A lockfile shows in the diff of a pull request how the whole app renders, before and after.
+
+The two work well together: `dynamic = "error"` where a route must never be dynamic, and the lockfile for everything else.
+
+## Requirements
+
+- Next.js 16.2.0 or newer
+- Node.js 22.12 or newer
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and what a change has to pass. Please report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
