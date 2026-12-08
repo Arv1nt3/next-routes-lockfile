@@ -32,18 +32,18 @@ interface BuildSession {
 }
 
 const NOT_REPORTED_DETAIL = `The usual causes:
-  - next.config sets \`adapterPath\`. Wrap the config with \`withRoutesLock\` from
-    "next-routes-lock", which keeps your adapter working.
+  - next.config sets \`adapterPath\`. Wrap the config with \`withRoutesLockfile\` from
+    "next-routes-lockfile", which keeps your adapter working.
   - The build command did not run \`next build\` for this app, or a build cache
     (Turborepo, Nx) replayed an earlier build. Build the app without the cache.
   - The build tool does not pass environment variables on (Turborepo strict
-    mode). Let NEXT_ADAPTER_PATH and NEXT_ROUTES_LOCK_* through.`;
+    mode). Let NEXT_ADAPTER_PATH and NEXT_ROUTES_LOCKFILE_* through.`;
 
-// A failure inside the adapter is a defect of next-routes-lock, not something
+// A failure inside the adapter is a defect of next-routes-lockfile, not something
 // the user did, so the message asks for a report.
 const recordingBug = (details: string): Attempt<Recording> =>
   failed(
-    "next-routes-lock could not record the routes of this build.",
+    "next-routes-lockfile could not record the routes of this build.",
     `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${details}`,
   );
 
@@ -95,7 +95,7 @@ const recordBuild = async (
   session: BuildSession,
 ): Promise<Attempt<Recording>> => {
   const scratchDir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "next-routes-lock-"),
+    path.join(os.tmpdir(), "next-routes-lockfile-"),
   );
   const snapshotFile = path.join(scratchDir, "routes.lock");
   try {
@@ -103,7 +103,7 @@ const recordBuild = async (
       ...session.environment,
       [ADAPTER_PATH_VARIABLE]: ADAPTER_PATH,
       // An adapter that was already set this way keeps running: the adapter
-      // of next-routes-lock loads it and hands every hook on to it.
+      // of next-routes-lockfile loads it and hands every hook on to it.
       [INNER_ADAPTER_VARIABLE]: session.environment[ADAPTER_PATH_VARIABLE],
       [PROJECT_DIR_VARIABLE]: session.projectDir,
       [SNAPSHOT_FILE_VARIABLE]: snapshotFile,

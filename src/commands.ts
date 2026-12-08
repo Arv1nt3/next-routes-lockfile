@@ -39,7 +39,7 @@ const quote = (word: string): string =>
 // as this person runs commands.
 const acceptCommandOf = (request: RunRequest, runner: string): string =>
   [
-    `${runner} next-routes-lock update`,
+    `${runner} next-routes-lockfile update`,
     ...(request.dir === undefined ? [] : ["--dir", quote(request.dir)]),
     ...(request.build.length > 0 ? ["--", ...request.build] : []),
   ].join(" ");

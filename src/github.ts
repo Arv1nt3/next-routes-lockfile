@@ -43,7 +43,9 @@ const annotate = (report: Report, file: string): string => {
   const annotations =
     report.findings.length > 0
       ? report.findings.map((finding) => annotationOf(finding, file))
-      : [`::error title=next-routes-lock::${escapeMessage(report.headline)}`];
+      : [
+          `::error title=next-routes-lockfile::${escapeMessage(report.headline)}`,
+        ];
   return `${annotations.join("\n")}\n`;
 };
 
@@ -89,7 +91,7 @@ const tableOf = (diff: RouteDiff): string => {
  */
 const summarize = (report: Report): string =>
   joinSections([
-    "### next-routes-lock",
+    "### next-routes-lockfile",
     report.headline,
     tableOf(report.diff),
     report.detail,

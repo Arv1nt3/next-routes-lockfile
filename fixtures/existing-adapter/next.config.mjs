@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { withRoutesLock } from "next-routes-lock";
+import { withRoutesLockfile } from "next-routes-lockfile";
 
 const nextConfig = {
   adapterPath: fileURLToPath(new URL("adapter.mjs", import.meta.url)),
@@ -9,4 +9,4 @@ const nextConfig = {
 // a config sets an adapter without the wrapper.
 export default process.env.FIXTURE_UNWRAPPED === "1"
   ? nextConfig
-  : withRoutesLock(nextConfig);
+  : withRoutesLockfile(nextConfig);

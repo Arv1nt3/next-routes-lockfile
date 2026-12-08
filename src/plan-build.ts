@@ -66,7 +66,7 @@ const planBuild = async (
   const install = await locateNext(projectDir);
   if (install !== undefined && !supportsAdapters(install.version)) {
     return failed(
-      `This app uses Next.js ${install.version}, and next-routes-lock needs ${MINIMUM_NEXT_VERSION} or newer.`,
+      `This app uses Next.js ${install.version}, and next-routes-lockfile needs ${MINIMUM_NEXT_VERSION} or newer.`,
       "Older versions do not report how their routes render.",
     );
   }

@@ -44,7 +44,7 @@ type ParsedLockfile =
   | { readonly ok: true; readonly routes: readonly Route[] };
 
 const FORMAT_VERSION = 1;
-const HEADER_PREFIX = "# next-routes-lock format ";
+const HEADER_PREFIX = "# next-routes-lockfile format ";
 const HEADER = `${HEADER_PREFIX}${String(FORMAT_VERSION)}`;
 const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
@@ -150,7 +150,7 @@ const checkHeader = (header: string): string | undefined => {
   }
   if (header !== HEADER) {
     const found = header.slice(HEADER_PREFIX.length);
-    return `unsupported lockfile format "${found}"; this version of next-routes-lock reads format ${String(FORMAT_VERSION)}`;
+    return `unsupported lockfile format "${found}"; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
   }
   return undefined;
 };

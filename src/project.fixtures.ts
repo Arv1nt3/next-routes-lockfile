@@ -10,7 +10,7 @@ import path from "node:path";
 // Stand-ins for what a run works on: an app on disk and its build.
 
 const SUBJECT: Subject = {
-  accept: "npx next-routes-lock update",
+  accept: "npx next-routes-lockfile update",
   command: "check",
   lockfile: "next-routes.lock",
 };

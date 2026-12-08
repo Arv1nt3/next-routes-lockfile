@@ -13,7 +13,7 @@ The first release.
 - A route whose paths come from a CMS or a database can be recorded with `paths=*`, so that a change of content does not fail the check.
 - Works without configuration in any app on Next.js 16.2 or newer, with the App Router and the Pages Router, a custom `distDir`, `i18n`, and apps in a monorepo (`--dir`).
 - A custom build command can be given after `--`.
-- An adapter that the project already uses keeps running. `withRoutesLock` covers an adapter set with `adapterPath` in `next.config`.
+- An adapter that the project already uses keeps running. `withRoutesLockfile` covers an adapter set with `adapterPath` in `next.config`.
 - In GitHub Actions, `check` annotates the lines of the lockfile and writes a job summary.
 - `--json` prints the result as JSON for scripts and other tools.
 - `parseLockfile`, `serializeLockfile` and `diffRoutes` are exported for use from code.

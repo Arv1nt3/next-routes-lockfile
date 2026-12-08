@@ -14,7 +14,7 @@ interface NextInstall {
 const MINIMUM_MAJOR = 16;
 const MINIMUM_MINOR = 2;
 
-/** The oldest Next.js that next-routes-lock works with. */
+/** The oldest Next.js that next-routes-lockfile works with. */
 const MINIMUM_NEXT_VERSION = "16.2.0";
 
 const versionOf = (manifest: unknown): string | undefined =>
@@ -57,7 +57,7 @@ const locateNext = async (
 /**
  * Tells whether a Next.js version reports how its routes render.
  * @param version - A version such as `16.2.0` or `16.3.0-canary.4`.
- * @returns Whether next-routes-lock works with that version.
+ * @returns Whether next-routes-lockfile works with that version.
  */
 const supportsAdapters = (version: string): boolean => {
   const [major = 0, minor = 0] = version.split(".").map(Number);

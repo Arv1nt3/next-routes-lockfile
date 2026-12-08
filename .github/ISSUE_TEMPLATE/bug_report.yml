@@ -23,7 +23,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of next-routes-lock
+      label: Version of next-routes-lockfile
       placeholder: 0.1.0
     validations:
       required: true

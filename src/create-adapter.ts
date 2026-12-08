@@ -50,7 +50,7 @@ interface Session {
   readonly snapshotFile: string;
 }
 
-const ADAPTER_NAME = "next-routes-lock";
+const ADAPTER_NAME = "next-routes-lockfile";
 const NO_HOOKS: InnerHooks = {};
 
 const sessionOf = (environment: Environment): Session | undefined => {
@@ -80,7 +80,7 @@ const toHooks = (value: unknown): InnerHooks =>
 
 // A package name is looked up from the app, where the adapter is installed.
 // A specifier that cannot be found fails the build, as it would without
-// next-routes-lock in between.
+// next-routes-lockfile in between.
 const loadHooks = async (
   specifier: string,
   projectDir: string,

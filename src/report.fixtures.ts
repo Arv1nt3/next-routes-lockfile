@@ -25,7 +25,7 @@ const DRIFT: RouteDiff = {
   removed: [LEGACY],
 };
 
-const LOCKED_TEXT = `# next-routes-lock format 1
+const LOCKED_TEXT = `# next-routes-lockfile format 1
 /blog/[slug] isr revalidate=300 paths=2
 /legacy static
 `;

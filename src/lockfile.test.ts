@@ -4,7 +4,7 @@ import type { Route } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
-const HEADER = "# next-routes-lock format 1";
+const HEADER = "# next-routes-lockfile format 1";
 const FIVE_MINUTES = 300;
 const ONE_MINUTE = 60;
 const TWELVE_PATHS = 12;
@@ -146,13 +146,13 @@ describe("parseLockfile header problems", () => {
     expect.hasAssertions();
 
     expect(
-      parseLockfile("# next-routes-lock format 2\n/ static\n"),
+      parseLockfile("# next-routes-lockfile format 2\n/ static\n"),
     ).toStrictEqual({
       ok: false,
       problem: {
         line: 1,
         reason:
-          'unsupported lockfile format "2"; this version of next-routes-lock reads format 1',
+          'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
       },
     });
   });

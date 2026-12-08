@@ -42,7 +42,7 @@ describe(renderText, () => {
           "  removed  /legacy: static",
         ].join("\n"),
         DRIFT_REPORT.detail,
-        "  npx next-routes-lock update",
+        "  npx next-routes-lockfile update",
       ]),
     );
   });
@@ -63,7 +63,7 @@ describe(renderJson, () => {
     const document: unknown = JSON.parse(renderJson(DRIFT_REPORT));
 
     expect(document).toStrictEqual({
-      accept: "npx next-routes-lock update",
+      accept: "npx next-routes-lockfile update",
       added: [{ now: "static", route: "/pricing" }],
       changed: [
         {

@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 300_000 });
 
 const EXIT_DIFFERENT = 1;
 const CHECK = ["check", "--dir", "fixtures/drift"];
-const ACCEPT = "npx next-routes-lock update --dir fixtures/drift";
+const ACCEPT = "npx next-routes-lockfile update --dir fixtures/drift";
 
 // The root layout of this fixture reads a cookie, which made its pages
 // dynamic. Its lockfile still has them static, and has a route that is gone.
@@ -64,7 +64,7 @@ describe("check in GitHub Actions", () => {
 
     const summaryFile = path.join(
       os.tmpdir(),
-      `next-routes-lock-summary-${String(process.pid)}.md`,
+      `next-routes-lockfile-summary-${String(process.pid)}.md`,
     );
     onTestFinished(async () => {
       await fs.rm(summaryFile, { force: true });

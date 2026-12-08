@@ -12,7 +12,7 @@ describe("the package entry point", () => {
       "diffRoutes",
       "parseLockfile",
       "serializeLockfile",
-      "withRoutesLock",
+      "withRoutesLockfile",
     ]);
   });
 });

@@ -74,7 +74,7 @@ describe(driftReport, () => {
     expect.hasAssertions();
 
     expect(DRIFT_REPORT).toMatchObject({
-      accept: "npx next-routes-lock update",
+      accept: "npx next-routes-lockfile update",
       diff: DRIFT,
       headline: DRIFT_HEADLINE,
       status: "drift",
@@ -190,7 +190,7 @@ describe(missingReport, () => {
     const report = missingReport(SUBJECT);
 
     expect(report).toMatchObject({
-      accept: "npx next-routes-lock update",
+      accept: "npx next-routes-lockfile update",
       headline: "next-routes.lock does not exist yet.",
       status: "missing",
     });
@@ -207,7 +207,7 @@ describe(unreadableReport, () => {
     const report = unreadableReport(SUBJECT, problem);
 
     expect(report).toMatchObject({
-      accept: "npx next-routes-lock update",
+      accept: "npx next-routes-lockfile update",
       detail: "Fix that line, or write the file again:",
       findings: [
         {

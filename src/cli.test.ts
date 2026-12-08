@@ -56,7 +56,7 @@ describe("run without a build", () => {
 
     await expect(run(["build"], app.system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toBe(
-      "Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lock --help` to see how it is used.\n",
+      "Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
     );
     expect(app.output()).toBe("");
   });
@@ -84,7 +84,7 @@ describe("run check", () => {
     expect(app.output()).toContain(
       "  changed  /blog/[slug]: isr revalidate=300 paths=2 -> dynamic",
     );
-    expect(app.output()).toContain("\n  npx next-routes-lock update\n");
+    expect(app.output()).toContain("\n  npx next-routes-lockfile update\n");
   });
 
   it("fails when there is no lockfile to compare with", async () => {
@@ -126,7 +126,7 @@ describe("run update", () => {
     expect(app.builds).toMatchObject([
       {
         command: { cwd: app.system.cwd },
-        environment: { NEXT_ROUTES_LOCK_DIR: app.system.cwd },
+        environment: { NEXT_ROUTES_LOCKFILE_DIR: app.system.cwd },
       },
     ]);
   });
@@ -200,7 +200,7 @@ describe("run --json", () => {
     const document: unknown = JSON.parse(app.output());
 
     expect(document).toMatchObject({
-      accept: "npx next-routes-lock update",
+      accept: "npx next-routes-lockfile update",
       added: [{ now: "static", route: "/pricing" }],
       lockfile: "next-routes.lock",
       status: "drift",

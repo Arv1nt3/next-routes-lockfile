@@ -64,8 +64,8 @@ describe(recordBuild, () => {
 
     expect(seen).toMatchObject({
       NEXT_ADAPTER_PATH: ADAPTER_PATH,
-      NEXT_ROUTES_LOCK_DIR: PROJECT_DIR,
-      NEXT_ROUTES_LOCK_INNER_ADAPTER: undefined,
+      NEXT_ROUTES_LOCKFILE_DIR: PROJECT_DIR,
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: undefined,
       PATH: "/usr/bin",
     });
     expect(path.isAbsolute(String(seen[SNAPSHOT_FILE_VARIABLE]))).toBe(true);
@@ -76,12 +76,12 @@ describe(recordBuild, () => {
 
     const { seen } = await record(buildThatRecords(), {
       NEXT_ADAPTER_PATH: "/deploy/adapter.js",
-      NEXT_ROUTES_LOCK_INNER_ADAPTER: "/stale/adapter.js",
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/stale/adapter.js",
     });
 
     expect(seen).toMatchObject({
       NEXT_ADAPTER_PATH: ADAPTER_PATH,
-      NEXT_ROUTES_LOCK_INNER_ADAPTER: "/deploy/adapter.js",
+      NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
     });
   });
 });
@@ -138,7 +138,7 @@ describe("recordBuild failures", () => {
       failure: { headline: "The build finished without reporting its routes." },
       ok: false,
     });
-    expect(JSON.stringify(attempt)).toContain("withRoutesLock");
+    expect(JSON.stringify(attempt)).toContain("withRoutesLockfile");
   });
 
   it("refuses a build without routes, as a static export has none to lock", async () => {
@@ -168,7 +168,8 @@ describe("recordBuild defects", () => {
     expect(attempt).toStrictEqual({
       failure: {
         detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\nTypeError: boom`,
-        headline: "next-routes-lock could not record the routes of this build.",
+        headline:
+          "next-routes-lockfile could not record the routes of this build.",
       },
       ok: false,
     });
@@ -181,7 +182,8 @@ describe("recordBuild defects", () => {
 
     expect(attempt).toMatchObject({
       failure: {
-        headline: "next-routes-lock could not record the routes of this build.",
+        headline:
+          "next-routes-lockfile could not record the routes of this build.",
       },
       ok: false,
     });

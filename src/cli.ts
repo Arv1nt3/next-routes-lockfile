@@ -71,7 +71,7 @@ const answer = (
 ): number => {
   if (invocation.kind === "invalid") {
     system.stderr.write(
-      `${invocation.problem}\nRun \`next-routes-lock --help\` to see how it is used.\n`,
+      `${invocation.problem}\nRun \`next-routes-lockfile --help\` to see how it is used.\n`,
     );
     return EXIT_ERROR;
   }

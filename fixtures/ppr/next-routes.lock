@@ -1,4 +1,4 @@
-# next-routes-lock format 1
+# next-routes-lockfile format 1
 / static
 /api/agent dynamic
 /dashboard ppr

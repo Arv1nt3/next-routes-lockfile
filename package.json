@@ -1,5 +1,5 @@
 {
-  "name": "next-routes-lock",
+  "name": "next-routes-lockfile",
   "version": "0.1.0",
   "private": true,
   "description": "Lockfile-style CI check for Next.js route rendering modes.",
@@ -13,11 +13,11 @@
     "ppr",
     "rendering"
   ],
-  "homepage": "https://github.com/Arv1nt3/next-routes-lock#readme",
-  "bugs": "https://github.com/Arv1nt3/next-routes-lock/issues",
+  "homepage": "https://github.com/Arv1nt3/next-routes-lockfile#readme",
+  "bugs": "https://github.com/Arv1nt3/next-routes-lockfile/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Arv1nt3/next-routes-lock.git"
+    "url": "git+https://github.com/Arv1nt3/next-routes-lockfile.git"
   },
   "license": "MIT",
   "author": "Alexandru Arvinte",
@@ -34,7 +34,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "next-routes-lock": "./dist/bin.js"
+    "next-routes-lockfile": "./dist/bin.js"
   },
   "files": [
     "dist"

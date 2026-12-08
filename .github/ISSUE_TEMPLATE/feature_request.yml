@@ -1,5 +1,5 @@
 name: Feature request
-description: Something next-routes-lock should record or do.
+description: Something next-routes-lockfile should record or do.
 labels: [enhancement]
 body:
   - type: textarea

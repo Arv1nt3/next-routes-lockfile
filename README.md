@@ -1,12 +1,12 @@
-# next-routes-lock
+# next-routes-lockfile
 
-[![CI](https://github.com/Arv1nt3/next-routes-lock/actions/workflows/ci.yml/badge.svg)](https://github.com/Arv1nt3/next-routes-lock/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/next-routes-lock)](https://www.npmjs.com/package/next-routes-lock)
-[![license](https://img.shields.io/npm/l/next-routes-lock)](LICENSE)
+[![CI](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml/badge.svg)](https://github.com/Arv1nt3/next-routes-lockfile/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/next-routes-lockfile)](https://www.npmjs.com/package/next-routes-lockfile)
+[![license](https://img.shields.io/npm/l/next-routes-lockfile)](LICENSE)
 
 A lockfile for how your Next.js routes render.
 
-`next-routes-lock` records every route of your app and how it renders (static, ISR, partially prerendered or dynamic) in a text file that you commit. In CI it builds the app and fails when a route renders differently from what the file says. The diff of that file in a pull request shows what changed.
+`next-routes-lockfile` records every route of your app and how it renders (static, ISR, partially prerendered or dynamic) in a text file that you commit. In CI it builds the app and fails when a route renders differently from what the file says. The diff of that file in a pull request shows what changed.
 
 ## The problem
 
@@ -22,9 +22,9 @@ In Next.js, one line can change how a route is served, and nothing tells you.
 ## Quick start
 
 ```sh
-npm install --save-dev next-routes-lock
-npx next-routes-lock update   # builds the app and writes next-routes.lock
-npx next-routes-lock check    # builds the app and fails if a route renders differently
+npm install --save-dev next-routes-lockfile
+npx next-routes-lockfile update   # builds the app and writes next-routes.lock
+npx next-routes-lockfile check    # builds the app and fails if a route renders differently
 ```
 
 Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure and nothing to add to `next.config`.
@@ -34,7 +34,7 @@ Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure 
 `update` writes `next-routes.lock` next to the `package.json` of the app:
 
 ```
-# next-routes-lock format 1
+# next-routes-lockfile format 1
 / static
 /account dynamic
 /api/health static
@@ -69,7 +69,7 @@ Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of 
 ## When a route changes
 
 ```
-$ npx next-routes-lock check
+$ npx next-routes-lockfile check
 next-routes.lock does not match this build: 3 routes differ.
 
   changed  /: static -> dynamic
@@ -83,7 +83,7 @@ decision, so it has to be recorded.
 
 If this change is intended, record it and commit the lockfile:
 
-  npx next-routes-lock update
+  npx next-routes-lockfile update
 ```
 
 A new route and a removed route fail the check in the same way, so the lockfile always lists the routes the app really has.
@@ -93,7 +93,7 @@ In GitHub Actions, `check` also puts an error annotation on the lines of the loc
 ## Usage
 
 ```
-next-routes-lock <command> [options] [-- <build command>]
+next-routes-lockfile <command> [options] [-- <build command>]
 ```
 
 | Command  | What it does                                                     |
@@ -126,7 +126,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npx next-routes-lock check
+      - run: npx next-routes-lockfile check
 ```
 
 The step builds the app, so it needs the environment variables that your build needs.
@@ -136,7 +136,7 @@ The step builds the app, so it needs the environment variables that your build n
 Give the folder of the app with `--dir`. The lockfile is written into that folder.
 
 ```sh
-npx next-routes-lock check --dir apps/web
+npx next-routes-lockfile check --dir apps/web
 ```
 
 ### Your own build command
@@ -144,11 +144,11 @@ npx next-routes-lock check --dir apps/web
 By default the app is built with `next build`. If your build does more than that, give the command after `--`. It runs in the current folder, as it would in your terminal.
 
 ```sh
-npx next-routes-lock check -- npm run build
-npx next-routes-lock check --dir apps/web -- npm run build --workspace web
+npx next-routes-lockfile check -- npm run build
+npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 ```
 
-The command has to really build the app. A build cache that replays an earlier build (Turborepo, Nx) produces nothing to record, so turn the cache off for this command. If your build tool filters environment variables, let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCK_` through.
+The command has to really build the app. A build cache that replays an earlier build (Turborepo, Nx) produces nothing to record, so turn the cache off for this command. If your build tool filters environment variables, let `NEXT_ADAPTER_PATH` and the variables that start with `NEXT_ROUTES_LOCKFILE_` through.
 
 ### Apps that already use an adapter
 
@@ -159,14 +159,14 @@ An adapter set with `adapterPath` in `next.config` needs one line, because Next.
 ```js
 // next.config.mjs
 import { fileURLToPath } from "node:url";
-import { withRoutesLock } from "next-routes-lock";
+import { withRoutesLockfile } from "next-routes-lockfile";
 
-export default withRoutesLock({
+export default withRoutesLockfile({
   adapterPath: fileURLToPath(new URL("./my-adapter.mjs", import.meta.url)),
 });
 ```
 
-`withRoutesLock` returns the config untouched in every build that `next-routes-lock` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it.
+`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it.
 
 ### JSON output
 
@@ -174,7 +174,7 @@ With `--json`, the result is printed as one JSON document on the standard output
 
 ```json
 {
-  "accept": "npx next-routes-lock update",
+  "accept": "npx next-routes-lockfile update",
   "added": [{ "now": "static", "route": "/api/health" }],
   "changed": [{ "now": "dynamic", "route": "/pricing", "was": "static" }],
   "command": "check",
@@ -194,7 +194,11 @@ With `--json`, the result is printed as one JSON document on the standard output
 The package also exports what it uses to read, write and compare lockfiles:
 
 ```ts
-import { diffRoutes, parseLockfile, serializeLockfile } from "next-routes-lock";
+import {
+  diffRoutes,
+  parseLockfile,
+  serializeLockfile,
+} from "next-routes-lockfile";
 ```
 
 ## How it works
@@ -212,10 +216,10 @@ Only what Next.js has reported since 16.2.0 is used, so the fixtures of this rep
 - **Next.js 16.2 or newer.** Older versions have no stable way to ask a build how its routes render.
 - **`check` runs a build.** Next.js lays out its build output a little differently when any adapter is attached. Run `check` as a step of its own and deploy from your usual build.
 - **It says that a route changed, not why.** To find out, add `export const dynamic = "error"` to that route for one build: Next.js then names the API that makes it dynamic.
-- **Static exports have nothing to lock.** With `output: "export"` every route is static and Next.js already fails the build when one cannot be. `next-routes-lock` says so and exits with 2.
+- **Static exports have nothing to lock.** With `output: "export"` every route is static and Next.js already fails the build when one cannot be. `next-routes-lockfile` says so and exits with 2.
 - **Fallback behaviour is not recorded.** For a route with dynamic segments, the lockfile has the paths rendered at build time, not what happens for the other paths (`dynamicParams`, or `fallback` in the Pages Router).
 - **Some things are not routes.** Middleware, redirects, rewrites, headers, the runtime of a route and the size of a prerendered shell are not recorded.
-- **`withRoutesLock` takes a config object.** A config written as a function has to call it on the object that it returns.
+- **`withRoutesLockfile` takes a config object.** A config written as a function has to call it on the object that it returns.
 - **Builds on a hosting platform are not tested.** A platform may attach an adapter of its own during its build. Run `check` in CI.
 
 ## Why not `dynamic = "error"`?

@@ -8,7 +8,9 @@ import path from "node:path";
 // it later on systems whose temporary folder is a symlink.
 const makeTempDir = async (): Promise<string> => {
   const parent = await fs.realpath(os.tmpdir());
-  const directory = await fs.mkdtemp(path.join(parent, "next-routes-lock-"));
+  const directory = await fs.mkdtemp(
+    path.join(parent, "next-routes-lockfile-"),
+  );
   onTestFinished(async () => {
     await fs.rm(directory, { force: true, recursive: true });
   });

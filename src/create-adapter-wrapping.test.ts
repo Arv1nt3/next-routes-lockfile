@@ -31,7 +31,7 @@ interface WrappedProject {
   readonly projectDir: string;
 }
 
-const HOME_PAGE_SNAPSHOT = "# next-routes-lock format 1\n/ dynamic\n";
+const HOME_PAGE_SNAPSHOT = "# next-routes-lockfile format 1\n/ dynamic\n";
 const SNAPSHOT_NAME = "snapshot.lock";
 
 // Copies the snapshot when the build completes, which shows that the routes
@@ -162,6 +162,6 @@ describe("loadAdapter module formats", () => {
 
     const { adapter } = await wrapProject(moduleOf("export default 42;"));
 
-    expect(adapter["name"]).toBe("next-routes-lock");
+    expect(adapter["name"]).toBe("next-routes-lockfile");
   });
 });

@@ -40,7 +40,7 @@ describe(annotate, () => {
     });
 
     expect(annotate(report, "next-routes.lock")).toBe(
-      "::error title=next-routes-lock::The build failed at 100%25,%0Aso nothing was recorded.\n",
+      "::error title=next-routes-lockfile::The build failed at 100%25,%0Aso nothing was recorded.\n",
     );
   });
 
@@ -66,7 +66,7 @@ describe(summarize, () => {
 
     expect(summarize(DRIFT_REPORT)).toBe(
       joinSections([
-        "### next-routes-lock",
+        "### next-routes-lockfile",
         DRIFT_HEADLINE,
         [
           "| Change | Route | Recorded | This build |",
@@ -76,7 +76,7 @@ describe(summarize, () => {
           "| removed | `/legacy` | `static` |  |",
         ].join("\n"),
         DRIFT_REPORT.detail,
-        "```sh\nnpx next-routes-lock update\n```",
+        "```sh\nnpx next-routes-lockfile update\n```",
       ]),
     );
   });
@@ -85,7 +85,7 @@ describe(summarize, () => {
     expect.hasAssertions();
 
     expect(summarize(MATCH_REPORT)).toBe(
-      "### next-routes-lock\n\nnext-routes.lock matches this build (2 routes).\n",
+      "### next-routes-lockfile\n\nnext-routes.lock matches this build (2 routes).\n",
     );
   });
 

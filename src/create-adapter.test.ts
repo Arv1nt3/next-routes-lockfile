@@ -22,7 +22,7 @@ interface Run {
   readonly snapshotFile: string;
 }
 
-const HOME_PAGE_SNAPSHOT = "# next-routes-lock format 1\n/ dynamic\n";
+const HOME_PAGE_SNAPSHOT = "# next-routes-lockfile format 1\n/ dynamic\n";
 // The entry of the prerender manifest for a route that revalidates each hour.
 const HOURLY = { initialRevalidateSeconds: 3600 };
 
@@ -54,7 +54,7 @@ describe("loadAdapter outside a run", () => {
     const adapter = await loadAdapter({});
     const context = contextOf(await makeTempDir());
 
-    expect(adapter["name"]).toBe("next-routes-lock");
+    expect(adapter["name"]).toBe("next-routes-lockfile");
     await expect(adapter.onBuildComplete(context)).resolves.toBeUndefined();
   });
 
@@ -100,7 +100,7 @@ describe("loadAdapter recording", () => {
     });
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
-      "# next-routes-lock format 1\n/about dynamic\n",
+      "# next-routes-lockfile format 1\n/about dynamic\n",
     );
   });
 });
@@ -127,7 +127,7 @@ describe("loadAdapter and the prerender manifest", () => {
     });
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
-      "# next-routes-lock format 1\n/sitemap.xml isr revalidate=3600\n",
+      "# next-routes-lockfile format 1\n/sitemap.xml isr revalidate=3600\n",
     );
   });
 });

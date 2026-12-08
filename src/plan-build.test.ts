@@ -110,7 +110,7 @@ describe("planBuild for an app that cannot be built", () => {
         failure: {
           detail: "Older versions do not report how their routes render.",
           headline:
-            "This app uses Next.js 15.5.4, and next-routes-lock needs 16.2.0 or newer.",
+            "This app uses Next.js 15.5.4, and next-routes-lockfile needs 16.2.0 or newer.",
         },
         ok: false,
       });

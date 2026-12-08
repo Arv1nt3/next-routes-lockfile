@@ -12,10 +12,10 @@ import { serializeLockfile } from "./lockfile.js";
 vi.setConfig({ testTimeout: 5000 });
 
 const SECOND_LINE = 2;
-const PRICING_TEXT = "# next-routes-lock format 1\n/pricing static\n";
+const PRICING_TEXT = "# next-routes-lockfile format 1\n/pricing static\n";
 // The blog of the fixtures, recorded with any number of paths.
 const OPEN_TEXT =
-  "# next-routes-lock format 1\n/blog/[slug] isr revalidate=300 paths=*\n";
+  "# next-routes-lockfile format 1\n/blog/[slug] isr revalidate=300 paths=*\n";
 const REQUEST: RunRequest = {
   build: [],
   command: "check",
@@ -47,7 +47,7 @@ describe(targetOf, () => {
       file: path.join(cwd, "next-routes.lock"),
       projectDir: cwd,
       subject: {
-        accept: "npx next-routes-lock update",
+        accept: "npx next-routes-lockfile update",
         command: "check",
         lockfile: "next-routes.lock",
       },
@@ -79,7 +79,7 @@ describe("targetOf accept command", () => {
     };
 
     expect(targetOf(request, WORK).subject.accept).toBe(
-      "npx next-routes-lock update --dir apps/web -- npm run build",
+      "npx next-routes-lockfile update --dir apps/web -- npm run build",
     );
   });
 
@@ -92,7 +92,7 @@ describe("targetOf accept command", () => {
     };
 
     expect(targetOf(REQUEST, place).subject.accept).toBe(
-      "pnpm exec next-routes-lock update",
+      "pnpm exec next-routes-lockfile update",
     );
   });
 
@@ -102,7 +102,7 @@ describe("targetOf accept command", () => {
     const request = { ...REQUEST, dir: "my app" };
 
     expect(targetOf(request, WORK).subject.accept).toBe(
-      'npx next-routes-lock update --dir "my app"',
+      'npx next-routes-lockfile update --dir "my app"',
     );
   });
 });

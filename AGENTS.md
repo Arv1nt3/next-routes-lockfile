@@ -1,4 +1,4 @@
-# next-routes-lock
+# next-routes-lockfile
 
 A lockfile-style CI check for how Next.js routes render. Read README.md for the product and CONTRIBUTING.md for the full rules.
 

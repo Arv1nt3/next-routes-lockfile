@@ -3,8 +3,8 @@ import type { RouteDiff } from "./diff.js";
 import { describeRendering } from "./lockfile.js";
 import { inspect } from "node:util";
 
-/** Where a defect of next-routes-lock is reported. */
-const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lock/issues";
+/** Where a defect of next-routes-lockfile is reported. */
+const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
 
 const JSON_FORMAT_VERSION = 1;
 const JSON_INDENT = 2;
@@ -81,13 +81,13 @@ const renderJson = (report: Report): string => {
 };
 
 /**
- * Describes an error that next-routes-lock did not expect.
+ * Describes an error that next-routes-lockfile did not expect.
  * @param error - What was thrown.
  * @returns The text to print.
  */
 const describeBug = (error: unknown): string =>
   joinSections([
-    `next-routes-lock ran into an unexpected error. Please report it at\n${ISSUES_URL} with the output below.`,
+    `next-routes-lockfile ran into an unexpected error. Please report it at\n${ISSUES_URL} with the output below.`,
     inspect(error),
   ]);
 

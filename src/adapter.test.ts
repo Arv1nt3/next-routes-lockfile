@@ -7,7 +7,7 @@ describe("the adapter module", () => {
   it("has the adapter as its default export, as Next.js expects", () => {
     expect.hasAssertions();
 
-    expect(adapter["name"]).toBe("next-routes-lock");
+    expect(adapter["name"]).toBe("next-routes-lockfile");
     expect(adapter.onBuildComplete).toBeTypeOf("function");
   });
 });

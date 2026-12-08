@@ -5,29 +5,29 @@ import {
 } from "./environment.js";
 import { env } from "node:process";
 
-/** The part of a Next.js config that {@link withRoutesLock} reads. */
+/** The part of a Next.js config that {@link withRoutesLockfile} reads. */
 interface AdapterConfig {
   readonly adapterPath?: string | undefined;
 }
 
 /**
- * Lets next-routes-lock record routes in a project whose `next.config` sets
+ * Lets next-routes-lockfile record routes in a project whose `next.config` sets
  * `adapterPath`.
  *
  * Next.js prefers the adapter of the config over the one the command line
  * adds, so the command line cannot step in by itself. Wrapped like this, the
- * config points at the next-routes-lock adapter while `check` or `update`
+ * config points at the next-routes-lockfile adapter while `check` or `update`
  * runs, and that adapter hands every hook on to yours. In any other build the
  * config is returned untouched.
  * @example
  * // next.config.ts
- * import { withRoutesLock } from "next-routes-lock";
+ * import { withRoutesLockfile } from "next-routes-lockfile";
  *
- * export default withRoutesLock({ adapterPath: require.resolve("./adapter.js") });
+ * export default withRoutesLockfile({ adapterPath: require.resolve("./adapter.js") });
  * @param config - The Next.js config.
  * @returns The config to export.
  */
-const withRoutesLock = <Config extends AdapterConfig>(
+const withRoutesLockfile = <Config extends AdapterConfig>(
   config: Config,
 ): Config => {
   if (
@@ -42,5 +42,5 @@ const withRoutesLock = <Config extends AdapterConfig>(
   return { ...config, adapterPath: ADAPTER_PATH };
 };
 
-export { withRoutesLock };
+export { withRoutesLockfile };
 export type { AdapterConfig };

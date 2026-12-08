@@ -5,7 +5,7 @@ import {
 } from "./environment.js";
 import { describe, expect, it, vi } from "vitest";
 import { env } from "node:process";
-import { withRoutesLock } from "./with-routes-lock.js";
+import { withRoutesLockfile } from "./with-routes-lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -20,11 +20,11 @@ const WITH_ADAPTER: Config = {
 };
 const WITHOUT_ADAPTER: Config = { reactStrictMode: true };
 
-describe(withRoutesLock, () => {
+describe(withRoutesLockfile, () => {
   it("returns the config as it is in an ordinary build", () => {
     expect.hasAssertions();
 
-    expect(withRoutesLock(WITH_ADAPTER)).toBe(WITH_ADAPTER);
+    expect(withRoutesLockfile(WITH_ADAPTER)).toBe(WITH_ADAPTER);
     expect(env[INNER_ADAPTER_VARIABLE]).toBeUndefined();
   });
 
@@ -33,7 +33,7 @@ describe(withRoutesLock, () => {
 
     vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
 
-    expect(withRoutesLock(WITHOUT_ADAPTER)).toBe(WITHOUT_ADAPTER);
+    expect(withRoutesLockfile(WITHOUT_ADAPTER)).toBe(WITHOUT_ADAPTER);
     expect(env[INNER_ADAPTER_VARIABLE]).toBeUndefined();
   });
 
@@ -44,7 +44,7 @@ describe(withRoutesLock, () => {
     // Stubbed so that what the function writes is undone after the test.
     vi.stubEnv(INNER_ADAPTER_VARIABLE, "");
 
-    expect(withRoutesLock(WITH_ADAPTER)).toStrictEqual({
+    expect(withRoutesLockfile(WITH_ADAPTER)).toStrictEqual({
       adapterPath: ADAPTER_PATH,
       reactStrictMode: true,
     });

@@ -45,7 +45,7 @@ const SEPARATOR = "--";
 const OPTION_PREFIX = "-";
 const FLAGS: ReadonlySet<string> = new Set(["help", "json", "version"]);
 
-const USAGE = `Usage: next-routes-lock <command> [options] [-- <build command>]
+const USAGE = `Usage: next-routes-lockfile <command> [options] [-- <build command>]
 
 Records how every route of a Next.js app renders, and fails when that changes.
 
@@ -62,7 +62,7 @@ Options:
 The app is built with \`next build\`. To build it another way, give the command
 after \`--\`, for example:
 
-  next-routes-lock check -- npm run build
+  next-routes-lockfile check -- npm run build
 `;
 
 const splitAtSeparator = (argv: readonly string[]): Words => {

@@ -18,7 +18,7 @@ const readAdapterReport = async (distDir: string): Promise<unknown> => {
 };
 
 describe("an app that already has an adapter", () => {
-  it("keeps an adapter set in next.config working, through withRoutesLock", async () => {
+  it("keeps an adapter set in next.config working, through withRoutesLockfile", async () => {
     expect.hasAssertions();
 
     const distDir = path.join(fixtureDir("existing-adapter"), ".next");
@@ -60,7 +60,7 @@ describe("an app that already has an adapter", () => {
     expect(run.stderr).toContain(
       "The build finished without reporting its routes.",
     );
-    expect(run.stderr).toContain("Wrap the config with `withRoutesLock`");
+    expect(run.stderr).toContain("Wrap the config with `withRoutesLockfile`");
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);
   });
