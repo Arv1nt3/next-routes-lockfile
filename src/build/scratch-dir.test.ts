@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from "vitest";
+import { failed, succeeded } from "./attempt.js";
+import type { Attempt } from "./attempt.js";
+import fs from "node:fs/promises";
+import { makeTempDir } from "../shared/temp-dir.fixtures.js";
+import os from "node:os";
+import path from "node:path";
+import { withScratchDir } from "./scratch-dir.js";
+
+vi.setConfig({ testTimeout: 5000 });
+
+// Runs a step that leaves a file in its folder, and gives back the folder.
+const useFolder = async (): Promise<string> => {
+  let seen = "";
+  await withScratchDir(async (directory) => {
+    seen = directory;
+    await fs.writeFile(path.join(directory, "routes.lock"), "");
+    return succeeded(directory);
+  });
+  return seen;
+};
+
+// What a step that did not work says first; a step that worked says nothing.
+const headlineOf = (attempt: Attempt<unknown>): string =>
+  attempt.ok ? "" : attempt.failure.headline;
+
+describe(withScratchDir, () => {
+  it("gives the step a new folder in the temporary folder of the system", async () => {
+    expect.hasAssertions();
+
+    let seen = "";
+    const attempt = await withScratchDir(async (directory) => {
+      seen = directory;
+      const stats = await fs.stat(directory);
+      return succeeded(stats.isDirectory());
+    });
+
+    expect(attempt).toStrictEqual({ ok: true, value: true });
+    expect(path.dirname(seen)).toBe(os.tmpdir());
+    expect(path.basename(seen)).toMatch(/^next-routes-lockfile-.+$/u);
+  });
+
+  it("gives back a step that did not work as it is", async () => {
+    expect.hasAssertions();
+
+    const attempt = await withScratchDir(async () => {
+      await Promise.resolve();
+      return failed("The build failed.", "Fix the build.");
+    });
+
+    expect(attempt).toStrictEqual(
+      failed("The build failed.", "Fix the build."),
+    );
+  });
+});
+
+describe("withScratchDir when the step is over", () => {
+  it("removes the folder and what the step left in it", async () => {
+    expect.hasAssertions();
+
+    const directory = await useFolder();
+
+    await expect(fs.stat(directory)).rejects.toThrow("ENOENT");
+  });
+
+  it("removes the folder when the step throws", async () => {
+    expect.hasAssertions();
+
+    let seen = "";
+    const step = withScratchDir(async (directory) => {
+      seen = directory;
+      await fs.access(directory);
+      throw new Error("spawn failed");
+    });
+
+    await expect(step).rejects.toThrow("spawn failed");
+    await expect(fs.stat(seen)).rejects.toThrow("ENOENT");
+  });
+
+  it("keeps what the step found when the folder cannot be removed", async () => {
+    expect.hasAssertions();
+
+    const remove = vi
+      .spyOn(fs, "rm")
+      .mockRejectedValue(new Error("EBUSY: resource busy or locked"));
+    const directory = await useFolder();
+    // More than one try: on Windows a scanner may hold a new file for a moment.
+    const asked = { force: true, maxRetries: 3, recursive: true };
+
+    expect(remove).toHaveBeenCalledExactlyOnceWith(directory, asked);
+
+    remove.mockRestore();
+    await fs.rm(directory, { recursive: true });
+  });
+});
+
+describe("withScratchDir without a usable temporary folder", () => {
+  it("says where no folder could be created, and how to go on", async () => {
+    expect.hasAssertions();
+
+    const missing = path.join(await makeTempDir(), "missing");
+    const tmpdir = vi.spyOn(os, "tmpdir").mockReturnValue(missing);
+    const step = vi.fn<() => Promise<Attempt<string>>>(async () => {
+      await Promise.resolve();
+      return succeeded("unreached");
+    });
+    const attempt = await withScratchDir(step);
+    tmpdir.mockRestore();
+
+    expect(step).not.toHaveBeenCalled();
+    expect(attempt).toMatchObject({
+      failure: {
+        detail:
+          "The build writes its routes there for this command to read. Point TMPDIR (TEMP on Windows) at a folder that this user can write to, then run this again.",
+      },
+      ok: false,
+    });
+    expect(headlineOf(attempt)).toContain(
+      `Cannot create a temporary folder in ${missing}: ENOENT`,
+    );
+    expect(headlineOf(attempt)).toMatch(/[^.]\.$/u);
+  });
+});

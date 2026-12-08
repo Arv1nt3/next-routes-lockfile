@@ -15,12 +15,11 @@ import type { Asked } from "./not-reported.js";
 import type { Attempt } from "./attempt.js";
 import type { Environment } from "../shared/environment.js";
 import type { Route } from "../core/lockfile.js";
-import fs from "node:fs/promises";
 import { notReported } from "./not-reported.js";
-import os from "node:os";
 import { parseLockfile } from "../core/lockfile.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
+import { withScratchDir } from "./scratch-dir.js";
 
 /** The routes of a finished build. */
 interface Recording {
@@ -34,6 +33,8 @@ interface BuildSession {
   /** Absolute path of the app whose routes are recorded. */
   readonly projectDir: string;
 }
+
+const SNAPSHOT_NAME = "routes.lock";
 
 // A failure inside the adapter is a defect of next-routes-lockfile, not something
 // the user did, so the message asks for a report.
@@ -79,6 +80,33 @@ const readRecording = async (
   return toRecording(text);
 };
 
+// What the build is started with: the environment of this command, and what
+// the adapter needs to record the app.
+const environmentOf = (
+  session: BuildSession,
+  snapshotFile: string,
+): Environment => ({
+  ...session.environment,
+  [ADAPTER_PATH_VARIABLE]: ADAPTER_PATH,
+  // The token for the comment is not handed on. A build runs the code of
+  // many packages, and none of them has a use for it.
+  [COMMENT_TOKEN_VARIABLE]: undefined,
+  // An adapter that was already set this way keeps running: the adapter
+  // of next-routes-lockfile loads it and hands every hook on to it.
+  [INNER_ADAPTER_VARIABLE]: settingOf(
+    session.environment,
+    ADAPTER_PATH_VARIABLE,
+  ),
+  [PROJECT_DIR_VARIABLE]: session.projectDir,
+  [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
+});
+
+const buildFailed = (command: BuildCommand): Attempt<Recording> =>
+  failed(
+    "The build failed, so its routes could not be recorded.",
+    `This command failed:\n\n${quoteBlock(command.text)}\n\nFix the build and run this again.`,
+  );
+
 /**
  * Runs a build with the adapter attached and reads the routes it recorded.
  * @param command - The process that builds the app.
@@ -89,38 +117,21 @@ const recordBuild = async (
   command: BuildCommand,
   session: BuildSession,
 ): Promise<Attempt<Recording>> => {
-  const scratchDir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "next-routes-lockfile-"),
-  );
-  const snapshotFile = path.join(scratchDir, "routes.lock");
-  try {
-    const built = await session.build(command, {
-      ...session.environment,
-      [ADAPTER_PATH_VARIABLE]: ADAPTER_PATH,
-      // The token for the comment is not handed on. A build runs the code of
-      // many packages, and none of them has a use for it.
-      [COMMENT_TOKEN_VARIABLE]: undefined,
-      // An adapter that was already set this way keeps running: the adapter
-      // of next-routes-lockfile loads it and hands every hook on to it.
-      [INNER_ADAPTER_VARIABLE]: settingOf(
-        session.environment,
-        ADAPTER_PATH_VARIABLE,
-      ),
-      [PROJECT_DIR_VARIABLE]: session.projectDir,
-      [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
+  const recording = await withScratchDir(async (scratchDir) => {
+    const snapshotFile = path.join(scratchDir, SNAPSHOT_NAME);
+    const built = await session.build(
+      command,
+      environmentOf(session, snapshotFile),
+    );
+    if (!built) {
+      return buildFailed(command);
+    }
+    return readRecording(snapshotFile, {
+      cwd: command.cwd,
+      projectDir: session.projectDir,
     });
-    return built
-      ? await readRecording(snapshotFile, {
-          cwd: command.cwd,
-          projectDir: session.projectDir,
-        })
-      : failed(
-          "The build failed, so its routes could not be recorded.",
-          `This command failed:\n\n${quoteBlock(command.text)}\n\nFix the build and run this again.`,
-        );
-  } finally {
-    await fs.rm(scratchDir, { force: true, recursive: true });
-  }
+  });
+  return recording;
 };
 
 export { recordBuild };
