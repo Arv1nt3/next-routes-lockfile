@@ -91,7 +91,16 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`.
 - Keep a commit small, and make sure `npm run check` passes on it.
-- Describe the change for someone who uses the tool, and add a line to [CHANGELOG.md](CHANGELOG.md) when they would notice it.
+- Give the pull request a title in the same form, written for someone who uses the tool. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release.
+
+## Releases
+
+There is no changelog file. The [releases](https://github.com/Arv1nt3/next-routes-lockfile/releases) are the changelog, and GitHub writes their notes from the pull requests merged since the release before.
+
+A maintainer makes a release in two steps:
+
+1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in the example of the README. A test fails while they differ.
+2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs the gate, publishes the package to npm, and creates the tag and the release.
 
 ## Reporting a bug
 

@@ -10,4 +10,4 @@
 
 - [ ] `npm run check` passes
 - [ ] No check is switched off and no test is skipped
-- [ ] `CHANGELOG.md` has a line for a change that users will notice
+- [ ] The title is a Conventional Commit that says what changes for someone who uses the tool: it becomes a line in the release notes

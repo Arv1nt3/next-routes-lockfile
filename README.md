@@ -285,6 +285,10 @@ The two work well together: `dynamic = "error"` where a route must never be dyna
 - Next.js 16.2.0 or newer
 - Node.js 22.12 or newer
 
+## Releases
+
+What changed in each version is on the [releases page](https://github.com/Arv1nt3/next-routes-lockfile/releases).
+
 ## Contributing
 
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and what a change has to pass. Please report security problems as described in [SECURITY.md](SECURITY.md).

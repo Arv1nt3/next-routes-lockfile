@@ -1,0 +1,10 @@
+# How GitHub groups the pull requests in the notes of a release.
+changelog:
+  categories:
+    - title: Changes
+      labels: ["*"]
+      exclude:
+        labels: [dependencies]
+    # Dependabot puts this label on its pull requests.
+    - title: Dependencies
+      labels: [dependencies]

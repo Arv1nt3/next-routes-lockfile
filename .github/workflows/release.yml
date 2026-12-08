@@ -1,10 +1,11 @@
 name: Release
 
-# Pushing a tag such as v0.2.0 publishes that version to npm, after the same
-# checks that every pull request passes.
+# Started by hand, by someone who can write to this repository. It publishes
+# the version in package.json to npm, after the same checks that every pull
+# request passes, and then creates the tag and the GitHub release. The version
+# itself is raised before that, in a pull request like any other change.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -19,7 +20,14 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Refuse a branch other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A release is made from main. This run was started from ${GITHUB_REF_NAME}."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -27,10 +35,22 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - name: Read the version from package.json
+        id: version
+        run: echo "version=$(node --print "require('./package.json').version")" >> "${GITHUB_OUTPUT}"
+      # Before the checks, which take minutes: npm never accepts the same
+      # version twice.
+      - name: Refuse a version that is already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" --silent 2> /dev/null; then
+            echo "::error::v${VERSION} is already released. Raise the version in a pull request first."
+            exit 1
+          fi
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
-      - name: Check that the tag is the version in package.json
-        run: test "v$(node --print "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm run check
 
   publish:
@@ -57,3 +77,27 @@ jobs:
       - run: npm ci
       # The package is built by its prepack script.
       - run: npm publish --provenance --access public
+
+  release:
+    name: Create the GitHub release
+    # After the publish, so that a tag never names a version that npm does not
+    # have. If only this job fails, it can be run again on its own.
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Creates the tag and the release.
+      contents: write
+    steps:
+      # The notes are the pull requests merged since the release before,
+      # grouped as .github/release.yml says.
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: >
+          gh release create "v${VERSION}"
+          --repo "${GITHUB_REPOSITORY}"
+          --target "${GITHUB_SHA}"
+          --title "v${VERSION}"
+          --generate-notes
