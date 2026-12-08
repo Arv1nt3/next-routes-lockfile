@@ -55,6 +55,8 @@ const SEPARATOR = "--";
 // The one after it starts the build command.
 const BUILD_WORD = 1;
 const OPTION_PREFIX = "-";
+const EMPTY_BUILD_COMMAND =
+  "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.";
 const FLAGS: ReadonlySet<string> = new Set([
   "comment",
   "help",
@@ -151,6 +153,10 @@ const isCommand = (word: string): word is Command =>
 
 const invalid = (problem: string): Invocation => ({ kind: "invalid", problem });
 
+// An empty word, or one of spaces only, is what a shell passes on for a
+// variable that is not set. No shell can start it as a program.
+const isBlank = (word: string): boolean => word.trim() === "";
+
 const hasFlag = (options: readonly OptionToken[], name: string): boolean =>
   options.some((option) => option.name === name);
 
@@ -178,8 +184,8 @@ const toRunRequest = (
       `Unknown command \`${command}\`. Expected \`check\` or \`update\`.`,
     );
   }
-  if (build?.length === 0) {
-    return invalid("Expected a build command after `--`.");
+  if (build?.every((word) => isBlank(word)) === true) {
+    return invalid(EMPTY_BUILD_COMMAND);
   }
   return {
     build: build ?? [],

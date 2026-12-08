@@ -179,7 +179,6 @@ describe("parseInvocation problems", () => {
       argv: ["--", "check"],
       problem: "Expected a command: `check` or `update`.",
     },
-    { argv: ["check", "--"], problem: "Expected a build command after `--`." },
     { argv: ["check", "--watch"], problem: "Unknown option `--watch`." },
     { argv: ["check", "-x"], problem: "Unknown option `-x`." },
     { argv: ["--json=yes", "check"], problem: "`--json` takes no value." },
@@ -210,6 +209,25 @@ describe("parseInvocation problems", () => {
     expect(parseInvocation(["--help", "--watch"])).toStrictEqual({
       kind: "invalid",
       problem: "Unknown option `--watch`.",
+    });
+  });
+});
+
+describe("parseInvocation empty build command", () => {
+  it.each<CommandLine>([
+    { argv: ["check", "--"] },
+    { argv: ["check", "--", ""] },
+    { argv: ["update", "--", "   "] },
+    { argv: ["check", "--", "", "\t"] },
+    { argv: ["check", ""] },
+    { argv: ["check", "--json", "  ", ""] },
+  ])("rejects $argv, whose build command is empty", ({ argv }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv)).toStrictEqual({
+      kind: "invalid",
+      problem:
+        "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.",
     });
   });
 });
