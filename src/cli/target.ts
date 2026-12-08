@@ -15,14 +15,15 @@ interface Target {
 }
 
 /** Where a command line was run. */
-type Place = Pick<System, "cwd" | "environment">;
+type Place = Pick<System, "cwd" | "environment" | "platform">;
 
 const LOCKFILE_NAME = "next-routes.lock";
 
 /**
  * Works out which app and which lockfile a request is about.
  * @param request - What the command line asked for.
- * @param place - The folder the command line was run in, and its environment.
+ * @param place - The folder the command line was run in, its environment and
+ *   its platform.
  * @returns The target. Its lockfile lives in the folder of the app, next to
  *   the package.json.
  */
@@ -34,7 +35,7 @@ const targetOf = (request: RunRequest, place: Place): Target => {
     file,
     projectDir,
     subject: {
-      accept: acceptCommandOf(request, place.environment),
+      accept: acceptCommandOf(request, place),
       command: request.command,
       lockfile: toPosix(path.relative(cwd, file)),
     },

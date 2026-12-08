@@ -11,6 +11,15 @@ const BACKSLASHES_BEFORE_QUOTE = /(?<slashes>\\*)"/gu;
 const BACKSLASHES_AT_END = /(?<slashes>\\*)$/u;
 // What `cmd.exe` acts on in a command line, the double quote included.
 const CMD_SPECIAL = /[!"%&()<>^|]/gu;
+// Words that `cmd.exe`, PowerShell and Git Bash all read as they are. A `,`
+// makes a list in PowerShell, and an `@` in front a splat. PowerShell also
+// takes a bare `--` away before a script such as `npx.ps1` gets it.
+const PLAIN_TYPED_WINDOWS_WORD = /^(?!--$)[\w+./:-]+$/u;
+// What one of `sh`, PowerShell and `cmd.exe` acts on inside double quotes:
+// `$` and the backtick in the first two, `%`, `!` and `^` in `cmd.exe`. A
+// backslash in front of another one, or in front of the closing quote,
+// escapes it in `sh` or for the program.
+const UNEVEN_IN_DOUBLE_QUOTES = /["$`%!^]|\\\\|\\$/u;
 
 /**
  * Writes a word so that a POSIX shell reads it back as that one word.
@@ -23,6 +32,27 @@ const quoteWord = (word: string): string =>
   PLAIN_WORD.test(word)
     ? word
     : `'${word.replaceAll(SINGLE_QUOTE, QUOTED_SINGLE_QUOTE)}'`;
+
+/**
+ * Writes a word for a person to type into a shell of a platform.
+ *
+ * On Windows that shell can be `cmd.exe`, PowerShell or Git Bash, and
+ * `cmd.exe` does not read single quotes. Double quotes work in all three
+ * for a word that holds nothing they treat differently inside them. Any
+ * other word keeps the single quotes, which PowerShell and Git Bash read.
+ * @param word - Any text.
+ * @param platform - The platform, as `process.platform` names it.
+ * @returns The word, quoted where a shell would not read it as it is.
+ */
+const typedWordOf = (word: string, platform: string): string => {
+  if (platform !== WINDOWS) {
+    return quoteWord(word);
+  }
+  if (PLAIN_TYPED_WINDOWS_WORD.test(word)) {
+    return word;
+  }
+  return UNEVEN_IN_DOUBLE_QUOTES.test(word) ? quoteWord(word) : `"${word}"`;
+};
 
 // The way Windows programs read their command line: in double quotes, a quote
 // is written `\"`, and backslashes count double only in front of a quote.
@@ -78,4 +108,4 @@ const commandLineOf = (words: readonly string[], platform: string): string => {
 const commandTextOf = (words: readonly string[]): string =>
   commandLineOf(words, "posix");
 
-export { commandLineOf, commandTextOf, quoteWord };
+export { commandLineOf, commandTextOf, quoteWord, typedWordOf };

@@ -13,12 +13,19 @@ const REQUEST: RunRequest = {
   json: false,
   kind: "run",
 };
+const LINUX = { environment: {}, platform: "linux" };
+const WINDOWS = { environment: {}, platform: "win32" };
+
+interface Typed {
+  readonly typed: string;
+  readonly word: string;
+}
 
 describe(acceptCommandOf, () => {
   it("records the routes of the app in the current folder", () => {
     expect.hasAssertions();
 
-    expect(acceptCommandOf(REQUEST, {})).toBe(
+    expect(acceptCommandOf(REQUEST, LINUX)).toBe(
       "npx next-routes-lockfile update",
     );
   });
@@ -32,7 +39,7 @@ describe(acceptCommandOf, () => {
       dir: "apps/web",
     };
 
-    expect(acceptCommandOf(request, {})).toBe(
+    expect(acceptCommandOf(request, LINUX)).toBe(
       "npx next-routes-lockfile update --dir apps/web -- npm run build",
     );
   });
@@ -44,7 +51,7 @@ describe(acceptCommandOf, () => {
       npm_config_user_agent: "pnpm/9.12.0 npm/? node/v22.11.0",
     };
 
-    expect(acceptCommandOf(REQUEST, environment)).toBe(
+    expect(acceptCommandOf(REQUEST, { environment, platform: "linux" })).toBe(
       "pnpm exec next-routes-lockfile update",
     );
   });
@@ -58,7 +65,7 @@ describe(acceptCommandOf, () => {
       dir: "my app",
     };
 
-    expect(acceptCommandOf(request, {})).toBe(
+    expect(acceptCommandOf(request, LINUX)).toBe(
       "npx next-routes-lockfile update --dir 'my app' -- 'cd apps/web && pnpm build'",
     );
   });
@@ -68,8 +75,80 @@ describe(acceptCommandOf, () => {
 
     const request = { ...REQUEST, dir: path.join("apps", "web") };
 
-    expect(acceptCommandOf(request, {})).toBe(
+    expect(acceptCommandOf(request, LINUX)).toBe(
       "npx next-routes-lockfile update --dir apps/web",
     );
   });
+});
+
+describe("acceptCommandOf on Windows", () => {
+  it("puts a word in double quotes that every shell of Windows reads alike", () => {
+    expect.hasAssertions();
+
+    const request = {
+      ...REQUEST,
+      build: [
+        "cd apps/web && npm run build",
+        "it's",
+        String.raw`scripts\build.js`,
+        "a,b",
+        "@scope/pkg",
+        "",
+      ],
+      dir: "../sp ace/web",
+    };
+
+    expect(acceptCommandOf(request, WINDOWS)).toBe(
+      String.raw`npx next-routes-lockfile update --dir "../sp ace/web" "--" "cd apps/web && npm run build" "it's" "scripts\build.js" "a,b" "@scope/pkg" ""`,
+    );
+  });
+
+  it("leaves a word as it is that every shell reads as it is", () => {
+    expect.hasAssertions();
+
+    const request = {
+      ...REQUEST,
+      build: ["npm", "run", "build:prod", "-x"],
+      dir: "apps/web",
+    };
+
+    expect(acceptCommandOf(request, WINDOWS)).toBe(
+      'npx next-routes-lockfile update --dir apps/web "--" npm run build:prod -x',
+    );
+  });
+
+  it("quotes every --, which PowerShell would take away", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, build: ["npm", "run", "build", "--", "---"] };
+
+    expect(acceptCommandOf(request, WINDOWS)).toBe(
+      'npx next-routes-lockfile update "--" npm run build "--" ---',
+    );
+  });
+});
+
+describe("acceptCommandOf on Windows, for words that double quotes change", () => {
+  it.each<Typed>([
+    { typed: "'$HOME'", word: "$HOME" },
+    { typed: `'say "hi"'`, word: 'say "hi"' },
+    { typed: "'a`b'", word: "a`b" },
+    { typed: "100%", word: "100%" },
+    { typed: "'50% off'", word: "50% off" },
+    { typed: "'wow!'", word: "wow!" },
+    { typed: "'a^b'", word: "a^b" },
+    { typed: String.raw`'my dir\'`, word: "my dir\\" },
+    { typed: String.raw`'\\server\share'`, word: String.raw`\\server\share` },
+  ])(
+    "keeps single quotes for $word, which double quotes would change",
+    ({ typed, word }) => {
+      expect.hasAssertions();
+
+      const request = { ...REQUEST, build: ["node", word] };
+
+      expect(acceptCommandOf(request, WINDOWS)).toBe(
+        `npx next-routes-lockfile update "--" node ${typed}`,
+      );
+    },
+  );
 });

@@ -45,7 +45,7 @@ const REQUEST: RunRequest = {
 
 // The target of a command line run in `cwd`.
 const targetIn = (cwd: string): Target =>
-  targetOf(REQUEST, { cwd, environment: {} });
+  targetOf(REQUEST, { cwd, environment: {}, platform: "linux" });
 
 // A target in a fresh folder, with `lockedText` as its lockfile when given.
 const makeTarget = async (lockedText?: string): Promise<Target> => {

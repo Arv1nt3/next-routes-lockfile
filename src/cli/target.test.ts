@@ -19,7 +19,9 @@ describe(targetOf, () => {
   it("puts the lockfile in the folder the command ran in", () => {
     expect.hasAssertions();
 
-    expect(targetOf(REQUEST, { cwd: CWD, environment: {} })).toStrictEqual({
+    expect(
+      targetOf(REQUEST, { cwd: CWD, environment: {}, platform: "linux" }),
+    ).toStrictEqual({
       file: path.join(CWD, "next-routes.lock"),
       projectDir: CWD,
       subject: {
@@ -35,7 +37,9 @@ describe(targetOf, () => {
 
     const request = { ...REQUEST, dir: path.join("apps", "web") };
 
-    expect(targetOf(request, { cwd: CWD, environment: {} })).toStrictEqual({
+    expect(
+      targetOf(request, { cwd: CWD, environment: {}, platform: "linux" }),
+    ).toStrictEqual({
       file: path.join(CWD, "apps", "web", "next-routes.lock"),
       projectDir: path.join(CWD, "apps", "web"),
       subject: {
@@ -54,10 +58,25 @@ describe(targetOf, () => {
       npm_config_user_agent: "yarn/1.22.22 npm/? node/v22",
     };
 
-    expect(targetOf(request, { cwd: CWD, environment }).subject).toStrictEqual({
+    expect(
+      targetOf(request, { cwd: CWD, environment, platform: "linux" }).subject,
+    ).toStrictEqual({
       accept: "yarn next-routes-lockfile update",
       command: "update",
       lockfile: "next-routes.lock",
     });
+  });
+});
+
+describe("targetOf on Windows", () => {
+  it("writes the command to accept for the shells of its platform", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, dir: "my app" };
+    const place = { cwd: CWD, environment: {}, platform: "win32" };
+
+    expect(targetOf(request, place).subject.accept).toBe(
+      'npx next-routes-lockfile update --dir "my app"',
+    );
   });
 });

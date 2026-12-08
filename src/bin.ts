@@ -14,6 +14,7 @@ const exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
   cwd: currentFolder(),
   environment: process.env,
   github: callGitHub,
+  platform: process.platform,
   stderr: outputOf("stderr"),
   stdout: outputOf("stdout"),
 });

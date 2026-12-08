@@ -18,6 +18,8 @@ interface System {
   readonly environment: Environment;
   /** Sends a request to the GitHub API, for a comment on a pull request. */
   readonly github: CallGitHub;
+  /** The platform the command line runs on, as `process.platform` names it. */
+  readonly platform: string;
   readonly stderr: Output;
   readonly stdout: Output;
 }

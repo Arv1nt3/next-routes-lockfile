@@ -66,6 +66,7 @@ const recordSystem = (
       cwd,
       environment,
       github: github.call,
+      platform: "linux",
       stderr: errors.output,
       stdout: output.output,
     },
