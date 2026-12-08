@@ -1,15 +1,9 @@
-import {
-  ADAPTER_PATH,
-  SNAPSHOT_FILE_VARIABLE,
-  failureFileOf,
-  otherBuildsFileOf,
-} from "../shared/environment.js";
-import type { BuildCommand, RunBuild } from "./run-build.js";
+import { ADAPTER_PATH, SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
+import { PROJECT_DIR, record } from "./recorded-build.fixtures.js";
 import { buildThatRecords, recordingOf } from "./project.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
-import type { Environment } from "../shared/environment.js";
-import { ISSUES_URL } from "../report/render.js";
 import { PRICING } from "../report/report.fixtures.js";
+import type { RunBuild } from "./run-build.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { recordBuild } from "./record-build.js";
@@ -17,38 +11,9 @@ import { serializeLockfile } from "../core/lockfile.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
-const PROJECT_DIR = path.resolve("work", "app");
-const COMMAND: BuildCommand = {
-  arguments: [],
-  cwd: PROJECT_DIR,
-  file: "next build",
-  shell: true,
-  text: "next build",
-};
 const RECORDING = recordingOf([PRICING]);
 // What the adapter writes for that build.
 const RECORDED_TEXT = serializeLockfile(RECORDING.routes);
-
-// Runs `recordBuild` with a stand-in build and gives back what that build saw.
-const record = async (
-  build: RunBuild,
-  environment: Environment = {},
-): Promise<{
-  readonly attempt: Awaited<ReturnType<typeof recordBuild>>;
-  readonly seen: Environment;
-}> => {
-  let seen: Environment = {};
-  const attempt = await recordBuild(COMMAND, {
-    build: async (command, buildEnvironment) => {
-      seen = buildEnvironment;
-      const succeeded = await build(command, buildEnvironment);
-      return succeeded;
-    },
-    environment,
-    projectDir: PROJECT_DIR,
-  });
-  return { attempt, seen };
-};
 
 describe(recordBuild, () => {
   it("gives the routes that the build recorded", async () => {
@@ -187,114 +152,5 @@ describe("recordBuild cleanup", () => {
 
     await expect(record(build)).rejects.toThrow("spawn failed");
     await expect(fs.stat(scratchDir)).rejects.toThrow("ENOENT");
-  });
-});
-
-describe("recordBuild failures", () => {
-  it("reports a build that failed", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(async () => {
-      await Promise.resolve();
-      return false;
-    });
-
-    expect(attempt).toStrictEqual({
-      failure: {
-        detail:
-          "This command failed:\n\n    next build\n\nFix the build and run this again.",
-        headline: "The build failed, so its routes could not be recorded.",
-      },
-      ok: false,
-    });
-  });
-
-  it("explains a build that did not report", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(buildThatRecords());
-
-    expect(attempt).toMatchObject({
-      failure: { headline: "The build finished without reporting its routes." },
-      ok: false,
-    });
-    expect(JSON.stringify(attempt)).toContain("withRoutesLockfile");
-  });
-
-  it("refuses a build without routes, as a static export has none to lock", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(buildThatRecords(serializeLockfile([])));
-
-    expect(attempt).toMatchObject({
-      failure: { headline: "The build reported no routes." },
-      ok: false,
-    });
-    expect(JSON.stringify(attempt)).toContain("is not a static export");
-    expect(JSON.stringify(attempt)).toContain(ISSUES_URL);
-  });
-});
-
-describe("recordBuild for a build of other apps", () => {
-  it("names the app that the build command built in place of this one", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(async (_command, environment) => {
-      const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
-      await fs.writeFile(
-        otherBuildsFileOf(snapshotFile),
-        `${path.join(PROJECT_DIR, "docs")}\n`,
-      );
-      return true;
-    });
-
-    expect(attempt).toMatchObject({
-      failure: { headline: "The build finished without reporting its routes." },
-      ok: false,
-    });
-    expect(JSON.stringify(attempt)).toContain(
-      String.raw`looked for the app in the current folder, and the build command built:\n\n    docs\n\n`,
-    );
-  });
-});
-
-describe("recordBuild defects", () => {
-  it("asks for a report when the adapter could not record the routes", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(async (_command, environment) => {
-      const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
-      await fs.writeFile(
-        failureFileOf(snapshotFile),
-        "TypeError: boom\n\n    at record\n",
-      );
-      return true;
-    });
-
-    expect(attempt).toStrictEqual({
-      failure: {
-        detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n    TypeError: boom\n\n        at record`,
-        headline:
-          "next-routes-lockfile could not record the routes of this build.",
-      },
-      ok: false,
-    });
-  });
-
-  it("asks for a report when the recorded routes cannot be read", async () => {
-    expect.hasAssertions();
-
-    const { attempt } = await record(buildThatRecords("garbage\n"));
-
-    expect(attempt).toMatchObject({
-      failure: {
-        headline:
-          "next-routes-lockfile could not record the routes of this build.",
-      },
-      ok: false,
-    });
-    expect(JSON.stringify(attempt)).toContain(
-      "line 1: expected the first line to be",
-    );
   });
 });

@@ -33,6 +33,13 @@ const MINIMUM_NEXT_VERSION: string = [
   MINIMUM_RELEASE.patch,
 ].join(".");
 
+// The first release that builds, with an adapter attached, an app that has a
+// metadata file in a folder below a dynamic segment.
+const METADATA_FILES_RELEASE: ReleaseNumber = { major: 16, minor: 3, patch: 0 };
+
+const METADATA_FILES_FAILURE =
+  'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
+
 // A semver version. What follows a `+` names a build and does not count.
 const VERSION =
   /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<prerelease>[^+]+))?(?:\+.*)?$/u;
@@ -116,6 +123,11 @@ const isAtLeast = (version: Version, minimum: ReleaseNumber): boolean => {
     : difference > 0;
 };
 
+const reaches = (version: string, release: ReleaseNumber): boolean => {
+  const parts = versionPartsOf(version);
+  return parts !== undefined && isAtLeast(parts, release);
+};
+
 /**
  * Tells whether a Next.js version reports how its routes render.
  *
@@ -125,10 +137,19 @@ const isAtLeast = (version: Version, minimum: ReleaseNumber): boolean => {
  * @param version - A version such as `16.2.0` or `16.3.0-canary.4`.
  * @returns Whether next-routes-lockfile works with that version.
  */
-const supportsAdapters = (version: string): boolean => {
-  const parts = versionPartsOf(version);
-  return parts !== undefined && isAtLeast(parts, MINIMUM_RELEASE);
-};
+const supportsAdapters = (version: string): boolean =>
+  reaches(version, MINIMUM_RELEASE);
 
-export { MINIMUM_NEXT_VERSION, locateNext, supportsAdapters };
+/**
+ * Names the failure that a build with an adapter has in an older Next.js and
+ * not in a newer one. Without the adapter the same app builds, so the person
+ * would look for a mistake of their own that is not there.
+ * @param version - The version of the Next.js that the app uses.
+ * @returns What to say beside a failed build, or undefined for a version
+ *   without such a failure.
+ */
+const knownFailureOf = (version: string): string | undefined =>
+  reaches(version, METADATA_FILES_RELEASE) ? undefined : METADATA_FILES_FAILURE;
+
+export { MINIMUM_NEXT_VERSION, knownFailureOf, locateNext, supportsAdapters };
 export type { NextInstall };

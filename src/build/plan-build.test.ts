@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { execPath, platform } from "node:process";
 import { installNext, makeProject } from "./project.fixtures.js";
 import { commandLineOf } from "../shared/shell.js";
+import { knownFailureOf } from "./next-install.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
 import { planBuild } from "./plan-build.js";
@@ -10,27 +11,55 @@ vi.setConfig({ testTimeout: 5000 });
 
 const CWD = path.resolve("work");
 
+// Creates the folder of an app whose Next.js has no failure of its own.
+const makeNewerProject = async (): Promise<string> => {
+  const projectDir = await makeTempDir();
+  await installNext(projectDir, '{"version":"16.3.0"}');
+  return projectDir;
+};
+
 describe(planBuild, () => {
   it("runs the next script of the app with this Node.js", async () => {
     expect.hasAssertions();
 
-    const projectDir = await makeProject();
+    const projectDir = await makeNewerProject();
     const subject = { command: [], cwd: CWD, projectDir };
+    const command = {
+      arguments: [
+        path.join(projectDir, "node_modules", "next", "dist", "bin", "next"),
+        "build",
+      ],
+      cwd: projectDir,
+      file: execPath,
+      shell: false,
+      text: "next build",
+    };
 
     await expect(planBuild(subject)).resolves.toStrictEqual({
       ok: true,
-      value: {
-        arguments: [
-          path.join(projectDir, "node_modules", "next", "dist", "bin", "next"),
-          "build",
-        ],
-        cwd: projectDir,
-        file: execPath,
-        shell: false,
-        text: "next build",
-      },
+      value: { command, knownFailure: undefined },
     });
   });
+});
+
+describe("planBuild for a Next.js with a known failure", () => {
+  it.each<{ readonly command: readonly string[] }>([
+    { command: [] },
+    { command: ["npm", "run", "build"] },
+  ])(
+    "hands the failure on, whatever builds the app ($command)",
+    async (run) => {
+      expect.hasAssertions();
+
+      const subject = { ...run, cwd: CWD, projectDir: await makeProject() };
+
+      await expect(planBuild(subject)).resolves.toMatchObject({
+        ok: true,
+        value: { knownFailure: knownFailureOf("16.2.0") },
+      });
+      expect(knownFailureOf("16.2.0")).toContain("Next.js before 16.3.0");
+    },
+  );
 });
 
 describe("planBuild with a build command of the user", () => {
@@ -40,18 +69,19 @@ describe("planBuild with a build command of the user", () => {
     const subject = {
       command: ["npm", "run", "build"],
       cwd: CWD,
-      projectDir: await makeProject(),
+      projectDir: await makeNewerProject(),
+    };
+    const command = {
+      arguments: [],
+      cwd: CWD,
+      file: "npm run build",
+      shell: true,
+      text: "npm run build",
     };
 
     await expect(planBuild(subject)).resolves.toStrictEqual({
       ok: true,
-      value: {
-        arguments: [],
-        cwd: CWD,
-        file: "npm run build",
-        shell: true,
-        text: "npm run build",
-      },
+      value: { command, knownFailure: undefined },
     });
   });
 
@@ -65,7 +95,9 @@ describe("planBuild with a build command of the user", () => {
     expect(line).not.toBe(command.join(" "));
     await expect(planBuild(subject)).resolves.toMatchObject({
       ok: true,
-      value: { file: line, text: "sh -c 'cd apps/web && npm run build'" },
+      value: {
+        command: { file: line, text: "sh -c 'cd apps/web && npm run build'" },
+      },
     });
   });
 
@@ -80,7 +112,7 @@ describe("planBuild with a build command of the user", () => {
 
     await expect(planBuild(subject)).resolves.toMatchObject({
       ok: true,
-      value: { file: "make build" },
+      value: { command: { file: "make build" }, knownFailure: undefined },
     });
   });
 });

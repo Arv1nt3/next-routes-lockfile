@@ -1,5 +1,6 @@
 import {
   MINIMUM_NEXT_VERSION,
+  knownFailureOf,
   locateNext,
   supportsAdapters,
 } from "./next-install.js";
@@ -20,6 +21,17 @@ interface BuildSubject {
   readonly cwd: string;
   /** Absolute path of the app. */
   readonly projectDir: string;
+}
+
+/** How an app is built, and what is known about the Next.js that builds it. */
+interface BuildPlan {
+  readonly command: BuildCommand;
+  /**
+   * A failure that the Next.js of the app is known for, to name when the
+   * build fails. Undefined when it has none, and when only the build command
+   * of the user can tell which Next.js builds the app.
+   */
+  readonly knownFailure: string | undefined;
 }
 
 // A shell runs the command, as the user's own terminal would. It starts where
@@ -66,15 +78,35 @@ const findNext = async (
   }
 };
 
+const tooOld = (version: string): Attempt<never> =>
+  failed(
+    `This app uses Next.js ${version}, and next-routes-lockfile needs ${MINIMUM_NEXT_VERSION} or newer.`,
+    `Older versions do not report how their routes render. Upgrade Next.js to ${MINIMUM_NEXT_VERSION} or newer, for example with \`npm install next@latest\`, then run this again.`,
+  );
+
+// The Next.js of the app, once it is one that this tool works with. An app
+// may have none that can be found from its folder: a build command of the
+// user then finds it by itself.
+const usableNextOf = async (
+  projectDir: string,
+): Promise<Attempt<NextInstall | undefined>> => {
+  const found = await findNext(projectDir);
+  const version = found.ok ? found.value?.version : undefined;
+  return version === undefined || supportsAdapters(version)
+    ? found
+    : tooOld(version);
+};
+
 /**
  * Works out the process that builds an app, after checking that the app can
  * be built at all.
  * @param subject - The app and the build command the user asked for.
- * @returns The process to start, or why the build cannot run.
+ * @returns The process to start with what is known about its Next.js, or
+ *   why the build cannot run.
  */
 const planBuild = async (
   subject: BuildSubject,
-): Promise<Attempt<BuildCommand>> => {
+): Promise<Attempt<BuildPlan>> => {
   const { projectDir } = subject;
   if (!(await isDirectory(projectDir))) {
     return failed(
@@ -82,20 +114,23 @@ const planBuild = async (
       "Give the folder of the Next.js app with `--dir`.",
     );
   }
-  const found = await findNext(projectDir);
-  if (!found.ok) {
-    return found;
+  const next = await usableNextOf(projectDir);
+  if (!next.ok) {
+    return next;
   }
-  const install = found.value;
-  if (install !== undefined && !supportsAdapters(install.version)) {
-    return failed(
-      `This app uses Next.js ${install.version}, and next-routes-lockfile needs ${MINIMUM_NEXT_VERSION} or newer.`,
-      `Older versions do not report how their routes render. Upgrade Next.js to ${MINIMUM_NEXT_VERSION} or newer, for example with \`npm install next@latest\`, then run this again.`,
-    );
-  }
-  return subject.command.length > 0
-    ? succeeded(customBuildOf(subject))
-    : nextBuildOf(projectDir, install);
+  const install = next.value;
+  const command =
+    subject.command.length > 0
+      ? succeeded(customBuildOf(subject))
+      : nextBuildOf(projectDir, install);
+  return command.ok
+    ? succeeded({
+        command: command.value,
+        knownFailure:
+          install === undefined ? undefined : knownFailureOf(install.version),
+      })
+    : command;
 };
 
 export { planBuild };
+export type { BuildPlan };

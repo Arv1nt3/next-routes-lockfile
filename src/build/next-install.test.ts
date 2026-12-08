@@ -1,5 +1,6 @@
 import {
   MINIMUM_NEXT_VERSION,
+  knownFailureOf,
   locateNext,
   supportsAdapters,
 } from "./next-install.js";
@@ -143,4 +144,26 @@ describe(supportsAdapters, () => {
 
     expect(supportsAdapters(version)).toBe(false);
   });
+});
+
+describe(knownFailureOf, () => {
+  it.each(["16.2.0", "16.2.12", "16.3.0-canary.4"])(
+    "names the metadata file that %s cannot build with an adapter",
+    (version) => {
+      expect.hasAssertions();
+
+      expect(knownFailureOf(version)).toBe(
+        'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.',
+      );
+    },
+  );
+
+  it.each(["16.3.0", "16.3.8", "16.4.6", "17.0.0", "16.6.0-canary.9"])(
+    "names no failure for %s",
+    (version) => {
+      expect.hasAssertions();
+
+      expect(knownFailureOf(version)).toBeUndefined();
+    },
+  );
 });
