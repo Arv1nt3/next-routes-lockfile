@@ -95,7 +95,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`.
 - Keep a commit small, and make sure `npm run check` passes on it.
-- Give the pull request a title in the same form, written for someone who uses the tool. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release.
+- Give the pull request a title in the same form, written for someone who uses the tool. CI fails while it is not. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release.
 
 ## Releases
 

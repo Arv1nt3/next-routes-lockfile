@@ -194,12 +194,31 @@ jobs:
       - run: npm run build
       - run: npm run test:integration
 
+  title:
+    # A pull request is merged as one commit that takes its title, and that
+    # title becomes a line in the notes of the next release.
+    name: Pull request title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require a Conventional Commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(chore|ci|docs|feat|fix|refactor|test)(\([a-z0-9-]+\))?!?: [^[:space:]]'
+          if [[ ! "${TITLE}" =~ ${pattern} ]]; then
+            echo "::error::The title of this pull request is not a Conventional Commit: <type>(<scope>): <subject>, where the scope and a ! before the colon are optional and the type is chore, ci, docs, feat, fix, refactor or test. The pull request is merged as one commit with this title, and the title becomes a line in the release notes. Change it to the form of \"fix: count paths of a catch-all route\"; the check runs again with the next push."
+            exit 1
+          fi
+
   required:
     # The one check that the rules of the main branch ask for. They name this
     # job only, so a job that is added or renamed above is covered without a
     # change to those rules.
     name: Required checks
-    needs: [check, windows, oldest-node, action, next]
+    needs: [check, windows, oldest-node, action, next, title]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
@@ -207,12 +226,18 @@ jobs:
     permissions: {}
     steps:
       # Outside the nightly run the canary job never counts as failed here: it
-      # continues on error.
+      # continues on error. Outside a pull request the title job is skipped,
+      # and that one skipped result is taken as passed, but no other.
       - name: Fail unless every job above passed
         run: |
           echo "Results of the jobs above: ${RESULTS}"
           for result in ${RESULTS}; do
+            if [ "${result}" = "skipped" ] && [ "${TITLE_SKIPPED}" = "true" ]; then
+              TITLE_SKIPPED=counted
+              continue
+            fi
             test "${result}" = "success"
           done
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          TITLE_SKIPPED: ${{ github.event_name != 'pull_request' && needs.title.result == 'skipped' }}
