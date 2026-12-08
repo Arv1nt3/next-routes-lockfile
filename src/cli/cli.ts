@@ -14,6 +14,7 @@ import { commentOnPullRequest } from "../report/comment.js";
 import { examine } from "./examine.js";
 import { exitCodeOf } from "../report/report.js";
 import { publishToGitHub } from "../report/github.js";
+import { runnerOf } from "./package-manager.js";
 import { targetOf } from "./target.js";
 
 const EXIT_OK = 0;
@@ -60,7 +61,11 @@ const answer = (
 ): number => {
   if (invocation.kind === "invalid") {
     system.stderr.write(
-      describeUsageError(invocation.problem, system.stderr.paint),
+      describeUsageError(
+        invocation.problem,
+        runnerOf(system.environment),
+        system.stderr.paint,
+      ),
     );
     return EXIT_ERROR;
   }

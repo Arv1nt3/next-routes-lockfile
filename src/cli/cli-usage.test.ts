@@ -40,9 +40,22 @@ describe("run without a build", () => {
 
     await expect(run(["build"], app.system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toBe(
-      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `next-routes-lockfile --help` to see how it is used.\n",
+      "✗ Unknown command `build`. Expected `check` or `update`.\nRun `npx next-routes-lockfile --help` to see how it is used.\n",
     );
     expect(app.output()).toBe("");
+  });
+
+  it("points at the help with the package manager that started it", async () => {
+    expect.hasAssertions();
+
+    const app = recordSystem(await makeProject(), buildThatRecords(), {
+      npm_config_user_agent: "yarn/4.5.0 npm/? node/v22.12.0 linux x64",
+    });
+
+    await expect(run(["check", "-x"], app.system)).resolves.toBe(EXIT_ERROR);
+    expect(app.errors()).toBe(
+      "✗ Unknown option `-x`.\nRun `yarn next-routes-lockfile --help` to see how it is used.\n",
+    );
   });
 });
 

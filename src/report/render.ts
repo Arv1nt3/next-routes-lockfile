@@ -181,11 +181,17 @@ const renderJson = (report: Report): string => {
 /**
  * Describes a command line that cannot be read.
  * @param problem - What is wrong with it.
+ * @param runner - What runs the command of an installed package, such as
+ *   `npx`, which a local install needs in front of the name.
  * @param paint - Colours the parts of the text for where it is printed.
  * @returns The text to print.
  */
-const describeUsageError = (problem: string, paint: Paint): string =>
-  `${headlineOf("error", problem, paint)}\nRun \`next-routes-lockfile --help\` to see how it is used.\n`;
+const describeUsageError = (
+  problem: string,
+  runner: string,
+  paint: Paint,
+): string =>
+  `${headlineOf("error", problem, paint)}\nRun \`${runner} next-routes-lockfile --help\` to see how it is used.\n`;
 
 /**
  * Describes an error that next-routes-lockfile did not expect.

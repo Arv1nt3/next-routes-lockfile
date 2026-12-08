@@ -176,8 +176,10 @@ describe(describeUsageError, () => {
   it("says what is wrong with the command line and points at the help", () => {
     expect.hasAssertions();
 
-    expect(describeUsageError("Unknown option `--fast`.", marking)).toBe(
-      "<failure>✗ Unknown option `--fast`.</failure>\nRun `next-routes-lockfile --help` to see how it is used.\n",
+    expect(
+      describeUsageError("Unknown option `--fast`.", "pnpm exec", marking),
+    ).toBe(
+      "<failure>✗ Unknown option `--fast`.</failure>\nRun `pnpm exec next-routes-lockfile --help` to see how it is used.\n",
     );
   });
 });
