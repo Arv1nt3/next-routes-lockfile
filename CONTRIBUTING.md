@@ -87,6 +87,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 - The package has no runtime dependencies. Please keep it that way.
 - Every dependency is pinned to an exact version.
 - Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in both workflows and under [Setup](#setup), and a test fails while they differ.
+- `overrides` in `package.json` pins the `minimatch` that Stryker uses, because the version Stryker asks for has a known vulnerability that fails `npm run audit`. A maintainer keeps that pin current, and removes it once Stryker depends on a fixed version itself.
 - Comments explain why, not what.
 - Every message that a user sees says what happened, why it matters and what to do next.
 
