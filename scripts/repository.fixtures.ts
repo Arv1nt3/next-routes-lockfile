@@ -1,0 +1,66 @@
+import fs from "node:fs/promises";
+import { onTestFinished } from "vitest";
+import { once } from "node:events";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+interface SourceFile {
+  readonly path: string;
+  readonly text: string;
+}
+
+interface Repository {
+  readonly output: () => string;
+  readonly root: string;
+  readonly write: (text: string) => void;
+}
+
+// Joined from parts, so that this file passes the check it helps to test.
+const CLEAN = "const answer = 42;\n";
+const SUPPRESSED: string = [
+  "// ",
+  ["@ts", "ignore"].join("-"),
+  "\n",
+  CLEAN,
+].join("");
+
+// A folder for the running test, removed when the test ends.
+const makeFolder = async (): Promise<string> => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "suppressions-"));
+  onTestFinished(async () => {
+    await fs.rm(folder, { force: true, recursive: true });
+  });
+  return folder;
+};
+
+const git = async (root: string, command: readonly string[]): Promise<void> => {
+  const child = spawn("git", command, { cwd: root, stdio: "ignore" });
+  await once(child, "close");
+};
+
+// A Git repository with the given files, none of them staged, that also
+// collects what a check prints.
+const makeRepository = async (
+  files: readonly SourceFile[],
+): Promise<Repository> => {
+  const root = await makeFolder();
+  await git(root, ["init", "--quiet"]);
+  await Promise.all(
+    files.map(async (file) => {
+      const target = path.join(root, file.path);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, file.text);
+    }),
+  );
+  const printed: string[] = [];
+  return {
+    output: (): string => printed.join(""),
+    root,
+    write: (text: string): void => {
+      printed.push(text);
+    },
+  };
+};
+
+export { CLEAN, SUPPRESSED, git, makeFolder, makeRepository };

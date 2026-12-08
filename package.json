@@ -1,0 +1,61 @@
+{
+  "name": "next-routes-lock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lockfile-style CI check for Next.js route rendering modes.",
+  "keywords": [
+    "next",
+    "nextjs",
+    "lockfile",
+    "ci",
+    "static",
+    "isr",
+    "ppr",
+    "rendering"
+  ],
+  "homepage": "https://github.com/Arv1nt3/next-routes-lock#readme",
+  "bugs": "https://github.com/Arv1nt3/next-routes-lock/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arv1nt3/next-routes-lock.git"
+  },
+  "license": "MIT",
+  "author": "Alexandru Arvinte",
+  "type": "module",
+  "scripts": {
+    "audit": "npm audit",
+    "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run suppressions && npm run test:unit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint",
+    "suppressions": "node scripts/check-suppressions.ts",
+    "test": "npm run test:unit",
+    "test:unit": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@vitest/coverage-v8": "5.1.2",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "npm@12.2.3",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "12.2.3",
+      "onFail": "error"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^22.22.2 || ^24.15.0 || >=26.0.0",
+      "onFail": "error"
+    }
+  }
+}

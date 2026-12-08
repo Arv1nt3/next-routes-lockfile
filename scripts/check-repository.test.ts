@@ -1,0 +1,85 @@
+import {
+  CLEAN,
+  SUPPRESSED,
+  git,
+  makeFolder,
+  makeRepository,
+} from "./repository.fixtures.ts";
+import { describe, expect, it, vi } from "vitest";
+import { checkRepository } from "./check-repository.ts";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const EXIT_SUPPRESSED = 1;
+
+describe(checkRepository, () => {
+  it("passes a repository in which nothing opts out", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/a.ts", text: CLEAN },
+      { path: "src/b.ts", text: CLEAN },
+    ]);
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toBe(
+      "No suppression comments and no skipped tests in 2 files.\n",
+    );
+  });
+
+  it("fails on a file that is new and on one that is staged", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/new.ts", text: SUPPRESSED },
+      { path: "src/staged.ts", text: SUPPRESSED },
+    ]);
+    await git(repository.root, ["add", "src/staged.ts"]);
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(
+      EXIT_SUPPRESSED,
+    );
+    expect(repository.output()).toContain("  src/new.ts:1  ");
+    expect(repository.output()).toContain("  src/staged.ts:1  ");
+  });
+});
+
+describe("the files checkRepository looks at", () => {
+  it("leaves out what Git ignores", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: ".gitignore", text: "dist/\n" },
+      { path: "dist/a.js", text: SUPPRESSED },
+    ]);
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toContain("in 1 files.");
+  });
+
+  it("passes over a file that was deleted and not staged yet", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/gone.ts", text: SUPPRESSED },
+    ]);
+    await git(repository.root, ["add", "src/gone.ts"]);
+    await fs.rm(path.join(repository.root, "src/gone.ts"));
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+  });
+
+  it("refuses a folder that Git cannot list, instead of passing it", async () => {
+    expect.hasAssertions();
+
+    const folder = await makeFolder();
+    const output = { write: vi.fn<(text: string) => void>() };
+
+    await expect(checkRepository(folder, output)).rejects.toThrow(
+      `Git could not list the files of ${folder}: fatal: not a git repository`,
+    );
+    expect(output.write).not.toHaveBeenCalled();
+  });
+});

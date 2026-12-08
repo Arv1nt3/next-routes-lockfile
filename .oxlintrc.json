@@ -1,0 +1,99 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "node",
+    "promise",
+    "vitest",
+    "jsdoc"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error",
+    "nursery": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "typeCheck": true
+  },
+  "env": {
+    "node": true
+  },
+  "rules": {
+    // Options: how a rule is applied. Every one of these rules stays an error.
+
+    // One declaration per statement. The default asks for a single statement.
+    "eslint/one-var": ["error", "never"],
+    // The lines after the first of a wrapped comment start in lower case.
+    "eslint/capitalized-comments": [
+      "error",
+      "always",
+      { "ignoreConsecutiveComments": true }
+    ],
+    // `verbatimModuleSyntax` gives the types of a module an import of their own.
+    "eslint/no-duplicate-imports": [
+      "error",
+      { "allowSeparateTypeImports": true }
+    ],
+    // Zero reads as "none", "first" and "success" without a name.
+    "eslint/no-magic-numbers": ["error", { "ignore": [0] }],
+    // Counts the code of a function, not its comments and blank lines.
+    "eslint/max-lines-per-function": [
+      "error",
+      { "max": 50, "skipBlankLines": true, "skipComments": true }
+    ],
+    // Lets `describe(someFunction)` name a suite after what it tests, which
+    // `vitest/prefer-describe-function-title` asks for.
+    "vitest/valid-title": ["error", { "ignoreTypeOfDescribeName": true }],
+
+    // Exceptions: rules that are off, each for the reason beside it.
+
+    // Cannot apply: this is a Node.js command-line tool.
+    "import/no-nodejs-modules": "off",
+    // Contradicts `eslint/prefer-object-spread`, which is kept.
+    "oxc/no-rest-spread-properties": "off",
+    // Contradicts `import/no-default-export`, which is kept.
+    "import/no-named-export": "off",
+    // Contradicts `import/no-default-export`, which is kept.
+    "import/prefer-default-export": "off",
+    // Contradicts `unicorn/no-null`, which is kept: absence needs one value.
+    "eslint/no-undefined": "off",
+    // Contradicts `unicorn/prefer-ternary`, which is kept.
+    "eslint/no-ternary": "off",
+    // Contradicts `vitest/prefer-importing-vitest-globals`, which is kept.
+    "vitest/no-importing-vitest-globals": "off",
+    // Contradicts `vitest/prefer-strict-boolean-matchers`, which is kept.
+    "vitest/prefer-to-be-truthy": "off",
+    // Contradicts `vitest/prefer-strict-boolean-matchers`, which is kept.
+    "vitest/prefer-to-be-falsy": "off",
+    // Contradicts `typescript/prefer-optional-chain`, which is kept.
+    "oxc/no-optional-chaining": "off",
+    // Contradicts `node/no-sync`, which is kept: file access needs one style.
+    "oxc/no-async-await": "off",
+    // Cannot apply to TypeScript: the signature already has the type.
+    "jsdoc/require-param-type": "off",
+    // Cannot apply to TypeScript: the signature already has the type.
+    "jsdoc/require-returns-type": "off"
+  },
+  "overrides": [
+    {
+      // Cannot apply: these tools read their config from the default export.
+      "files": ["*.config.ts", "*.config.mjs"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
+      // Cannot apply: the rule protects modules that others import, and
+      // nothing imports the entry point of a command.
+      "files": ["scripts/check-suppressions.ts"],
+      "rules": { "node/no-top-level-await": "off" }
+    }
+  ]
+}
