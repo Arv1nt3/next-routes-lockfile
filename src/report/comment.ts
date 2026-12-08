@@ -7,7 +7,7 @@ import { Buffer } from "node:buffer";
 import type { Environment } from "../shared/environment.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
-import { reasonOf } from "../shared/errors.js";
+import { messageOf } from "../shared/errors.js";
 import { repositoryAddressOf } from "./repository-address.js";
 import { summarize } from "./markdown.js";
 
@@ -224,7 +224,7 @@ const attemptComment = async (
     await writeComment(report, file, destination);
     return undefined;
   } catch (error) {
-    return reasonOf(error);
+    return messageOf(error);
   }
 };
 

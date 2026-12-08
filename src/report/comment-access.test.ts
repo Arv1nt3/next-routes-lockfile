@@ -46,11 +46,12 @@ const readOnly: CallGitHub = async (call) => {
   return answer;
 };
 
-// A GitHub that cannot be reached. The error says little, and its cause why.
+// A GitHub that cannot be reached. The request is rejected with an error that
+// says why, and keeps what Node.js threw as its cause.
 const unreachable: CallGitHub = async () => {
   await Promise.resolve();
-  throw new TypeError("fetch failed", {
-    cause: new Error("getaddrinfo ENOTFOUND api.github.com"),
+  throw new Error("The request got no answer: ENOTFOUND.", {
+    cause: new TypeError("fetch failed"),
   });
 };
 
@@ -160,7 +161,7 @@ describe("commentOnPullRequest when GitHub cannot be reached", () => {
     const recorded = await commentThrough(DRIFT_REPORT, unreachable);
 
     expect(recorded.errors()).toBe(
-      `${WARNING} fetch failed: getaddrinfo ENOTFOUND api.github.com\n`,
+      `${WARNING} The request got no answer: ENOTFOUND.\n`,
     );
   });
 });

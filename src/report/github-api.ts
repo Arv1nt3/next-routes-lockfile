@@ -1,3 +1,5 @@
+import { reasonOf } from "../shared/errors.js";
+
 /** A request that reads from the GitHub API. */
 interface ReadCall {
   readonly method: "GET";
@@ -29,6 +31,7 @@ type CallGitHub = (call: GitHubCall) => Promise<GitHubAnswer>;
 // A job waits for this request. A GitHub that does not answer must not keep
 // it waiting for long.
 const TIMEOUT_MILLISECONDS = 10_000;
+const MILLISECONDS_PER_SECOND = 1000;
 
 // What every request says about itself and about the answer it wants.
 const HEADERS = {
@@ -48,26 +51,42 @@ const parseJson = (text: string): unknown => {
   return undefined;
 };
 
+// Node.js says only that an operation was aborted when a request runs out of
+// time, and a request that got no answer says only "fetch failed" with the
+// reason in its cause.
+const noAnswerOf = (error: unknown, timedOut: boolean): string =>
+  timedOut
+    ? `GitHub did not answer within ${String(TIMEOUT_MILLISECONDS / MILLISECONDS_PER_SECOND)} seconds. Run the job again; GitHub may be slow for a while.`
+    : `The request to GitHub got no answer: ${reasonOf(error)}. Check that \`GITHUB_API_URL\` is the address of the API of your GitHub, then run the job again.`;
+
+// Only a request that writes has something to send, and it says what.
+const requestOf = (call: GitHubCall): RequestInit => {
+  const authorization = `Bearer ${call.token}`;
+  return call.method === "GET"
+    ? { headers: { ...HEADERS, authorization }, method: call.method }
+    : {
+        body: JSON.stringify(call.json),
+        headers: { ...HEADERS, ...JSON_CONTENT, authorization },
+        method: call.method,
+      };
+};
+
 /**
  * Sends one request to the GitHub API, with what Node.js has built in.
  * @param call - The request.
  * @returns The status and the JSON of the answer. An answer that says no is
- *   an answer too: only a request that got none is rejected.
+ *   an answer too: only a request that got none is rejected, with an error
+ *   whose message says why and what to do.
  */
 const callGitHub: CallGitHub = async (call) => {
-  const authorization = `Bearer ${call.token}`;
-  const response = await fetch(call.url, {
-    method: call.method,
-    signal: AbortSignal.timeout(TIMEOUT_MILLISECONDS),
-    // Only a request that writes has something to send, and it says what.
-    ...(call.method === "GET"
-      ? { headers: { ...HEADERS, authorization } }
-      : {
-          body: JSON.stringify(call.json),
-          headers: { ...HEADERS, ...JSON_CONTENT, authorization },
-        }),
-  });
-  return { body: parseJson(await response.text()), status: response.status };
+  const signal = AbortSignal.timeout(TIMEOUT_MILLISECONDS);
+  try {
+    const response = await fetch(call.url, { ...requestOf(call), signal });
+    const text = await response.text();
+    return { body: parseJson(text), status: response.status };
+  } catch (error) {
+    throw new Error(noAnswerOf(error, signal.aborted), { cause: error });
+  }
 };
 
 export { callGitHub };

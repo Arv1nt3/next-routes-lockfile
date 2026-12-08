@@ -4,7 +4,7 @@ import {
 } from "./github-server.fixtures.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { callGitHub } from "./github-api.js";
-import { reasonOf } from "../shared/errors.js";
+import { messageOf } from "../shared/errors.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -99,9 +99,11 @@ describe("callGitHub with a request that gets no answer", () => {
     });
     const failure: unknown = await call.catch((error: unknown) => error);
 
-    expect(reasonOf(failure)).toMatch(
-      /^fetch failed: connect ECONNREFUSED 127\.0\.0\.1:\d+$/u,
+    expect(messageOf(failure)).toMatch(
+      /^The request to GitHub got no answer: fetch failed: connect ECONNREFUSED 127\.0\.0\.1:\d+\. Check that `GITHUB_API_URL` is the address of the API of your GitHub, then run the job again\.$/u,
     );
+    // What Node.js threw is kept, for whoever looks into it.
+    expect(failure).toHaveProperty("cause.message", "fetch failed");
   });
 
   it("stops waiting for a GitHub that does not answer", async () => {
@@ -115,9 +117,15 @@ describe("callGitHub with a request that gets no answer", () => {
       timeout.mockRestore();
     });
 
-    await expect(
-      callGitHub({ method: "GET", token: TOKEN, url: github.url }),
-    ).rejects.toThrow("The operation was aborted due to timeout");
+    const failure: unknown = await callGitHub({
+      method: "GET",
+      token: TOKEN,
+      url: github.url,
+    }).catch((error: unknown) => error);
+
+    expect(messageOf(failure)).toBe(
+      "GitHub did not answer within 10 seconds. Run the job again; GitHub may be slow for a while.",
+    );
     expect(timeout).toHaveBeenCalledWith(TEN_SECONDS);
   });
 });
