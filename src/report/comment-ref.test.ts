@@ -49,16 +49,24 @@ describe("commentOnPullRequest outside a pull request", () => {
       );
     },
   );
+});
 
-  it("asks nothing of GitHub without a repository", async () => {
+describe("commentOnPullRequest without the address of the repository", () => {
+  it.each<JobEnvironment>([
+    { GITHUB_REPOSITORY: "" },
+    { GITHUB_API_URL: "", GITHUB_REPOSITORY: "acme/shop" },
+  ])("names the variable before any request in %o", async (variables) => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
-    await commentThrough(DRIFT_REPORT, github.call, {
+    const recorded = await commentThrough(DRIFT_REPORT, github.call, {
       ...PULL_REQUEST,
-      GITHUB_REPOSITORY: undefined,
+      ...variables,
     });
 
     expect(github.calls).toHaveLength(0);
+    expect(recorded.errors()).toMatch(
+      /^::warning title=next-routes-lockfile::Could not comment on the pull request\. `GITHUB_(?:REPOSITORY|API_URL)` is empty, and it has to be .+ GitHub Actions sets it in every job: remove what changes it in the workflow\.\n$/u,
+    );
   });
 });

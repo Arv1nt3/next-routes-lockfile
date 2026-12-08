@@ -8,6 +8,7 @@ import type { Environment } from "../shared/environment.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
 import { reasonOf } from "../shared/errors.js";
+import { repositoryAddressOf } from "./repository-address.js";
 import { summarize } from "./markdown.js";
 
 /** The pull request a comment goes to, and what may write there. */
@@ -20,7 +21,6 @@ interface Destination {
   readonly token: string;
 }
 
-const DEFAULT_API = "https://api.github.com";
 // GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
 const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>\d+)\//u;
 // Where a match of that pattern has the number of the pull request.
@@ -228,23 +228,25 @@ const attemptComment = async (
   }
 };
 
+const cannotComment = (problem: string): string =>
+  `Could not comment on the pull request. ${problem}`;
+
 // Gives the pull request to comment on, or why there is none.
-const destinationOf = (system: System): Destination | string | undefined => {
+const destinationOf = (system: System): Destination | string => {
   const { environment } = system;
   const ref = settingOf(environment, "GITHUB_REF");
   const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
   if (pull === undefined) {
     return notForPullRequest(ref);
   }
-  const repository = environment["GITHUB_REPOSITORY"];
-  if (repository === undefined) {
-    return undefined;
+  const repository = repositoryAddressOf(environment);
+  if (typeof repository !== "string") {
+    return cannotComment(repository.problem);
   }
-  const api = environment["GITHUB_API_URL"] ?? DEFAULT_API;
   return {
     call: system.github,
     pull,
-    repository: `${api}/repos/${repository}`,
+    repository,
     token: tokenOf(environment),
   };
 };
@@ -270,18 +272,13 @@ const commentOnPullRequest = async (
     system.stderr.write(warningOf(destination));
     return;
   }
-  if (destination === undefined) {
-    return;
-  }
   const problem = await attemptComment(
     report,
     repositoryPathOf(lockfile, system),
     destination,
   );
   if (problem !== undefined) {
-    system.stderr.write(
-      warningOf(`Could not comment on the pull request. ${problem}`),
-    );
+    system.stderr.write(warningOf(cannotComment(problem)));
   }
 };
 
