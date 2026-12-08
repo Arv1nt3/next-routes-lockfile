@@ -168,21 +168,43 @@ const fail = (
   newerFormat = false,
 ): ParsedLockfile => ({ ok: false, problem: { line, newerFormat, reason } });
 
+// The format that a header names, or undefined for a line that is no header.
+const formatOf = (line: string): string | undefined =>
+  line.startsWith(HEADER_PREFIX) ? line.slice(HEADER_PREFIX.length) : undefined;
+
+// A line that is no header has no format, and reads as NaN, which is never
+// newer.
+const isNewerFormat = (format: string | undefined): format is string =>
+  Number(format) > FORMAT_VERSION;
+
 // Text from the file is quoted the way JSON does it, so that a control
 // character in it cannot change what a terminal or a log shows.
-const checkHeader = (header: string): ParsedLockfile | undefined => {
-  if (!header.startsWith(HEADER_PREFIX)) {
-    return fail(FIRST_LINE, `expected the first line to be "${HEADER}"`);
+const describeFormat = (format: string): string =>
+  `unsupported lockfile format ${JSON.stringify(format)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
+
+// A file that a newer version wrote must never be written over, also when
+// something stands above its header, such as the marker of a merge conflict.
+// So every line counts, and not only the first.
+const findNewerFormat = (
+  lines: readonly string[],
+): ParsedLockfile | undefined => {
+  for (const [index, line] of lines.entries()) {
+    const format = formatOf(line);
+    if (isNewerFormat(format)) {
+      return fail(index + FIRST_LINE, describeFormat(format), true);
+    }
   }
+  return undefined;
+};
+
+const checkHeader = (header: string): ParsedLockfile | undefined => {
   if (header === HEADER) {
     return undefined;
   }
-  const found = header.slice(HEADER_PREFIX.length);
-  return fail(
-    FIRST_LINE,
-    `unsupported lockfile format ${JSON.stringify(found)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`,
-    Number(found) > FORMAT_VERSION,
-  );
+  const format = formatOf(header);
+  return format === undefined
+    ? fail(FIRST_LINE, `expected the first line to be "${HEADER}"`)
+    : fail(FIRST_LINE, describeFormat(format));
 };
 
 const isIgnoredLine = (line: string): boolean =>
@@ -222,7 +244,11 @@ const parseLockfile = (text: string): ParsedLockfile => {
     return fail(FIRST_LINE, NOT_UTF8);
   }
   const lines = linesOf(text);
-  return checkHeader(textAt(lines, HEADER_INDEX)) ?? parseLines(lines);
+  return (
+    findNewerFormat(lines) ??
+    checkHeader(textAt(lines, HEADER_INDEX)) ??
+    parseLines(lines)
+  );
 };
 
 // A line that cannot be read gives no route, and so leaves nothing open.

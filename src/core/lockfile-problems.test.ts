@@ -76,6 +76,55 @@ describe("parseLockfile formats", () => {
   });
 });
 
+describe("parseLockfile newer formats below the first line", () => {
+  const newerHeader = "# next-routes-lockfile format 2";
+  const newerFormat = {
+    newerFormat: true,
+    reason:
+      'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
+  };
+
+  it("finds the header of a newer format below the marker of a merge conflict", () => {
+    expect.hasAssertions();
+
+    const text = ["<<<<<<< HEAD", "=======", newerHeader, "/ static", ""];
+
+    expect(parseLockfile(text.join("\n"))).toStrictEqual({
+      ok: false,
+      problem: { ...newerFormat, line: 3 },
+    });
+  });
+
+  it("finds it below a blank line", () => {
+    expect.hasAssertions();
+
+    expect(parseLockfile(`\n${newerHeader}\n/ static\n`)).toStrictEqual({
+      ok: false,
+      problem: { ...newerFormat, line: 2 },
+    });
+  });
+
+  it("finds it on one side of a conflict between two formats", () => {
+    expect.hasAssertions();
+
+    const text = [
+      "<<<<<<< HEAD",
+      HEADER,
+      "/ static",
+      "=======",
+      newerHeader,
+      "/ dynamic",
+      ">>>>>>> upgrade",
+      "",
+    ];
+
+    expect(parseLockfile(text.join("\r\n"))).toStrictEqual({
+      ok: false,
+      problem: { ...newerFormat, line: 5 },
+    });
+  });
+});
+
 describe("parseLockfile line problems", () => {
   it.each([
     ["a line without a mode", "/about"],
