@@ -7,10 +7,10 @@ const config = {
   // What decides the result of a run, and what a person reads about it. Whole
   // folders, so a module added to one of them is covered from its first day.
   mutate: [
-    "src/core/*.ts",
-    "src/report/*.ts",
-    "!src/**/*.test.ts",
-    "!src/**/*.fixtures.ts",
+    "src/core/*.{ts,mts,cts}",
+    "src/report/*.{ts,mts,cts}",
+    "!src/**/*.test.{ts,mts,cts}",
+    "!src/**/*.fixtures.{ts,mts,cts}",
   ],
   plugins: ["@stryker-mutator/vitest-runner"],
   reporters: ["clear-text", "progress"],
