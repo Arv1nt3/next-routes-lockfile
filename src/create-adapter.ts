@@ -13,6 +13,7 @@ import { inspect } from "node:util";
 import { isRecord } from "./guards.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readRevalidateTimes } from "./prerender-manifest.js";
 import { serializeLockfile } from "./lockfile.js";
 
 /** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
@@ -103,12 +104,13 @@ const isSameDirectory = async (
   return path.relative(first, second) === "";
 };
 
-const snapshotOf = (context: BuildContext): string =>
+const snapshotOf = async (context: BuildContext): Promise<string> =>
   serializeLockfile(
     classifyRoutes({
       distDir: context.distDir,
       locales: context.config.i18n?.locales ?? [],
       outputs: context.outputs,
+      revalidateTimes: await readRevalidateTimes(context.distDir),
     }),
   );
 
@@ -130,7 +132,7 @@ const record = async (
 ): Promise<void> => {
   const failure = await failureOf(async () => {
     if (await isSameDirectory(context.projectDir, session.projectDir)) {
-      await fs.writeFile(session.snapshotFile, snapshotOf(context));
+      await fs.writeFile(session.snapshotFile, await snapshotOf(context));
     }
   });
   if (failure !== undefined) {

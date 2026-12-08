@@ -32,6 +32,7 @@ const buildOf = (
   distDir: DIST_DIR,
   locales,
   outputs: { ...NO_OUTPUTS, ...outputs },
+  revalidateTimes: {},
 });
 
 // A function on the Node.js runtime: its id is its route.

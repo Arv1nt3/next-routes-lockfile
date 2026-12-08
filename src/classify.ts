@@ -47,6 +47,12 @@ interface BuildOutputs {
   readonly staticFiles: readonly StaticFileOutput[];
 }
 
+/**
+ * Seconds between revalidations, by route, for the routes that Next.js
+ * rendered at build time. A route that never revalidates has no entry.
+ */
+type RevalidateTimes = Readonly<Record<string, number>>;
+
 /** One `next build`, as far as classification needs it. */
 interface BuildResult {
   /** Absolute path of the build directory: `.next`, or the configured `distDir`. */
@@ -54,6 +60,12 @@ interface BuildResult {
   /** Locales of the Pages Router i18n config; empty without one. */
   readonly locales: readonly string[];
   readonly outputs: BuildOutputs;
+  /**
+   * From the prerender manifest of the build. Read only for a route that is a
+   * plain file, because the outputs do not say how often such a file is
+   * rendered again.
+   */
+  readonly revalidateTimes: RevalidateTimes;
 }
 
 // What classification knows about one route.
@@ -154,12 +166,30 @@ const isPrerenderedPath = (
   prerender.id !== prerender.parentOutputId &&
   withoutLocale(prerender.id, locales) !== prerender.parentOutputId;
 
+const isPlainFile = (evidence: Evidence): boolean =>
+  evidence.prerenders.length === 0 && !evidence.runsOnRequest;
+
+// A prerender says how often it revalidates. A metadata file of the App
+// Router, such as `/sitemap.xml`, does not: Next.js hands it to an adapter as
+// a plain file even when it is rendered again from time to time. How often is
+// then only in the prerender manifest.
+const intervalsOf = (
+  evidence: Evidence,
+  revalidateTimes: RevalidateTimes,
+): readonly (number | false | undefined)[] =>
+  isPlainFile(evidence)
+    ? [revalidateTimes[evidence.route]]
+    : evidence.prerenders.map(
+        (prerender) => prerender.fallback?.initialRevalidate,
+      );
+
 const revalidateOf = (
-  prerenders: readonly PrerenderOutput[],
+  evidence: Evidence,
+  revalidateTimes: RevalidateTimes,
 ): Revalidate | undefined => {
-  const seconds = prerenders
-    .map((prerender) => prerender.fallback?.initialRevalidate)
-    .filter((value) => typeof value === "number");
+  const seconds = intervalsOf(evidence, revalidateTimes).filter(
+    (value) => typeof value === "number",
+  );
   return seconds.length === 0
     ? undefined
     : { max: Math.max(...seconds), min: Math.min(...seconds) };
@@ -179,8 +209,8 @@ const modeOf = (
   evidence: Evidence,
   revalidate: Revalidate | undefined,
 ): RouteMode => {
-  if (evidence.prerenders.length === 0) {
-    return evidence.runsOnRequest ? "dynamic" : "static";
+  if (evidence.prerenders.length === 0 && evidence.runsOnRequest) {
+    return "dynamic";
   }
   if (isPartiallyPrerendered(evidence.prerenders)) {
     return "ppr";
@@ -200,11 +230,11 @@ const countPaths = (
     : undefined;
 };
 
-const classify = (evidence: Evidence, locales: readonly string[]): Route => {
-  const revalidate = revalidateOf(evidence.prerenders);
+const classify = (evidence: Evidence, build: BuildResult): Route => {
+  const revalidate = revalidateOf(evidence, build.revalidateTimes);
   return {
     mode: modeOf(evidence, revalidate),
-    paths: countPaths(evidence, locales),
+    paths: countPaths(evidence, build.locales),
     revalidate,
     route: toRouteName(evidence.route),
   };
@@ -236,7 +266,7 @@ const classifyRoutes = (build: BuildResult): readonly Route[] => {
           route,
           runsOnRequest: functionRoutes.has(route),
         },
-        build.locales,
+        build,
       ),
     );
 };
@@ -248,5 +278,6 @@ export type {
   FunctionOutput,
   PrerenderFallback,
   PrerenderOutput,
+  RevalidateTimes,
   StaticFileOutput,
 };

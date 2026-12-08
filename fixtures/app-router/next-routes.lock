@@ -11,4 +11,5 @@
 /news isr revalidate=300
 /pricing static
 /products/[id] isr revalidate=60 paths=3
-/sitemap.xml static
+/robots.txt static
+/sitemap.xml isr revalidate=3600

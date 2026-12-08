@@ -33,8 +33,8 @@ describe("update", () => {
     expect(afterFresh).toBe(committed);
     expect(afterCached).toBe(committed);
     expect([fresh.stdout, cached.stdout]).toStrictEqual([
-      "fixtures/app-router/next-routes.lock is already up to date (13 routes).\n",
-      "fixtures/app-router/next-routes.lock is already up to date (13 routes).\n",
+      "fixtures/app-router/next-routes.lock is already up to date (14 routes).\n",
+      "fixtures/app-router/next-routes.lock is already up to date (14 routes).\n",
     ]);
   });
 
@@ -44,7 +44,7 @@ describe("update", () => {
     const committed = await keepCommittedLockfile();
     const stale = committed
       .replace("/news isr revalidate=300\n", "/news static\n")
-      .replace("/sitemap.xml static\n", "");
+      .replace("/sitemap.xml isr revalidate=3600\n", "");
     await fs.writeFile(LOCKFILE, stale);
     const run = await runCli(UPDATE);
 
@@ -53,7 +53,7 @@ describe("update", () => {
         "Updated fixtures/app-router/next-routes.lock with 2 changes. Commit it.",
         "",
         "  changed  /news: static -> isr revalidate=300",
-        "  added    /sitemap.xml: static",
+        "  added    /sitemap.xml: isr revalidate=3600",
         "",
       ].join("\n"),
     );
@@ -68,7 +68,7 @@ describe("update", () => {
     const run = await runCli(UPDATE);
 
     expect(run.stdout).toBe(
-      "Wrote fixtures/app-router/next-routes.lock (13 routes). Commit it.\n",
+      "Wrote fixtures/app-router/next-routes.lock (14 routes). Commit it.\n",
     );
     await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(committed);
   });
@@ -87,7 +87,7 @@ describe("update of a lockfile that leaves a path count open", () => {
     const run = await runCli(UPDATE);
 
     expect(run.stdout).toBe(
-      "fixtures/app-router/next-routes.lock is already up to date (13 routes).\n",
+      "fixtures/app-router/next-routes.lock is already up to date (14 routes).\n",
     );
     await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
   });

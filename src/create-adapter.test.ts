@@ -23,6 +23,8 @@ interface Run {
 }
 
 const HOME_PAGE_SNAPSHOT = "# next-routes-lock format 1\n/ dynamic\n";
+// The entry of the prerender manifest for a route that revalidates each hour.
+const HOURLY = { initialRevalidateSeconds: 3600 };
 
 const contextOf = (projectDir: string): BuildContext => ({
   config: {},
@@ -99,6 +101,33 @@ describe("loadAdapter recording", () => {
 
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
       "# next-routes-lock format 1\n/about dynamic\n",
+    );
+  });
+});
+
+describe("loadAdapter and the prerender manifest", () => {
+  it("records how often a metadata file revalidates", async () => {
+    expect.hasAssertions();
+
+    const run = await startRun();
+    const { distDir } = run.context;
+    const sitemap = {
+      filePath: path.join(distDir, "server", "app", "sitemap.xml.body"),
+      id: "/sitemap.xml",
+    };
+    await fs.mkdir(distDir);
+    await fs.writeFile(
+      path.join(distDir, "prerender-manifest.json"),
+      JSON.stringify({ routes: { "/sitemap.xml": HOURLY } }),
+    );
+    const adapter = await loadAdapter(run.environment);
+    await adapter.onBuildComplete({
+      ...run.context,
+      outputs: buildOf({ staticFiles: [sitemap] }).outputs,
+    });
+
+    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+      "# next-routes-lock format 1\n/sitemap.xml isr revalidate=3600\n",
     );
   });
 });

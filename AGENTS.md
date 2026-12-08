@@ -22,7 +22,7 @@ When a gate complains, change the code. Never add a comment that switches a chec
 - `src/bin.ts` and `src/adapter.ts` are thin entry points. Logic goes in modules with unit tests next to them (`*.test.ts`, helpers in `*.fixtures.ts`).
 - No runtime dependencies. Every dependency is pinned to an exact version.
 - Everything is async: `node:fs/promises`, no `*Sync` calls.
-- Use only the adapter output fields that exist since Next.js 16.2.0, so a lockfile does not depend on the Next.js version.
+- Use only build data that exists since Next.js 16.2.0, so a lockfile does not depend on the Next.js version: the adapter outputs, and the prerender manifest for what they leave out.
 - A user-facing message says what happened, why it matters and the exact command to run next.
 - Each fixture has a committed `next-routes.lock`. Read a lockfile before committing it. `fixtures/drift` is out of date on purpose.
 - Comments explain why. No commented-out code and no placeholder text.

@@ -10,7 +10,7 @@ interface Case {
 
 describe("check against the committed lockfile of a fixture", () => {
   it.each<Case>([
-    { fixture: "app-router", routes: 13 },
+    { fixture: "app-router", routes: 14 },
     { fixture: "ppr", routes: 5 },
     { fixture: "pages-router", routes: 10 },
     { fixture: "i18n", routes: 5 },
