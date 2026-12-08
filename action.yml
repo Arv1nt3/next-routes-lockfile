@@ -36,8 +36,8 @@ runs:
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_DIR: ${{ inputs.dir }}
         INPUT_PACKAGE: ${{ inputs.package }}
-        # Only a run that comments gets the token. The build of the app runs
-        # in this step too, and has no use for it.
+        # Only a run that comments gets the token, and the command does not
+        # hand it on to the build of the app, which it starts.
         INPUT_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
       run: |
         arguments=(check)
@@ -46,7 +46,7 @@ runs:
         fi
         if [ "${INPUT_COMMENT}" = "true" ]; then
           arguments+=(--comment)
-          export GITHUB_TOKEN="${INPUT_TOKEN}"
+          export NEXT_ROUTES_LOCKFILE_TOKEN="${INPUT_TOKEN}"
         fi
         unset INPUT_TOKEN
         if [ -n "${INPUT_BUILD_COMMAND}" ]; then

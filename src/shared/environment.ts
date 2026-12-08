@@ -6,6 +6,12 @@ type Environment = Readonly<Record<string, string | undefined>>;
 /** Next.js loads the adapter at this path, unless next.config sets `adapterPath`. */
 const ADAPTER_PATH_VARIABLE = "NEXT_ADAPTER_PATH";
 
+/**
+ * The token that writes the comment on a pull request. Only the command line
+ * reads it: the build of the app is started without it.
+ */
+const COMMENT_TOKEN_VARIABLE = "NEXT_ROUTES_LOCKFILE_TOKEN";
+
 /** The adapter that was configured before next-routes-lockfile took its place. */
 const INNER_ADAPTER_VARIABLE = "NEXT_ROUTES_LOCKFILE_INNER_ADAPTER";
 
@@ -34,6 +40,7 @@ const failureFileOf = (snapshotFile: string): string => `${snapshotFile}.error`;
 export {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
+  COMMENT_TOKEN_VARIABLE,
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,

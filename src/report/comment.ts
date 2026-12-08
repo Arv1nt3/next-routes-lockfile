@@ -1,6 +1,8 @@
 import type { CallGitHub, GitHubAnswer } from "./github-api.js";
 import { escapeMessage, repositoryPathOf, summarize } from "./github.js";
 import { isList, isRecord } from "../shared/guards.js";
+import { COMMENT_TOKEN_VARIABLE } from "../shared/environment.js";
+import type { Environment } from "../shared/environment.js";
 import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
 import { messageOf } from "../shared/errors.js";
@@ -29,8 +31,7 @@ const CREATED = 201;
 const FORBIDDEN = 403;
 const NOT_FOUND = 404;
 
-const NO_TOKEN =
-  "`GITHUB_TOKEN` is not set. Give the step the token of the job in its `env`.";
+const NO_TOKEN = `No token is set. Give the step the token of the job as \`${COMMENT_TOKEN_VARIABLE}\` in its \`env\`.`;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
 
@@ -43,6 +44,12 @@ const PERMISSION_HINT =
  */
 const markerOf = (file: string): string =>
   `<!-- next-routes-lockfile ${encodeURI(file)} -->`;
+
+// The variable of this tool comes first: the build is started without it.
+// `GITHUB_TOKEN` is for a workflow that sets it already, and the build of the
+// app gets that one too.
+const tokenOf = (environment: Environment): string =>
+  environment[COMMENT_TOKEN_VARIABLE] ?? environment["GITHUB_TOKEN"] ?? "";
 
 const refusalOf = (status: number): string => {
   const answer = `GitHub answered ${String(status)}.`;
@@ -179,7 +186,7 @@ const commentOnPullRequest = async (
       call: system.github,
       pull,
       repository: `${api}/repos/${repository}`,
-      token: environment["GITHUB_TOKEN"] ?? "",
+      token: tokenOf(environment),
     },
   );
   if (problem !== undefined) {

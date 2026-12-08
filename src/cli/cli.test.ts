@@ -121,7 +121,7 @@ describe("run for a pull request", () => {
     const app = await appWith(LOCKED_TEXT, {
       GITHUB_REF: "refs/pull/7/merge",
       GITHUB_REPOSITORY: "acme/shop",
-      GITHUB_TOKEN: "token-of-the-job",
+      NEXT_ROUTES_LOCKFILE_TOKEN: "token-of-the-job",
     });
     await run(["check"], app.system);
 

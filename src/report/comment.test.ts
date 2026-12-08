@@ -1,69 +1,30 @@
 import { DRIFT_REPORT, MATCH_REPORT } from "./report.fixtures.js";
+import {
+  PULL_REQUEST,
+  SHOP_DIR,
+  commentThrough,
+} from "./pull-request.fixtures.js";
 import { commentOnPullRequest, markerOf } from "./comment.js";
 import { describe, expect, it, vi } from "vitest";
-import {
-  fakeGitHub,
-  githubThatAnswers,
-  githubThatLists,
-} from "./comment.fixtures.js";
-import type { CallGitHub } from "./github-api.js";
-import type { RecordedSystem } from "../cli/system.fixtures.js";
-import type { Report } from "./report.js";
-import { buildThatRecords } from "../build/project.fixtures.js";
+import { fakeGitHub, githubThatLists } from "./comment.fixtures.js";
+import type { JobEnvironment } from "./pull-request.fixtures.js";
 import path from "node:path";
-import { recordSystem } from "../cli/system.fixtures.js";
 import { summarize } from "./github.js";
 
 vi.setConfig({ testTimeout: 1000 });
-
-type Environment = RecordedSystem["system"]["environment"];
 
 interface Listing {
   readonly comments: unknown;
 }
 
-interface Refusal {
-  readonly status: number;
-}
-
-const CWD = path.resolve("shop");
-const LOCKFILE = path.join(CWD, "next-routes.lock");
 const MARKER = markerOf("next-routes.lock");
 const COMMENTS = "https://api.github.com/repos/acme/shop/issues/7/comments";
-const WARNING =
-  "::warning title=next-routes-lockfile::Could not comment on the pull request.";
 const PAGE_SIZE = 100;
 const LAST_PAGE = 10;
 const LAST = -1;
-const UNAVAILABLE = 503;
-
-// What a job of pull request 7 of acme/shop has in its environment.
-const PULL_REQUEST = {
-  GITHUB_REF: "refs/pull/7/merge",
-  GITHUB_REPOSITORY: "acme/shop",
-  GITHUB_TOKEN: "token-of-the-job",
-};
-
-// A GitHub that cannot be reached.
-const unreachable: CallGitHub = async () => {
-  await Promise.resolve();
-  throw new TypeError("fetch failed");
-};
-
-// Comments on the pull request through a stand-in for GitHub, and gives the
-// system back to look at what it printed.
-const comment = async (
-  report: Report,
-  github: CallGitHub,
-  environment: Environment = PULL_REQUEST,
-): Promise<RecordedSystem> => {
-  const recorded = recordSystem(CWD, buildThatRecords(), environment);
-  await commentOnPullRequest(report, LOCKFILE, { ...recorded.system, github });
-  return recorded;
-};
 
 describe("commentOnPullRequest outside a pull request", () => {
-  it.each<Environment>([
+  it.each<JobEnvironment>([
     {},
     { GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "acme/shop" },
     { GITHUB_REF: "refs/pull/7/merge" },
@@ -71,7 +32,11 @@ describe("commentOnPullRequest outside a pull request", () => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
-    const recorded = await comment(DRIFT_REPORT, github.call, environment);
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      github.call,
+      environment,
+    );
 
     expect(github.calls).toHaveLength(0);
     expect(recorded.errors()).toBe("");
@@ -83,7 +48,7 @@ describe(commentOnPullRequest, () => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
-    const recorded = await comment(DRIFT_REPORT, github.call);
+    const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
       `<!-- next-routes-lockfile next-routes.lock -->\n${summarize(DRIFT_REPORT)}`,
@@ -100,7 +65,7 @@ describe(commentOnPullRequest, () => {
     expect.hasAssertions();
 
     const github = fakeGitHub(["Looks good to me.", `${MARKER}\nold`]);
-    await comment(DRIFT_REPORT, github.call);
+    await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
       "Looks good to me.",
@@ -117,7 +82,7 @@ describe(commentOnPullRequest, () => {
 
     const other = `${markerOf("apps/docs/next-routes.lock")}\nold`;
     const github = fakeGitHub([other]);
-    await comment(DRIFT_REPORT, github.call);
+    await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
       other,
@@ -131,7 +96,7 @@ describe("commentOnPullRequest when the routes match", () => {
     expect.hasAssertions();
 
     const github = fakeGitHub(["Looks good to me."]);
-    await comment(MATCH_REPORT, github.call);
+    await commentThrough(MATCH_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual(["Looks good to me."]);
     expect(github.calls.map((call) => call.method)).toStrictEqual(["GET"]);
@@ -141,7 +106,7 @@ describe("commentOnPullRequest when the routes match", () => {
     expect.hasAssertions();
 
     const github = fakeGitHub([`${MARKER}\nold`]);
-    await comment(MATCH_REPORT, github.call);
+    await commentThrough(MATCH_REPORT, github.call);
 
     expect(github.bodies()).toStrictEqual([
       `${MARKER}\n${summarize(MATCH_REPORT)}`,
@@ -154,7 +119,7 @@ describe("commentOnPullRequest in other places", () => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
-    await comment(DRIFT_REPORT, github.call, {
+    await commentThrough(DRIFT_REPORT, github.call, {
       ...PULL_REQUEST,
       GITHUB_API_URL: "https://github.example.com/api/v3",
     });
@@ -168,9 +133,9 @@ describe("commentOnPullRequest in other places", () => {
     expect.hasAssertions();
 
     const github = fakeGitHub();
-    await comment(DRIFT_REPORT, github.call, {
+    await commentThrough(DRIFT_REPORT, github.call, {
       ...PULL_REQUEST,
-      GITHUB_WORKSPACE: path.dirname(CWD),
+      GITHUB_WORKSPACE: path.dirname(SHOP_DIR),
     });
 
     expect(github.bodies().join("")).toContain(
@@ -185,7 +150,7 @@ describe("commentOnPullRequest on a long pull request", () => {
 
     const others = Array.from({ length: PAGE_SIZE }, () => "Looks good to me.");
     const github = fakeGitHub([...others, `${MARKER}\nold`]);
-    await comment(DRIFT_REPORT, github.call);
+    await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.bodies().at(LAST)).toContain(summarize(DRIFT_REPORT));
     expect(github.calls.map((call) => call.method)).toStrictEqual([
@@ -200,7 +165,7 @@ describe("commentOnPullRequest on a long pull request", () => {
 
     const page = Array.from({ length: PAGE_SIZE }, () => ({ body: "", id: 0 }));
     const github = githubThatLists(page);
-    await comment(DRIFT_REPORT, github.call);
+    await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual([
       ...Array.from({ length: LAST_PAGE }, () => "GET"),
@@ -217,61 +182,11 @@ describe("commentOnPullRequest with an answer it cannot read", () => {
     expect.hasAssertions();
 
     const github = githubThatLists(comments);
-    await comment(DRIFT_REPORT, github.call);
+    await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual([
       "GET",
       "POST",
     ]);
-  });
-});
-
-describe("commentOnPullRequest that cannot comment", () => {
-  it.each(["", undefined])("warns when the token is %o", async (token) => {
-    expect.hasAssertions();
-
-    const github = fakeGitHub();
-    const recorded = await comment(DRIFT_REPORT, github.call, {
-      ...PULL_REQUEST,
-      GITHUB_TOKEN: token,
-    });
-
-    expect(recorded.errors()).toBe(
-      `${WARNING} \`GITHUB_TOKEN\` is not set. Give the step the token of the job in its \`env\`.\n`,
-    );
-    expect(github.calls).toHaveLength(0);
-  });
-
-  it.each<Refusal>([{ status: 403 }, { status: 404 }])(
-    "names the permission when GitHub answers $status",
-    async ({ status }) => {
-      expect.hasAssertions();
-
-      const github = githubThatAnswers({ body: {}, status });
-      const recorded = await comment(DRIFT_REPORT, github);
-
-      expect(recorded.errors()).toBe(
-        `${WARNING} GitHub answered ${String(status)}. The job needs the permission \`pull-requests: write\`, and a pull request from a fork does not get it.\n`,
-      );
-    },
-  );
-});
-
-describe("commentOnPullRequest when GitHub is not well", () => {
-  it("reports a refusal by its status", async () => {
-    expect.hasAssertions();
-
-    const github = githubThatAnswers({ body: undefined, status: UNAVAILABLE });
-    const recorded = await comment(DRIFT_REPORT, github);
-
-    expect(recorded.errors()).toBe(`${WARNING} GitHub answered 503.\n`);
-  });
-
-  it("reports why a request got no answer, and leaves the run alone", async () => {
-    expect.hasAssertions();
-
-    const recorded = await comment(DRIFT_REPORT, unreachable);
-
-    expect(recorded.errors()).toBe(`${WARNING} fetch failed\n`);
   });
 });

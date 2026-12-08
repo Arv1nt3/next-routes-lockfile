@@ -175,7 +175,9 @@ The comment shows the routes that differ as a table, and under it, folded away, 
 
 A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
 
-Without the action, `--comment` does the same: `npx next-routes-lockfile check --comment`, with `GITHUB_TOKEN` in the environment of the step.
+Without the action, `--comment` does the same: `npx next-routes-lockfile check --comment`, with the token of the job as `NEXT_ROUTES_LOCKFILE_TOKEN` in the environment of the step.
+
+The token can write to pull requests, and the step also builds your app, which runs code from every package the app depends on. So the command starts the build without `NEXT_ROUTES_LOCKFILE_TOKEN` in its environment, which is where a package would look for a token. `GITHUB_TOKEN` is read as well, for a workflow that sets it already, but that one is passed on to the build. Either way, what the token may do is set by the permissions of the job: give it `pull-requests: write` and nothing more.
 
 ### Monorepos
 

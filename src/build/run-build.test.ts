@@ -73,3 +73,20 @@ describe(runBuild, () => {
     ).resolves.toBe("ran");
   });
 });
+
+describe("runBuild with a variable that is set to nothing", () => {
+  it("starts the build without that variable", async () => {
+    expect.hasAssertions();
+
+    const cwd = await makeTempDir();
+    const command = scriptOf(
+      cwd,
+      'require("node:fs").writeFileSync("seen.txt", String("GREETING" in process.env))',
+    );
+    await runBuild(command, { ...env, GREETING: undefined });
+
+    await expect(fs.readFile(path.join(cwd, "seen.txt"), "utf8")).resolves.toBe(
+      "false",
+    );
+  });
+});

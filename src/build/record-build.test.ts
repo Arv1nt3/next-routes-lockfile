@@ -84,6 +84,20 @@ describe(recordBuild, () => {
       NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
     });
   });
+
+  it("starts the build without the token that writes the comment", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      GITHUB_REF: "refs/pull/7/merge",
+      NEXT_ROUTES_LOCKFILE_TOKEN: "token-of-the-job",
+    });
+
+    expect(seen).toMatchObject({
+      GITHUB_REF: "refs/pull/7/merge",
+      NEXT_ROUTES_LOCKFILE_TOKEN: undefined,
+    });
+  });
 });
 
 describe("recordBuild cleanup", () => {

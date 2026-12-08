@@ -64,7 +64,8 @@ Options:
   --dir <path>   The folder of the app, when it is not the current folder
   --json         Print the result as JSON
   --comment      In GitHub Actions, also write the result as a comment on the
-                 pull request. Needs GITHUB_TOKEN with pull-requests: write
+                 pull request. Needs the token of the job, with
+                 pull-requests: write, in NEXT_ROUTES_LOCKFILE_TOKEN
   -h, --help     Show this help
   -v, --version  Show the version
 

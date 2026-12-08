@@ -18,7 +18,7 @@ describe("check --comment in a job of a pull request", () => {
         GITHUB_API_URL: github.url,
         GITHUB_REF: "refs/pull/7/merge",
         GITHUB_REPOSITORY: "acme/shop",
-        GITHUB_TOKEN: "token-of-the-job",
+        NEXT_ROUTES_LOCKFILE_TOKEN: "token-of-the-job",
       },
     });
     const listed = await github.answerNext(OK, "[]");

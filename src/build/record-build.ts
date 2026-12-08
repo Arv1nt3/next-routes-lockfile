@@ -1,6 +1,7 @@
 import {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
+  COMMENT_TOKEN_VARIABLE,
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
@@ -102,6 +103,9 @@ const recordBuild = async (
     const built = await session.build(command, {
       ...session.environment,
       [ADAPTER_PATH_VARIABLE]: ADAPTER_PATH,
+      // The token for the comment is not handed on. A build runs the code of
+      // many packages, and none of them has a use for it.
+      [COMMENT_TOKEN_VARIABLE]: undefined,
       // An adapter that was already set this way keeps running: the adapter
       // of next-routes-lockfile loads it and hands every hook on to it.
       [INNER_ADAPTER_VARIABLE]: session.environment[ADAPTER_PATH_VARIABLE],
