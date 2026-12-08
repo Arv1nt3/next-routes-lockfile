@@ -1,0 +1,210 @@
+/** How a route is rendered. */
+type RouteMode = "dynamic" | "isr" | "ppr" | "static";
+
+/**
+ * Revalidation interval in seconds. `min` and `max` differ only when the
+ * prerendered paths of one route do not agree.
+ */
+interface Revalidate {
+  readonly max: number;
+  readonly min: number;
+}
+
+/**
+ * Stands for any number of paths. A person writes it in a lockfile, as
+ * `paths=*`, for a route whose paths come from content and not from code.
+ */
+const ANY_PATHS = "*";
+
+/** How many paths of a route are prerendered: a number, or any number. */
+type PathCount = number | typeof ANY_PATHS;
+
+/** One route and how the build renders it. */
+interface Route {
+  readonly mode: RouteMode;
+  /**
+   * Paths prerendered at build time. Only set for routes with dynamic
+   * segments. A build always gives a number.
+   */
+  readonly paths: PathCount | undefined;
+  readonly revalidate: Revalidate | undefined;
+  /** The route as Next.js names it, for example `/blog/[slug]`. */
+  readonly route: string;
+}
+
+/** Why a lockfile could not be read, and where. */
+interface LockfileProblem {
+  /** One-based line number. */
+  readonly line: number;
+  readonly reason: string;
+}
+
+type ParsedLockfile =
+  | { readonly ok: false; readonly problem: LockfileProblem }
+  | { readonly ok: true; readonly routes: readonly Route[] };
+
+const FORMAT_VERSION = 1;
+const HEADER_PREFIX = "# next-routes-lock format ";
+const HEADER = `${HEADER_PREFIX}${String(FORMAT_VERSION)}`;
+const HEADER_INDEX = 0;
+// Line numbers in problems are one-based, as editors show them.
+const FIRST_LINE = 1;
+const COMMENT_PREFIX = "#";
+const LINE_BREAK = /\r?\n/u;
+const ROUTE_LINE_SHAPE =
+  "<route> <mode> [revalidate=<seconds>] [paths=<count or *>]";
+const ROUTE_LINE =
+  /^(?<route>\/\S*) (?<mode>\S+)(?: revalidate=(?<min>\d+)(?:\.\.(?<max>\d+))?)?(?: paths=(?<paths>\d+|\*))?$/u;
+// Capture group positions in ROUTE_LINE. Groups are read by position because
+// a match always has every position, while the type of named groups does not
+// say so.
+const ROUTE_GROUP = 1;
+const MODE_GROUP = 2;
+const MIN_GROUP = 3;
+const MAX_GROUP = 4;
+const PATHS_GROUP = 5;
+
+const serializeRevalidate = ({ max, min }: Revalidate): string =>
+  min === max
+    ? `revalidate=${String(min)}`
+    : `revalidate=${String(min)}..${String(max)}`;
+
+/**
+ * Describes how a route renders, the way a lockfile line does after the route
+ * name: the mode, then the revalidate interval and path count when it has them.
+ * @param route - The route to describe.
+ * @returns For example `isr revalidate=300 paths=12`.
+ */
+const describeRendering = (route: Route): string => {
+  const parts: string[] = [route.mode];
+  if (route.revalidate !== undefined) {
+    parts.push(serializeRevalidate(route.revalidate));
+  }
+  if (route.paths !== undefined) {
+    parts.push(`paths=${String(route.paths)}`);
+  }
+  return parts.join(" ");
+};
+
+const serializeRoute = (route: Route): string =>
+  `${route.route} ${describeRendering(route)}`;
+
+/**
+ * Renders routes as lockfile text. Lines are sorted, so the same routes always
+ * give the same bytes.
+ * @param routes - The routes of one build, in any order.
+ * @returns The lockfile text, ending in a newline.
+ */
+const serializeLockfile = (routes: readonly Route[]): string => {
+  const lines = routes.map((route) => serializeRoute(route)).toSorted();
+  return [HEADER, ...lines, ""].join("\n");
+};
+
+// Reads one item as text; a missing item reads as "". That covers both an
+// optional capture group that took no part in a match and an empty file.
+const textAt = (items: readonly string[], index: number): string =>
+  items[index] ?? "";
+
+const toNumber = (digits: string): number | undefined =>
+  digits === "" ? undefined : Number(digits);
+
+const toPathCount = (text: string): PathCount | undefined =>
+  text === ANY_PATHS ? ANY_PATHS : toNumber(text);
+
+const toRevalidate = (
+  min: number | undefined,
+  max: number | undefined,
+): Revalidate | undefined =>
+  min === undefined ? undefined : { max: max ?? min, min };
+
+const isRouteMode = (value: string): value is RouteMode =>
+  value === "dynamic" ||
+  value === "isr" ||
+  value === "ppr" ||
+  value === "static";
+
+const toRoute = (captures: readonly string[]): Route | undefined => {
+  const mode = textAt(captures, MODE_GROUP);
+  if (!isRouteMode(mode)) {
+    return undefined;
+  }
+  return {
+    mode,
+    paths: toPathCount(textAt(captures, PATHS_GROUP)),
+    revalidate: toRevalidate(
+      toNumber(textAt(captures, MIN_GROUP)),
+      toNumber(textAt(captures, MAX_GROUP)),
+    ),
+    route: textAt(captures, ROUTE_GROUP),
+  };
+};
+
+const parseRouteLine = (line: string): Route | undefined => {
+  const captures = ROUTE_LINE.exec(line);
+  return captures === null ? undefined : toRoute(captures);
+};
+
+const checkHeader = (header: string): string | undefined => {
+  if (!header.startsWith(HEADER_PREFIX)) {
+    return `expected the first line to be "${HEADER}"`;
+  }
+  if (header !== HEADER) {
+    const found = header.slice(HEADER_PREFIX.length);
+    return `unsupported lockfile format "${found}"; this version of next-routes-lock reads format ${String(FORMAT_VERSION)}`;
+  }
+  return undefined;
+};
+
+const isIgnoredLine = (line: string): boolean =>
+  line === "" || line.startsWith(COMMENT_PREFIX);
+
+// A line is rejected when it does not parse, or when its route is already listed.
+const describeRejection = (route: Route | undefined): string =>
+  route === undefined
+    ? `expected "${ROUTE_LINE_SHAPE}"`
+    : `route "${route.route}" is listed more than once`;
+
+const fail = (line: number, reason: string): ParsedLockfile => ({
+  ok: false,
+  problem: { line, reason },
+});
+
+// Expects every line of the file: the header is a comment, so it is skipped
+// like any other, and each index maps straight to a line number.
+const parseLines = (lines: readonly string[]): ParsedLockfile => {
+  const routes = new Map<string, Route>();
+  for (const [index, line] of lines.entries()) {
+    if (!isIgnoredLine(line)) {
+      const route = parseRouteLine(line);
+      if (route === undefined || routes.has(route.route)) {
+        return fail(index + FIRST_LINE, describeRejection(route));
+      }
+      routes.set(route.route, route);
+    }
+  }
+  return { ok: true, routes: [...routes.values()] };
+};
+
+/**
+ * Reads lockfile text. Accepts LF and CRLF line endings, since Git may rewrite
+ * them on checkout.
+ * @param text - The content of a lockfile.
+ * @returns The routes, or the first problem found.
+ */
+const parseLockfile = (text: string): ParsedLockfile => {
+  const lines = text.split(LINE_BREAK);
+  const headerProblem = checkHeader(textAt(lines, HEADER_INDEX));
+  return headerProblem === undefined
+    ? parseLines(lines)
+    : fail(FIRST_LINE, headerProblem);
+};
+
+export { ANY_PATHS, describeRendering, parseLockfile, serializeLockfile };
+export type {
+  LockfileProblem,
+  ParsedLockfile,
+  PathCount,
+  Revalidate,
+  Route,
+  RouteMode,
+};
