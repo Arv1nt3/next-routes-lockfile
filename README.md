@@ -195,6 +195,10 @@ The action runs the version of the package that it was released with, whatever v
 | `token`         | The token that the comment is written with. The default is the token of the job.  |
 | `package`       | The package that is run. The default is the version the action was released with. |
 
+| Output      | Meaning                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `exit-code` | The [exit code](#usage) of the command. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
+
 The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. Only a comment that a bot or someone with write access wrote is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
 
 A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.

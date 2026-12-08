@@ -26,10 +26,18 @@ inputs:
       that this version of the action was released with.
     default: next-routes-lockfile@0.1.0
 
+outputs:
+  exit-code:
+    description: >-
+      The exit code of the command: 0 when the routes match the lockfile, 1
+      when they differ or there is no lockfile, 2 when the run could not tell.
+    value: ${{ steps.check.outputs.exit-code }}
+
 runs:
   using: composite
   steps:
     - name: Check the routes
+      id: check
       shell: bash
       env:
         INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
@@ -68,4 +76,14 @@ runs:
         tool="${RUNNER_TEMP}/next-routes-lockfile"
         rm -rf "${tool}"
         npm install --prefix "${tool}" --no-save --no-package-lock --no-audit --no-fund "${package}"
-        node "${tool}/node_modules/next-routes-lockfile/dist/bin.js" "${arguments[@]}"
+        # The step records the exit code and passes, so that the output is
+        # set for certain. The step after it fails with that code.
+        status=0
+        node "${tool}/node_modules/next-routes-lockfile/dist/bin.js" "${arguments[@]}" || status=$?
+        echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"
+    - name: Fail unless the routes match
+      if: steps.check.outputs.exit-code != '0'
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+      run: exit "${EXIT_CODE}"

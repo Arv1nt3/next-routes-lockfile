@@ -143,10 +143,15 @@ jobs:
         with:
           dir: fixtures/drift
           package: ${{ steps.pack.outputs.tarball }}
+      # Exit code 1 is a difference in the routes. Any other failure, such
+      # as an install that did not work, is not what this step tests.
       - name: Expect the changed routes to have failed the step
-        run: test "${OUTCOME}" = "failure"
+        run: |
+          test "${OUTCOME}" = "failure"
+          test "${EXIT_CODE}" = "1"
         env:
           OUTCOME: ${{ steps.changed.outcome }}
+          EXIT_CODE: ${{ steps.changed.outputs.exit-code }}
 
   next:
     name: Next.js ${{ matrix.next }}
