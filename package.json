@@ -33,6 +33,9 @@
     },
     "./package.json": "./package.json"
   },
+  "bin": {
+    "next-routes-lock": "./dist/bin.js"
+  },
   "files": [
     "dist"
   ],

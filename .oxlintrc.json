@@ -101,7 +101,7 @@
     {
       // Cannot apply: the rule protects modules that others import, and
       // nothing imports the entry point of a command.
-      "files": ["scripts/check-suppressions.ts"],
+      "files": ["src/bin.ts", "scripts/check-suppressions.ts"],
       "rules": { "node/no-top-level-await": "off" }
     }
   ]
