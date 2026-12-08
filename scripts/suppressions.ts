@@ -47,9 +47,12 @@ const COVERAGE_AND_MUTATION_COMMENTS: readonly Words[] = [
 const TEST_SWITCHES = ["skip", "skipIf", "runIf", "todo", "only", "fails"].join(
   "|",
 );
+// A test that passes on a later try passed because it was run again.
+const OPTION_SWITCHES = [TEST_SWITCHES, "retry"].join("|");
 const TEST_ALIASES = ["xit", "xtest", "xdescribe", "fit", "fdescribe"].join(
   "|",
 );
+const TEST_FUNCTIONS = ["it", "test", "describe", "suite", "bench"].join("|");
 // The tags that keep knip from reporting an export that nothing uses.
 const UNUSED_EXPORT_TAGS = ["public", "beta", "internal", "alias"].join("|");
 
@@ -68,10 +71,13 @@ const spaced = COVERAGE_AND_MUTATION_COMMENTS.map((words) =>
 // called in the file and however long the chain before it.
 const switchedTest = String.raw`[\w$.]*\.(?:${TEST_SWITCHES})\b`;
 const indexedTest = String.raw`\[\s*${QUOTE}(?:${TEST_SWITCHES})${QUOTE}\s*\]`;
+// A computed member of a test function reaches any switch, also one whose
+// name is put together only when the file runs.
+const computedTest = String.raw`(?<![\w$.])(?:${TEST_FUNCTIONS})(?:\.[\w$]+)*\s*\[`;
 // The options of a test take the same switches by name, and what a test is
 // handed has a function that skips it.
-const optionOfTest = String.raw`${MEMBER_START}(?:${TEST_SWITCHES})(?=\s*[:,}])`;
-const quotedOptionOfTest = String.raw`${MEMBER_START}${QUOTE}(?:${TEST_SWITCHES})${QUOTE}(?=\s*:)`;
+const optionOfTest = String.raw`${MEMBER_START}(?:${OPTION_SWITCHES})(?=\s*[:,}])`;
+const quotedOptionOfTest = String.raw`${MEMBER_START}${QUOTE}(?:${OPTION_SWITCHES})${QUOTE}(?=\s*:)`;
 const skippingCall = String.raw`\bskip(?=\s*\()`;
 const aliasedTest = String.raw`\b(?:${TEST_ALIASES})(?=\s*\()`;
 // A tag starts a word. The tag of a version follows the name of its package.
@@ -83,6 +89,7 @@ const FORBIDDEN = new RegExp(
     ...spaced,
     switchedTest,
     indexedTest,
+    computedTest,
     optionOfTest,
     quotedOptionOfTest,
     skippingCall,

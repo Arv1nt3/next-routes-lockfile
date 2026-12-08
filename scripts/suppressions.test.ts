@@ -70,15 +70,28 @@ const ALIASES: readonly Case[] = [
 const SWITCHES: readonly string[] = ["skip", "only", "todo", "fails"];
 const INDEXED: readonly Case[] = SWITCHES.map((name) => ({
   marker: `["${name}"]`,
-  text: `it["${name}"]("does a thing", () => {});`,
+  text: `context["${name}"]("does a thing", () => {});`,
 }));
-const OPTIONS: readonly Case[] = SWITCHES.flatMap((name) => [
+// A test function followed by a bracket, whatever is inside the bracket.
+const COMPUTED: readonly Case[] = [
+  "it",
+  "test ",
+  "describe",
+  "suite",
+  "bench",
+  dotted(["describe", "concurrent"]),
+].map((name) => ({
+  marker: `${name}[`,
+  text: `${name}[how]("does a thing", run);`,
+}));
+const RETRY = ["re", "try"].join("");
+const OPTIONS: readonly Case[] = [...SWITCHES, RETRY].flatMap((name) => [
   { marker: name, text: `it("does a thing", { ${name}: true }, run);` },
   {
     marker: `"${name}"`,
     text: `it("does a thing", { "${name}": true }, run);`,
   },
-  { marker: name, text: `it("does a thing", { retry: 2, ${name} }, run);` },
+  { marker: name, text: `it("does a thing", { timeout: 2, ${name} }, run);` },
 ]);
 
 const TAGS: readonly Case[] = ["public", "beta", "internal", "alias"].map(
@@ -99,7 +112,7 @@ describe(findSuppressions, () => {
     },
   );
 
-  it.each<Case>([...INDEXED, ...OPTIONS, ...TAGS])(
+  it.each<Case>([...INDEXED, ...COMPUTED, ...OPTIONS, ...TAGS])(
     "finds $marker in $text",
     ({ marker, text }) => {
       expect.hasAssertions();
@@ -152,7 +165,7 @@ describe("findSuppressions over more than one line", () => {
   it("finds an option of a test on a line of its own", () => {
     expect.hasAssertions();
 
-    const text = `it("does a thing", {\n  retry: 2,\n  ${SKIP}\n}, run);`;
+    const text = `it("does a thing", {\n  timeout: 2,\n  ${SKIP}\n}, run);`;
 
     expect(findSuppressions("src/a.test.ts", text)).toStrictEqual([
       { file: "src/a.test.ts", line: 3, marker: SKIP },
