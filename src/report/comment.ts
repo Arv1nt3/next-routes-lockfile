@@ -24,7 +24,7 @@ const NOT_A_LIST =
   "GitHub answered the request for its comments with something that is not a list of comments, so the comment of an earlier run could not be looked for. Run the job again; if this stays, something between the job and GitHub answers in its place.";
 const NOT_WRITTEN =
   "GitHub answered the comment with something that is not the comment it wrote, so it may not have been written. Run the job again; if this stays, something between the job and GitHub answers in its place.";
-const TOO_MANY = `It has more than ${(PAGE_SIZE * LAST_PAGE).toLocaleString("en-US")} comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.`;
+const TOO_MANY = `It has at least ${(PAGE_SIZE * LAST_PAGE).toLocaleString("en-US")} comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.`;
 
 // GitHub answers a read and a change with 200, and a new comment with 201.
 const OK = 200;

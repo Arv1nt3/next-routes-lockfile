@@ -213,7 +213,7 @@ describe("commentOnPullRequest on a long pull request", () => {
       Array.from({ length: LAST_PAGE }, () => "GET"),
     );
     expect(recorded.errors()).toBe(
-      "::warning title=next-routes-lockfile::Could not comment on the pull request. It has more than 10,000 comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.\n",
+      "::warning title=next-routes-lockfile::Could not comment on the pull request. It has at least 10,000 comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.\n",
     );
   });
 });
