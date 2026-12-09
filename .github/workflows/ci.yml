@@ -204,20 +204,39 @@ jobs:
         with:
           dir: fixtures/app-router
           package: ./no-such-package.tgz
+      - name: Pack a package that has no command
+        id: other
+        run: |
+          mkdir "${RUNNER_TEMP}/other" "${RUNNER_TEMP}/other-package"
+          echo '{ "name": "other-package", "version": "1.0.0" }' > "${RUNNER_TEMP}/other/package.json"
+          npm pack "${RUNNER_TEMP}/other" --pack-destination "${RUNNER_TEMP}/other-package"
+          tarballs=("${RUNNER_TEMP}"/other-package/*.tgz)
+          echo "tarball=${tarballs[0]}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package that installs no command
+        id: no-command
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.other.outputs.tarball }}
       # Exit code 2: the run could not tell, before any build. The output
       # alone is not enough: a step that set it and passed would let the job
       # go on.
-      - name: Expect both to have failed with exit code 2
+      - name: Expect all three to have failed with exit code 2
         run: |
           test "${WRONG_INPUT_OUTCOME}" = "failure"
           test "${WRONG_INPUT}" = "2"
           test "${NO_PACKAGE_OUTCOME}" = "failure"
           test "${NO_PACKAGE}" = "2"
+          test "${NO_COMMAND_OUTCOME}" = "failure"
+          test "${NO_COMMAND}" = "2"
         env:
           WRONG_INPUT: ${{ steps.wrong-input.outputs.exit-code }}
           WRONG_INPUT_OUTCOME: ${{ steps.wrong-input.outcome }}
           NO_PACKAGE: ${{ steps.no-package.outputs.exit-code }}
           NO_PACKAGE_OUTCOME: ${{ steps.no-package.outcome }}
+          NO_COMMAND: ${{ steps.no-command.outputs.exit-code }}
+          NO_COMMAND_OUTCOME: ${{ steps.no-command.outcome }}
 
   versions:
     # The versions of Next.js that the next job builds, read from npm on each

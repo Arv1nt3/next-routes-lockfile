@@ -75,11 +75,19 @@ runs:
         # command when package.json names another package manager or npm
         # version in devEngines. An install into a folder of its own does
         # not read that package.json. The command has no install scripts.
+        #
+        # After --, npm reads the input as a package even when it starts with
+        # a dash.
         tool="${RUNNER_TEMP}/next-routes-lockfile"
         rm -rf "${tool}"
-        npm install --prefix "${tool}" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund "${INPUT_PACKAGE}" ||
+        npm install --prefix "${tool}" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund -- "${INPUT_PACKAGE}" ||
           fail "Could not install ${INPUT_PACKAGE}, which the input package of the action names. Name a version of next-routes-lockfile on npm, or the path of a packed tarball that starts with ./, ../ or /, or leave the input out."
-        echo "command=${tool}/node_modules/next-routes-lockfile/dist/bin.js" >> "${GITHUB_OUTPUT}"
+        # Another package installs as well, and node would then exit with 1,
+        # the code of routes that differ.
+        command="${tool}/node_modules/next-routes-lockfile/dist/bin.js"
+        test -f "${command}" ||
+          fail "${INPUT_PACKAGE}, which the input package of the action names, installed no command of next-routes-lockfile. Name a version of next-routes-lockfile on npm, or the path of a tarball packed from it, or leave the input out."
+        echo "command=${command}" >> "${GITHUB_OUTPUT}"
     - name: Check the routes
       id: check
       shell: bash
