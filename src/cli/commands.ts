@@ -87,8 +87,8 @@ const check = async (target: Target, recording: Recording): Promise<Report> => {
  *
  * A lockfile that cannot be read, such as one with the markers of a merge
  * conflict, is written again: that is how such a file gets repaired. One
- * with a newer format is left alone, because this version cannot tell what
- * it would throw away.
+ * with a newer format, or one that is not UTF-8 text, is left alone, because
+ * this version cannot tell what it would throw away.
  * @param target - The lockfile to write.
  * @param recording - The routes of the build.
  * @returns What was written, and how it differs from what was there.
@@ -103,7 +103,7 @@ const update = async (
   }
   const before =
     read.value === undefined ? undefined : parseLockfile(read.value);
-  if (before?.ok === false && before.problem.newerFormat) {
+  if (before?.ok === false && before.problem.kind !== "content") {
     return unreadableReport(target.subject, before.problem);
   }
   // A person wrote `paths=*` on a line, so writing the file again keeps it,

@@ -22,7 +22,7 @@ describe("parseLockfile comments", () => {
 
     expect(parseLockfile(text)).toStrictEqual({
       ok: false,
-      problem: { line: 4, newerFormat: false, reason: NO_COMMENTS },
+      problem: { kind: "content", line: 4, reason: NO_COMMENTS },
     });
   });
 
@@ -31,7 +31,7 @@ describe("parseLockfile comments", () => {
 
     expect(parseLockfile(`${HEADER}\n${HEADER}\n/ static\n`)).toStrictEqual({
       ok: false,
-      problem: { line: 2, newerFormat: false, reason: NO_COMMENTS },
+      problem: { kind: "content", line: 2, reason: NO_COMMENTS },
     });
   });
 
@@ -40,7 +40,7 @@ describe("parseLockfile comments", () => {
 
     expect(parseLockfile(`${HEADER}\n\n\n#\n`)).toStrictEqual({
       ok: false,
-      problem: { line: 4, newerFormat: false, reason: NO_COMMENTS },
+      problem: { kind: "content", line: 4, reason: NO_COMMENTS },
     });
   });
 });

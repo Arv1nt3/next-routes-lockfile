@@ -1,12 +1,19 @@
+/**
+ * What kind of problem keeps a lockfile from being read:
+ * - `content`: a line is not what a lockfile holds, as with the markers of a
+ *   merge conflict. Writing the file again repairs it.
+ * - `encoding`: the file is not UTF-8 text. It may be a lockfile that an
+ *   editor saved in another encoding, so it must not be written over.
+ * - `format`: a newer version of next-routes-lockfile wrote the file. What it
+ *   recorded is unknown here, so it must not be written over.
+ */
+type LockfileProblemKind = "content" | "encoding" | "format";
+
 /** Why a lockfile could not be read, and where. */
 interface LockfileProblem {
+  readonly kind: LockfileProblemKind;
   /** One-based line number. */
   readonly line: number;
-  /**
-   * True when the file has a format that only a newer version of
-   * next-routes-lockfile reads. Such a file must not be written over.
-   */
-  readonly newerFormat: boolean;
   readonly reason: string;
 }
 
@@ -46,8 +53,8 @@ const findNewerFormat = (
     const format = formatOf(line);
     if (isNewerFormat(format)) {
       return {
+        kind: "format",
         line: index + FIRST_LINE,
-        newerFormat: true,
         reason: describeFormat(format),
       };
     }
@@ -67,8 +74,8 @@ const checkHeader = (header: string): LockfileProblem | undefined => {
   }
   const format = formatOf(header);
   return {
+    kind: "content",
     line: FIRST_LINE,
-    newerFormat: false,
     reason:
       format === undefined
         ? `expected the first line to be "${HEADER}"`
@@ -86,4 +93,4 @@ const withHeader = (lines: readonly string[]): string =>
   [HEADER, ...lines, ""].join("\n");
 
 export { checkHeader, findNewerFormat, withHeader };
-export type { LockfileProblem };
+export type { LockfileProblem, LockfileProblemKind };

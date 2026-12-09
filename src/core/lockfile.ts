@@ -1,7 +1,10 @@
+import type {
+  LockfileProblem,
+  LockfileProblemKind,
+} from "./lockfile-header.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { decodeRoute, encodeRoute } from "./route-encoding.js";
 import { isUtf8Text, linesOf } from "./lockfile-text.js";
-import type { LockfileProblem } from "./lockfile-header.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -150,10 +153,11 @@ const parseRouteLine = (line: string): Route | undefined => {
   return captures === null ? undefined : toRoute(captures);
 };
 
-const fail = (line: number, reason: string): ParsedLockfile => ({
-  ok: false,
-  problem: { line, newerFormat: false, reason },
-});
+const fail = (
+  line: number,
+  reason: string,
+  kind: LockfileProblemKind = "content",
+): ParsedLockfile => ({ ok: false, problem: { kind, line, reason } });
 
 // What one line of a lockfile gives: its route, or why it has none.
 type LineReading =
@@ -241,7 +245,7 @@ const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
  */
 const parseLockfile = (text: string): ParsedLockfile => {
   if (!isUtf8Text(text)) {
-    return fail(FIRST_LINE, NOT_UTF8);
+    return fail(FIRST_LINE, NOT_UTF8, "encoding");
   }
   const lines = linesOf(text);
   const problem =
@@ -269,30 +273,16 @@ const openRoutesOf = (text: string): readonly Route[] =>
     .map((line) => routeOfLine(line))
     .filter((route) => leavesPathsOpen(route));
 
-/**
- * Finds the line of a lockfile that records each route, splitting the text
- * into lines the way {@link parseLockfile} does.
- * @param text - The content of a lockfile.
- * @returns The line of each route, counted from 1 as editors count lines.
- */
-const routeLinesOf = (text: string): ReadonlyMap<string, number> => {
-  const lines = new Map<string, number>();
-  for (const [index, line] of linesOf(text).entries()) {
-    const route = routeOfLine(line);
-    if (route !== undefined && !lines.has(route.route)) {
-      lines.set(route.route, index + FIRST_LINE);
-    }
-  }
-  return lines;
-};
-
 export {
   ANY_PATHS,
   describeRendering,
   openRoutesOf,
   parseLockfile,
-  routeLinesOf,
+  routeOfLine,
   serializeLockfile,
 };
 export type { ParsedLockfile, PathCount, Revalidate, Route, RouteMode };
-export type { LockfileProblem } from "./lockfile-header.js";
+export type {
+  LockfileProblem,
+  LockfileProblemKind,
+} from "./lockfile-header.js";

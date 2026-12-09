@@ -249,6 +249,18 @@ describe("update of a lockfile it cannot read", () => {
     });
     await expect(fs.readFile(target.file, "utf8")).resolves.toBe(NEWER_TEXT);
   });
+
+  it("leaves a lockfile that an editor saved as UTF-16 as it is", async () => {
+    expect.hasAssertions();
+
+    const target = await makeTarget();
+    const text = `﻿${NEWER_TEXT}`;
+    await fs.writeFile(target.file, text, "utf16le");
+    const report = await update(target, recordingOf([PRICING]));
+
+    expect(report).toMatchObject({ accept: undefined, status: "error" });
+    await expect(fs.readFile(target.file, "utf16le")).resolves.toBe(text);
+  });
 });
 
 describe("update of a lockfile it cannot open", () => {

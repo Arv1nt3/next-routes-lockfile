@@ -1,10 +1,13 @@
 // Windows editors and PowerShell start a UTF-8 file with this mark. It says
 // nothing about the content, so the file is read as if it were not there.
-const BYTE_ORDER_MARK = "\uFEFF";
-// What reading as UTF-8 gives for a file that is not UTF-8 text. A UTF-16
-// file starts with bytes that are not UTF-8, which read as this character,
-// and holds a NUL byte beside every ASCII character.
-const REPLACEMENT_CHARACTER = "\uFFFD";
+// Each side of a merge conflict may come from a file that started with one,
+// so it is left out at the start of every line, not only of the first.
+const BYTE_ORDER_MARK = /^﻿/u;
+// What reading as UTF-8 gives for each byte that is not part of UTF-8 text.
+// `update` never writes the character itself (it encodes it in a route), so
+// wherever it stands the file was not UTF-8. A UTF-16 file also holds a NUL
+// byte beside every ASCII character.
+const REPLACEMENT_CHARACTER = "�";
 const NUL = "\u0000";
 // Git may rewrite line endings on checkout, and old Mac editors end a line in
 // a carriage return alone.
@@ -17,13 +20,11 @@ const TRAILING_BLANKS = /[ \t]+$/u;
 /**
  * Tells whether text that was read as UTF-8 came from a UTF-8 file.
  * @param text - The content of a file, read as UTF-8.
- * @returns False for a file in another encoding, such as UTF-16.
+ * @returns False for a file in another encoding, such as UTF-16, and for one
+ *   with any byte that is not UTF-8.
  */
 const isUtf8Text = (text: string): boolean =>
-  !text.startsWith(REPLACEMENT_CHARACTER) && !text.includes(NUL);
-
-const withoutByteOrderMark = (text: string): string =>
-  text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
+  !text.includes(REPLACEMENT_CHARACTER) && !text.includes(NUL);
 
 /**
  * Splits text into lines as an editor shows them: without a byte order mark,
@@ -32,8 +33,10 @@ const withoutByteOrderMark = (text: string): string =>
  * @returns Its lines; the first one is line 1.
  */
 const linesOf = (text: string): string[] =>
-  withoutByteOrderMark(text)
+  text
     .split(LINE_BREAK)
-    .map((line) => line.replace(TRAILING_BLANKS, ""));
+    .map((line) =>
+      line.replace(BYTE_ORDER_MARK, "").replace(TRAILING_BLANKS, ""),
+    );
 
 export { isUtf8Text, linesOf };

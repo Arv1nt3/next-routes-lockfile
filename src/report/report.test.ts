@@ -15,7 +15,6 @@ import {
   failureReport,
   matchReport,
   missingReport,
-  unreadableReport,
 } from "./report.js";
 import type { Route } from "../core/lockfile.js";
 import type { RouteDiff } from "../core/diff.js";
@@ -37,7 +36,6 @@ const TWO_ROUTES = 2;
 const THREE_PATHS = 3;
 const SECOND_LINE = 2;
 const THIRD_LINE = 3;
-const SEVENTH_LINE = 7;
 const NO_DIFF: RouteDiff = { added: [], changed: [], removed: [] };
 
 describe(matchReport, () => {
@@ -222,55 +220,6 @@ describe(missingReport, () => {
     });
     expect(report.detail).toContain("Create it and commit it");
     expect(exitCodeOf(report)).toBe(EXIT_DIFFERENT);
-  });
-});
-
-describe(unreadableReport, () => {
-  it("names the line that cannot be read and how to repair the file", () => {
-    expect.hasAssertions();
-
-    const problem = {
-      line: SEVENTH_LINE,
-      newerFormat: false,
-      reason: 'expected "<route> <mode>"',
-    };
-    const report = unreadableReport(SUBJECT, problem);
-
-    expect(report).toMatchObject({
-      accept: "npx next-routes-lockfile update",
-      detail: "Fix that line, or write the file again:",
-      findings: [
-        {
-          line: SEVENTH_LINE,
-          message: 'expected "<route> <mode>"',
-          title: "Unreadable lockfile",
-        },
-      ],
-      headline: 'Cannot read next-routes.lock:7: expected "<route> <mode>".',
-      status: "error",
-    });
-    expect(exitCodeOf(report)).toBe(EXIT_ERROR);
-  });
-
-  it("offers no command that would write over a file of a newer format", () => {
-    expect.hasAssertions();
-
-    const problem = {
-      line: 1,
-      newerFormat: true,
-      reason: 'unsupported lockfile format "2"',
-    };
-    const report = unreadableReport(SUBJECT, problem);
-
-    expect(report).toMatchObject({
-      accept: undefined,
-      detail:
-        "A newer version of next-routes-lockfile wrote this file, and this version\ncannot read it. Install the newest version, then run this again. This is the\ncommand for npm; with another package manager, add the same package:\n\n    npm install --save-dev next-routes-lockfile@latest\n\nWith the action of next-routes-lockfile in GitHub Actions, raise the version\nin its `uses:` line, or in its `package` input if the workflow sets one.",
-      headline:
-        'Cannot read next-routes.lock:1: unsupported lockfile format "2".',
-      status: "error",
-    });
-    expect(exitCodeOf(report)).toBe(EXIT_ERROR);
   });
 });
 

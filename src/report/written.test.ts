@@ -74,7 +74,7 @@ describe("writtenReport for a lockfile that could not be read", () => {
 
     const before: ParsedLockfile = {
       ok: false,
-      problem: { line: FOURTH_LINE, newerFormat: false, reason: "unreadable" },
+      problem: { kind: "content", line: FOURTH_LINE, reason: "unreadable" },
     };
     const report = writtenReport(SUBJECT, [PRICING, LEGACY], before);
 

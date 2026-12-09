@@ -1,8 +1,10 @@
 // A lockfile line separates its fields with spaces, so a route is written
 // with its white space percent-encoded. `%` is encoded too, so that every
 // name reads back as it was: a page at `/a b` is written `/a%20b`, and a page
-// whose name really is `/a%20b` is written `/a%2520b`.
-const ENCODED = /[\s%]/gu;
+// whose name really is `/a%20b` is written `/a%2520b`. The replacement
+// character is encoded as well: reading a file that is not UTF-8 gives it,
+// so a lockfile that holds it is refused.
+const ENCODED = /[\s%�]/gu;
 
 /**
  * Writes the name of a route the way a lockfile line holds it.

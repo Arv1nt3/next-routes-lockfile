@@ -20,8 +20,8 @@ describe("parseLockfile header problems", () => {
     expect(parseLockfile(text)).toStrictEqual({
       ok: false,
       problem: {
+        kind: "content",
         line: 1,
-        newerFormat: false,
         reason: `expected the first line to be "${HEADER}"`,
       },
     });
@@ -37,8 +37,8 @@ describe("parseLockfile formats", () => {
     ).toStrictEqual({
       ok: false,
       problem: {
+        kind: "format",
         line: 1,
-        newerFormat: true,
         reason:
           'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
       },
@@ -55,8 +55,8 @@ describe("parseLockfile formats", () => {
       ).toStrictEqual({
         ok: false,
         problem: {
+          kind: "content",
           line: 1,
-          newerFormat: false,
           reason: `unsupported lockfile format "${format}"; this version of next-routes-lockfile reads format 1`,
         },
       });
@@ -79,7 +79,7 @@ describe("parseLockfile formats", () => {
 describe("parseLockfile newer formats below the first line", () => {
   const newerHeader = "# next-routes-lockfile format 2";
   const newerFormat = {
-    newerFormat: true,
+    kind: "format",
     reason:
       'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
   };
@@ -154,8 +154,8 @@ describe("parseLockfile line problems", () => {
     expect(parseLockfile(`${HEADER}\n/ static\n${line}\n`)).toStrictEqual({
       ok: false,
       problem: {
+        kind: "content",
         line: 3,
-        newerFormat: false,
         reason: `expected "${ROUTE_LINE_SHAPE}"`,
       },
     });
@@ -173,8 +173,8 @@ describe("parseLockfile path counts", () => {
       ).toStrictEqual({
         ok: false,
         problem: {
+          kind: "content",
           line: 3,
-          newerFormat: false,
           reason: "expected a number of paths up to 9007199254740991, or *",
         },
       });
@@ -203,8 +203,8 @@ describe("parseLockfile revalidation times", () => {
       ).toStrictEqual({
         ok: false,
         problem: {
+          kind: "content",
           line: 3,
-          newerFormat: false,
           reason: "expected a finite number of seconds after revalidate=",
         },
       });
@@ -219,8 +219,8 @@ describe("parseLockfile routes that are listed twice", () => {
     expect(parseLockfile(`${HEADER}\n/ static\n\n/ dynamic\n`)).toStrictEqual({
       ok: false,
       problem: {
+        kind: "content",
         line: 4,
-        newerFormat: false,
         reason: 'route "/" is listed more than once',
       },
     });

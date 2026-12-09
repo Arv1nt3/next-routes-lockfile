@@ -1,6 +1,6 @@
 import type { Revalidate, Route } from "./lockfile.js";
 import { describe, expect, it, vi } from "vitest";
-import { parseLockfile, routeLinesOf, serializeLockfile } from "./lockfile.js";
+import { parseLockfile, serializeLockfile } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -16,7 +16,6 @@ const SEXTILLION = 1e21;
 const FRACTION_OF_A_MICROSECOND = 1.5e-7;
 const SEXTILLION_AND_A_HALF = 1.5e21;
 const SECOND_LINE = 2;
-const THIRD_LINE = 3;
 const HALF_A_MICROSECOND = 5e-7;
 const { MAX_VALUE, MIN_VALUE } = Number;
 
@@ -218,32 +217,12 @@ describe("routes with white space in their names", () => {
       expect(parseLockfile(`${HEADER}\n${name} static\n`)).toStrictEqual({
         ok: false,
         problem: {
+          kind: "content",
           line: SECOND_LINE,
-          newerFormat: false,
           reason:
             'expected every "%" in a route to start an escape, such as %20 for a space or %25 for "%" itself',
         },
       });
     },
   );
-});
-
-describe(routeLinesOf, () => {
-  it("finds the line of every route, by the line breaks the parser reads", () => {
-    expect.hasAssertions();
-
-    const lines = routeLinesOf(
-      `${HEADER}\r/a static\r\n/my%20page dynamic\n\n/a isr revalidate=5\n`,
-    );
-
-    expect([...lines]).toStrictEqual([
-      ["/a", SECOND_LINE],
-      ["/my page", THIRD_LINE],
-    ]);
-  });
-
-  it("leaves out the lines that record no route", () => {
-    expect.hasAssertions();
-    expect(routeLinesOf(`${HEADER}\n# a note\n/50% static\n`).size).toBe(0);
-  });
 });

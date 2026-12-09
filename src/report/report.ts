@@ -1,8 +1,13 @@
-import type { LockfileProblem, Route } from "../core/lockfile.js";
+import type {
+  LockfileProblem,
+  LockfileProblemKind,
+  Route,
+} from "../core/lockfile.js";
 import type { RouteChange, RouteDiff } from "../core/diff.js";
-import { describeRendering, routeLinesOf } from "../core/lockfile.js";
 import type { Command } from "../cli/args.js";
 import { countDifferences } from "../core/diff.js";
+import { describeRendering } from "../core/lockfile.js";
+import { routeLinesOf } from "../core/lockfile-lines.js";
 
 /**
  * How a run ended: the routes match the lockfile, they differ from it, there
@@ -99,6 +104,17 @@ command for npm; with another package manager, add the same package:
 
 With the action of next-routes-lockfile in GitHub Actions, raise the version
 in its \`uses:\` line, or in its \`package\` input if the workflow sets one.`;
+
+// A file in another encoding may be a lockfile that an editor saved so, and
+// writing it again would lose what it records, so no command is offered.
+const ENCODING_DETAIL = `The file is left as it is, since it may be a lockfile that an editor saved in
+another encoding. Save it as UTF-8 text, then run this again.`;
+
+const UNREADABLE_DETAILS: Readonly<Record<LockfileProblemKind, string>> = {
+  content: UNREADABLE_DETAIL,
+  encoding: ENCODING_DETAIL,
+  format: NEWER_FORMAT_DETAIL,
+};
 
 const MISSING_DETAIL = `The lockfile records how every route renders, so that a later change shows up
 in review. Create it and commit it:`;
@@ -241,8 +257,8 @@ const unreadableReport = (
     "error",
     `Cannot read ${subject.lockfile}:${String(problem.line)}: ${problem.reason}.`,
   ),
-  accept: problem.newerFormat ? undefined : subject.accept,
-  detail: problem.newerFormat ? NEWER_FORMAT_DETAIL : UNREADABLE_DETAIL,
+  accept: problem.kind === "content" ? subject.accept : undefined,
+  detail: UNREADABLE_DETAILS[problem.kind],
   findings: [
     {
       line: problem.line,

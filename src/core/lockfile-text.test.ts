@@ -1,21 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { openRoutesOf, parseLockfile } from "./lockfile.js";
+import { openRoutesOf, parseLockfile, serializeLockfile } from "./lockfile.js";
 import { Buffer } from "node:buffer";
+import type { Route } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
 const HEADER = "# next-routes-lockfile format 1";
 const BYTE_ORDER_MARK = "\uFEFF";
+// An e with an acute accent in Latin-1: a byte that UTF-8 never has alone.
+const LATIN1_E_ACUTE = 0xe9;
 const NOT_UTF8 = {
   ok: false,
   problem: {
+    kind: "encoding",
     line: 1,
-    newerFormat: false,
     reason:
       "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8",
   },
 };
-const home = {
+const home: Route = {
   mode: "static",
   paths: undefined,
   revalidate: undefined,
@@ -72,12 +75,43 @@ describe("parseLockfile text that is not UTF-8", () => {
     );
   });
 
-  it("reads a route whose name holds that character after the start", () => {
+  it("rejects a file with a byte that is not UTF-8 anywhere in it", () => {
     expect.hasAssertions();
 
-    expect(parseLockfile(`${HEADER}\n/\uFFFD static\n`)).toStrictEqual({
-      ok: true,
-      routes: [{ ...home, route: "/\uFFFD" }],
+    const text = Buffer.concat([
+      Buffer.from(`${HEADER}\n/caf`),
+      Buffer.from([LATIN1_E_ACUTE]),
+      Buffer.from(" static\n"),
+    ]).toString("utf8");
+
+    expect(parseLockfile(text)).toStrictEqual(NOT_UTF8);
+  });
+
+  it("writes a route whose name holds that character so it reads back", () => {
+    expect.hasAssertions();
+
+    const route = { ...home, route: "/\uFFFD" };
+    const text = serializeLockfile([route]);
+
+    expect(text).toBe(`${HEADER}\n/%EF%BF%BD static\n`);
+    expect(parseLockfile(text)).toStrictEqual({ ok: true, routes: [route] });
+  });
+});
+
+describe("parseLockfile byte order marks inside a merge conflict", () => {
+  it("finds the newer format of a side whose file started with a mark", () => {
+    expect.hasAssertions();
+
+    const text = `<<<<<<< HEAD\n${HEADER}\n/ static\n=======\n${BYTE_ORDER_MARK}# next-routes-lockfile format 2\n/ static\n>>>>>>> other\n`;
+
+    expect(parseLockfile(text)).toStrictEqual({
+      ok: false,
+      problem: {
+        kind: "format",
+        line: 5,
+        reason:
+          'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
+      },
     });
   });
 });
