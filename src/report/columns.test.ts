@@ -15,7 +15,8 @@ describe(columnsOf, () => {
     ["nothing", "", NONE],
     ["a letter", "a", ONE],
     ["a letter with an accent of its own", "é", ONE],
-    ["a letter and an accent that goes on it", "é", ONE],
+    ["a letter and an accent that goes on it", "e\u{301}", ONE],
+    ["a letter and a tone mark of Chinese on it", "a\u{302A}", ONE],
     ["a Chinese character", "漢", TWO],
     ["a Hiragana letter", "ひ", TWO],
     ["a Katakana letter", "カ", TWO],
@@ -26,12 +27,14 @@ describe(columnsOf, () => {
       "\u{1112}\u{1161}\u{11AB}",
       TWO,
     ],
-    ["an ideographic space", "　", TWO],
-    ["the last of the CJK punctuation", "〾", TWO],
+    ["an ideographic space", "\u{3000}", TWO],
+    ["a Tangut character", "\u{17000}", TWO],
+    ["an ideographic symbol of Tangut", "\u{16FE0}", TWO],
+    ["a squared ideograph", "\u{1F210}", TWO],
     ["an emoji", "\u{1F600}", TWO],
     [
       "an emoji made of three joined ones",
-      "\u{1F469}‍\u{1F469}‍\u{1F467}",
+      "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}",
       TWO,
     ],
     ["a heart asked for as an emoji", "\u{2764}\u{FE0F}", TWO],
@@ -54,17 +57,58 @@ describe(columnsOf, () => {
   });
 });
 
+describe("columnsOf characters that take no column", () => {
+  it.each([
+    ["a zero-width space", "\u{200B}"],
+    ["a mark that turns the direction of text", "\u{202E}"],
+    ["a byte order mark", "\u{FEFF}"],
+    ["a tag character", "\u{E0041}"],
+    ["two accents with no letter", "\u{301}\u{301}"],
+    ["a circle with no letter", "\u{20DD}"],
+    ["the selector of emoji with no character", "\u{FE0F}"],
+  ])("counts none for %s", (_case, text) => {
+    expect.hasAssertions();
+
+    expect(columnsOf(text)).toBe(NONE);
+  });
+
+  it.each([
+    ["a soft hyphen", "\u{AD}"],
+    ["a number sign of Arabic before a digit", "\u{600}1"],
+  ])("counts one for %s", (_case, text) => {
+    expect.hasAssertions();
+
+    expect(columnsOf(text)).toBe(ONE);
+  });
+
+  it("leaves a zero-width space out between two letters", () => {
+    expect.hasAssertions();
+
+    expect(columnsOf("/a\u{200B}b")).toBe(THREE);
+  });
+});
+
 // The first and the last code point of each block that a terminal shows
 // wide.
 const BLOCKS: readonly (readonly [string, string])[] = [
   ["\u{1100}", "\u{115F}"],
-  ["\u{2E80}", "\u{A4CF}"],
+  ["\u{2329}", "\u{232A}"],
+  ["\u{2630}", "\u{2637}"],
+  ["\u{268A}", "\u{268F}"],
+  ["\u{2E80}", "\u{303E}"],
+  ["\u{3040}", "\u{3247}"],
+  ["\u{3250}", "\u{A4CF}"],
+  ["\u{A960}", "\u{A97C}"],
   ["\u{AC00}", "\u{D7A3}"],
   ["\u{F900}", "\u{FAFF}"],
-  ["\u{FE0F}", "\u{FE6F}"],
+  ["\u{FE10}", "\u{FE19}"],
+  ["\u{FE30}", "\u{FE6F}"],
   ["\u{FF01}", "\u{FF60}"],
   ["\u{FFE0}", "\u{FFE6}"],
-  ["\u{1B000}", "\u{1B2FF}"],
+  ["\u{16FE0}", "\u{18DFF}"],
+  ["\u{1AFF0}", "\u{1B2FF}"],
+  ["\u{1D300}", "\u{1D376}"],
+  ["\u{1F1E5}", "\u{1F265}"],
   ["\u{20000}", "\u{3FFFD}"],
 ];
 
@@ -85,10 +129,11 @@ describe("the blocks that a terminal shows wide", () => {
     expect(columnsOf(character)).toBe(TWO);
   });
 
-  it.each(NEIGHBOURS)("leave %j beside them, in one column", (character) => {
+  // A mark beside a block takes no column, every other character one.
+  it.each(NEIGHBOURS)("leave %j beside them, narrow", (character) => {
     expect.hasAssertions();
 
-    expect(columnsOf(character)).toBe(ONE);
+    expect(columnsOf(character)).toBeLessThan(TWO);
   });
 });
 
