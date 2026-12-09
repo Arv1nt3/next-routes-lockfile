@@ -24,13 +24,19 @@ interface Match {
 
 // Every pattern is assembled from its parts, so that neither this file nor
 // its tests contain the text they forbid.
-const LINT_AND_TYPE_COMMENTS: readonly Words[] = [
+const LINT_COMMENTS: readonly Words[] = [
   ["oxlint", "disable"],
   ["eslint", "disable"],
+  ["prettier", "ignore"],
+];
+
+// TypeScript reads the name of a pragma in any case, so that one written in
+// capitals switches off the checks of a file just as well. Its other comments
+// are taken in any case too, should a later version read them so.
+const TYPE_COMMENTS: readonly Words[] = [
   ["@ts", "ignore"],
   ["@ts", "expect", "error"],
   ["@ts", "nocheck"],
-  ["prettier", "ignore"],
 ];
 
 const COVERAGE_AND_MUTATION_COMMENTS: readonly Words[] = [
@@ -71,8 +77,19 @@ const HASH_COMMENT = String.raw`#[^\n]*`;
 const inComment = (...comments: readonly string[]): string =>
   String.raw`(?<=${comments.join("|")})`;
 
+const SMALL_LETTER = /[a-z]/gu;
+
+// Matches words written in small letters in any mix of capitals and small
+// letters.
+const anyCase = (words: string): string =>
+  words.replaceAll(
+    SMALL_LETTER,
+    (letter) => `[${letter.toUpperCase()}${letter}]`,
+  );
+
 const directives = [
-  ...LINT_AND_TYPE_COMMENTS.map((words) => words.join("-")),
+  ...LINT_COMMENTS.map((words) => words.join("-")),
+  ...TYPE_COMMENTS.map((words) => anyCase(words.join("-"))),
   // The tools that read these comments accept any space between the words,
   // a line break too.
   ...COVERAGE_AND_MUTATION_COMMENTS.map((words) => words.join(String.raw`\s+`)),

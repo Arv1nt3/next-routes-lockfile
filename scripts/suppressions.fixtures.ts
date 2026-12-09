@@ -37,6 +37,17 @@ const COMMENTS: readonly Case[] = DASHED.map((words) => ({
   marker: dashed(words),
   text: `  // ${dashed(words)}-next-line`,
 }));
+// TypeScript reads the name of a pragma in capitals too.
+const IN_CAPITALS: readonly (readonly string[])[] = [
+  ["@TS", "NOCHECK"],
+  ["@Ts", "NoCheck"],
+  ["@TS", "IGNORE"],
+  ["@ts", "Expect", "ERROR"],
+];
+const CAPITALS: readonly Case[] = IN_CAPITALS.map((words) => ({
+  marker: dashed(words),
+  text: `// ${dashed(words)}`,
+}));
 
 const SPACED: readonly (readonly string[])[] = [
   ["v8", "ignore"],
@@ -112,7 +123,11 @@ const IN_TEST_FILES: readonly Case[] = [
 ];
 
 /** Every comment that switches a check off, on one line each. */
-const IN_EVERY_FILE: readonly Case[] = [...COMMENTS, ...COVERAGE_COMMENTS];
+const IN_EVERY_FILE: readonly Case[] = [
+  ...COMMENTS,
+  ...CAPITALS,
+  ...COVERAGE_COMMENTS,
+];
 
 const PRETTIER = dashed(["prettier", "ignore"]);
 const ESLINT = dashed(["eslint", "disable"]);
