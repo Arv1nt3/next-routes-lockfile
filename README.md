@@ -182,6 +182,8 @@ The step builds the app, so it needs the environment variables that your build n
 
 With another package manager, install with it and run the command through it: `pnpm exec next-routes-lockfile check`, `yarn next-routes-lockfile check` or `bunx next-routes-lockfile check`. The command that a report prints for accepting a change is written for the package manager that ran the check.
 
+`bunx` runs the command on Node.js. To build the app on the runtime of Bun, give the build command: `bunx next-routes-lockfile check -- bun --bun next build`. Leave `--bun` out of `bunx` itself: on Windows, `bunx --bun` gives the command the path of `bunx` as the path of its runtime, and the build that the command starts with that path fails.
+
 ### GitHub Action
 
 The same check as an action, which can also write the result as a comment on the pull request:
