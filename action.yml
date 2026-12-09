@@ -50,8 +50,13 @@ runs:
         INPUT_PACKAGE: ${{ inputs.package }}
       run: |
         # Fails the step and still sets the output, which a later step may read.
+        # The message holds an input as it was given, so its percent signs and
+        # line breaks are escaped as the runner reads them: unescaped, a line
+        # break would end the annotation and start a command of the input.
         fail() {
-          echo "::error::$1"
+          local message="${1//'%'/%25}"
+          message="${message//$'\r'/%0D}"
+          echo "::error::${message//$'\n'/%0A}"
           echo "exit-code=2" >> "${GITHUB_OUTPUT}"
           exit 2
         }

@@ -193,7 +193,9 @@ jobs:
         continue-on-error: true
         with:
           dir: fixtures/app-router
-          comment: "yes"
+          # The error names the input, so it has to escape what the runner
+          # reads as part of a command.
+          comment: "yes 100%\n::warning::not an annotation of the action"
           package: ${{ steps.pack.outputs.tarball }}
       - name: Give the action a package that cannot be installed
         id: no-package
@@ -202,14 +204,20 @@ jobs:
         with:
           dir: fixtures/app-router
           package: ./no-such-package.tgz
-      # Exit code 2: the run could not tell, before any build.
+      # Exit code 2: the run could not tell, before any build. The output
+      # alone is not enough: a step that set it and passed would let the job
+      # go on.
       - name: Expect both to have failed with exit code 2
         run: |
+          test "${WRONG_INPUT_OUTCOME}" = "failure"
           test "${WRONG_INPUT}" = "2"
+          test "${NO_PACKAGE_OUTCOME}" = "failure"
           test "${NO_PACKAGE}" = "2"
         env:
           WRONG_INPUT: ${{ steps.wrong-input.outputs.exit-code }}
+          WRONG_INPUT_OUTCOME: ${{ steps.wrong-input.outcome }}
           NO_PACKAGE: ${{ steps.no-package.outputs.exit-code }}
+          NO_PACKAGE_OUTCOME: ${{ steps.no-package.outcome }}
 
   versions:
     # The versions of Next.js that the next job builds, read from npm on each
