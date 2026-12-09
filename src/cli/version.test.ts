@@ -8,30 +8,39 @@ vi.setConfig({ testTimeout: 5000 });
 // Named in package.json, and in the job of CI that runs the package on it.
 const OLDEST_NODE = "22.12.0";
 
-// A released version of the package (`next-routes-lockfile@0.1.0`) or of the
-// action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone), read
-// whole: with every number and with a suffix such as `-rc.1`, so that a
-// reference to another release never passes for this one.
-const MENTION =
-  /(?:next-routes-lockfile@v?|`@v)(?<version>\d+(?:\.\d+)*(?:[-+][\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?)/gu;
+// A reference to a release of the package (`next-routes-lockfile@0.1.0`) or
+// of the action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone in
+// code), read whole: what follows the @ up to its last letter or digit. That
+// is every number of a version with its prerelease and its build, as in
+// `0.1.0-rc.2+ci.5`, or a ref that is no version, such as `main`, so that a
+// reference to another release or to none never passes for this one.
+const REFERENCE =
+  /(?:Arv1nt3\/)?next-routes-lockfile@[\w.+-]*\w|(?<=`)@v\d(?:[\w.+-]*\w)?/gu;
+
+// The forms in which the docs name this release: the action by its tag, and
+// the package by its version. A ref that moves, such as `@main` or
+// `@latest`, would run another release than the one the docs describe.
+const THIS_RELEASE: ReadonlySet<string> = new Set([
+  `Arv1nt3/next-routes-lockfile@v${VERSION}`,
+  `@v${VERSION}`,
+  `next-routes-lockfile@${VERSION}`,
+]);
 
 /** What the test needs of a reference it found. */
-interface Mention {
-  readonly groups?: Readonly<Record<string, string>> | undefined;
+interface Found {
+  /** The text that matched. */
+  readonly 0: string;
 }
 
-const versionsIn = (text: string): string[] =>
-  Array.from(
-    text.matchAll(MENTION),
-    (mention: Mention) => mention.groups?.["version"] ?? "",
-  );
+const referencesIn = (text: string): string[] =>
+  Array.from(text.matchAll(REFERENCE), (reference: Found) => reference[0]);
 
-const versionsNamedIn = async (file: string): Promise<string[]> => {
+const referencesNamedIn = async (file: string): Promise<string[]> => {
   const text = await fs.readFile(
     path.resolve(import.meta.dirname, "../..", file),
     "utf8",
   );
-  return versionsIn(text);
+  return referencesIn(text);
 };
 
 describe("the version", () => {
@@ -93,27 +102,52 @@ describe("the version", () => {
 
 describe("a reference to a release", () => {
   it.each([
-    ["uses: Arv1nt3/next-routes-lockfile@v0.1.0-rc.1", "0.1.0-rc.1"],
-    ["npx next-routes-lockfile@0.1.0+build.7 check", "0.1.0+build.7"],
-    ["npx next-routes-lockfile@0.1.0.1 check", "0.1.0.1"],
-    ["the moving tag `@v1`", "1"],
-    ["Run next-routes-lockfile@0.1.0.", "0.1.0"],
-  ])("in %s names %s", (text, version) => {
+    [
+      "uses: Arv1nt3/next-routes-lockfile@v0.1.0-rc.1",
+      "Arv1nt3/next-routes-lockfile@v0.1.0-rc.1",
+    ],
+    [
+      "uses: Arv1nt3/next-routes-lockfile@main",
+      "Arv1nt3/next-routes-lockfile@main",
+    ],
+    [
+      "npx next-routes-lockfile@0.1.0-rc.2+ci.5 check",
+      "next-routes-lockfile@0.1.0-rc.2+ci.5",
+    ],
+    ["npx next-routes-lockfile@0.1.0.1 check", "next-routes-lockfile@0.1.0.1"],
+    ["npx next-routes-lockfile@latest check", "next-routes-lockfile@latest"],
+    ["the moving tag `@v1`", "@v1"],
+    ["Run next-routes-lockfile@0.1.0.", "next-routes-lockfile@0.1.0"],
+  ])("in %s is %s", (text, reference) => {
     expect.hasAssertions();
 
-    expect(versionsIn(text)).toStrictEqual([version]);
+    expect(referencesIn(text)).toStrictEqual([reference]);
+  });
+
+  it("is not read in a name without a ref, or in an address", () => {
+    expect.hasAssertions();
+
+    expect(
+      referencesIn(
+        "npx next-routes-lockfile check, https://github.com/Arv1nt3/next-routes-lockfile#readme, user@v1.example",
+      ),
+    ).toStrictEqual([]);
   });
 });
 
-describe("the versions that the README and the action name", () => {
-  it("are all the version of the package", async () => {
+describe("the references to a release in the README and the action", () => {
+  it("all name this release", async () => {
     expect.hasAssertions();
 
     const named = await Promise.all([
-      versionsNamedIn("README.md"),
-      versionsNamedIn("action.yml"),
+      referencesNamedIn("README.md"),
+      referencesNamedIn("action.yml"),
     ]);
+    const references = named.flat();
 
-    expect(new Set(named.flat())).toStrictEqual(new Set([VERSION]));
+    expect(references).not.toHaveLength(0);
+    expect(
+      references.filter((reference) => !THIS_RELEASE.has(reference)),
+    ).toStrictEqual([]);
   });
 });
