@@ -96,7 +96,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`.
 - Keep a commit small, and make sure `npm run check` passes on it.
-- Give the pull request a title in the same form, written for someone who uses the tool. CI fails while it is not. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release.
+- Give the pull request a title in the same form, written for someone who uses the tool. The check **Pull request title** fails while it is not, and runs again when you edit the title. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release. The title that GitHub gives a pull request that reverts another one is accepted as it is.
 
 ## Releases
 
@@ -107,7 +107,15 @@ A maintainer makes a release in two steps:
 1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in the example of the README. A test fails while they differ.
 2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs every job of CI on that commit, builds the package once, publishes that file to npm, and creates the tag and the release. Before the publish the run waits until a maintainer approves the deployment to the `npm` environment.
 
-The publish uses no token. npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then.
+The publish uses no token. npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then. npm shows those settings only for a package that exists, which is why the name was claimed with a placeholder version, `0.0.0`, published by hand.
+
+### Settings the repository relies on
+
+The workflows and documents of this repository count on these settings of the repository on GitHub. Nothing checks them, so a maintainer looks at them before a release:
+
+- The environment `npm` has a maintainer as required reviewer and allows only `main`. Without that rule, a release does not wait for an approval before it publishes.
+- The rules of `main` require the checks **Required checks** and **Pull request title**.
+- Private vulnerability reporting is on. [SECURITY.md](SECURITY.md) sends reports there, and without it the form is missing.
 
 ## Reporting a bug
 

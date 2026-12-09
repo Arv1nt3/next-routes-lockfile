@@ -26,9 +26,9 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 # The repository variable RUNS_ON names another runner for the Linux jobs.
-# Leave it unset while outside contributors can open pull requests: on a
-# self-hosted runner, a pull request from a fork that a maintainer approves
-# runs its code on that machine.
+# A pull request from a fork runs on a runner of GitHub whatever it says: on
+# a self-hosted runner, the code of the fork would run on that machine, which
+# keeps what one run leaves behind for the next.
 #
 # Every actions/setup-node step sets package-manager-cache to false. Left on,
 # it asks the npm that comes with Node.js for its cache folder, and that npm
@@ -36,7 +36,7 @@ env:
 jobs:
   check:
     name: Check (${{ matrix.name }})
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -92,7 +92,7 @@ jobs:
     # usual version, and only the integration tests, which run the built
     # command, use the oldest.
     name: Node.js 22.12.0
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -117,7 +117,7 @@ jobs:
 
   action:
     name: Action
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -231,7 +231,7 @@ jobs:
   next:
     name: Next.js ${{ matrix.next }}
     needs: versions
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     # A canary may break on purpose before it is released, so it does not
     # block a pull request or a release. The nightly run is where it is
@@ -259,31 +259,12 @@ jobs:
       - run: npm run build
       - run: npm run test:integration
 
-  title:
-    # A pull request is merged as one commit that takes its title, and that
-    # title becomes a line in the notes of the next release.
-    name: Pull request title
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Require a Conventional Commit
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          pattern='^(chore|ci|docs|feat|fix|refactor|test)(\([a-z0-9-]+\))?!?: [^[:space:]]'
-          if [[ ! "${TITLE}" =~ ${pattern} ]]; then
-            echo "::error::The title of this pull request is not a Conventional Commit: <type>(<scope>): <subject>, where the scope and a ! before the colon are optional and the type is chore, ci, docs, feat, fix, refactor or test. The pull request is merged as one commit with this title, and the title becomes a line in the release notes. Change it to the form of \"fix: count paths of a catch-all route\"; the check runs again with the next push."
-            exit 1
-          fi
-
   required:
-    # The one check that the rules of the main branch ask for. They name this
-    # job only, so a job that is added or renamed above is covered without a
-    # change to those rules.
+    # One of the two checks that the rules of the main branch ask for, beside
+    # the title of a pull request (title.yml). They name this job, so a job
+    # that is added or renamed above is covered without a change to them.
     name: Required checks
-    needs: [check, windows, oldest-node, action, versions, next, title]
+    needs: [check, windows, oldest-node, action, versions, next]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
@@ -291,18 +272,12 @@ jobs:
     permissions: {}
     steps:
       # Outside the nightly run the canary job never counts as failed here: it
-      # continues on error. Outside a pull request the title job is skipped,
-      # and that one skipped result is taken as passed, but no other.
+      # continues on error.
       - name: Fail unless every job above passed
         run: |
           echo "Results of the jobs above: ${RESULTS}"
           for result in ${RESULTS}; do
-            if [ "${result}" = "skipped" ] && [ "${TITLE_SKIPPED}" = "true" ]; then
-              TITLE_SKIPPED=counted
-              continue
-            fi
             test "${result}" = "success"
           done
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          TITLE_SKIPPED: ${{ github.event_name != 'pull_request' && needs.title.result == 'skipped' }}
