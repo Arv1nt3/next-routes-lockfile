@@ -3,7 +3,7 @@ import { withRoutesLockfile } from "next-routes-lockfile";
 
 // Each form in which a `next.config.ts` exports its config, typed as the
 // documentation of Next.js types it, goes through the wrapper and keeps its
-// type.
+// type. A function that returns its config at once still does.
 
 const config = { reactStrictMode: true } satisfies NextConfig;
 
@@ -19,7 +19,7 @@ const configFor = (phase: string): NextConfig => ({
   distDir: phase,
 });
 
-export const factory: (phase: string) => NextConfig | Promise<NextConfig> =
+export const factory: (phase: string) => NextConfig =
   withRoutesLockfile(configFor);
 
 const asyncConfigFor = async (phase: string): Promise<NextConfig> =>

@@ -160,13 +160,13 @@ describe("withRoutesLockfile and a config that is a function", () => {
     expect(withRoutesLockfile(giveConfig)).toBe(giveConfig);
   });
 
-  it("wraps the config that the function returns during a run", async () => {
+  it("wraps the config that the function returns at once, and returns it at once", () => {
     expect.hasAssertions();
 
     startRun();
     const config = withRoutesLockfile(giveConfig);
 
-    await expect(config()).resolves.toStrictEqual({
+    expect(config()).toStrictEqual({
       adapterPath: ADAPTER_PATH,
       reactStrictMode: true,
     });
@@ -185,14 +185,14 @@ describe("withRoutesLockfile and a config that is a function", () => {
     await expect(config()).resolves.toHaveProperty("adapterPath", ADAPTER_PATH);
   });
 
-  it("calls the function with what Next.js calls it with", async () => {
+  it("calls the function with what Next.js calls it with", () => {
     expect.hasAssertions();
 
     vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
     const source = vi.fn<(phase: string, extra: Extra) => Config>(
       () => WITHOUT_ADAPTER,
     );
-    await withRoutesLockfile(source)("phase-production-build", {
+    withRoutesLockfile(source)("phase-production-build", {
       strict: true,
     });
 
