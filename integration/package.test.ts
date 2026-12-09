@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { runNode } from "./harness.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -17,7 +19,20 @@ const TYPE_CHECK = [
   "fixtures/typescript",
 ];
 
+// What the build makes of a test or of a helper of the tests, whatever its
+// extension.
+const TEST_FILE = /\.(?:test|fixtures)\./u;
+
 describe("the built package", () => {
+  it("holds no test and no helper of the tests", async () => {
+    expect.hasAssertions();
+
+    const built = await fs.readdir("dist", { recursive: true });
+
+    expect(built).toContain(path.join("cli", "args.js"));
+    expect(built.filter((file) => TEST_FILE.test(file))).toStrictEqual([]);
+  });
+
   it("can be loaded with require, as a CommonJS next.config does", async () => {
     expect.hasAssertions();
 
