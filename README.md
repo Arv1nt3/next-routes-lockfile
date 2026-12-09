@@ -213,17 +213,17 @@ The action runs the version of the package that it was released with, whatever v
 
 Name a whole version, as above. A release is never changed after it is made, so there is no `v0` or `v1` tag that moves to the newest one. Dependabot raises the version for you when it watches `github-actions`.
 
-| Input           | Meaning                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `dir`           | The folder of the app, when it is not the root of the repository.                                                            |
-| `build-command` | The command that builds the app, when it is not `next build`. It runs at the root of the repository, also when `dir` is set. |
-| `comment`       | `true` to write the result as a comment on the pull request. `false`, the default, does not. Any other value fails the step. |
-| `token`         | The token that the comment is written with. The default is the token of the job.                                             |
-| `package`       | The package that is run. The default is the version the action was released with.                                            |
+| Input           | Meaning                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`           | The folder of the app, when it is not the root of the repository.                                                                                              |
+| `build-command` | The command that builds the app, when it is not `next build`. It runs at the root of the repository, also when `dir` is set.                                   |
+| `comment`       | `true` to write the result as a comment on the pull request. `false`, the default, does not. Any other value fails the step.                                   |
+| `token`         | The token that the comment is written with. The default is the token of the job.                                                                               |
+| `package`       | The package that is run. The default is the version the action was released with. A packed tarball is named by its path, which starts with `./`, `../` or `/`. |
 
-| Output      | Meaning                                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `exit-code` | The [exit code](#usage) of the command. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
+| Output      | Meaning                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `exit-code` | The [exit code](#usage) of the command, also `2` when an input is wrong or the package cannot be installed. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
 
 For an app in a folder of the repository, `dir` names the folder, and a build command of your own is written for the root:
 
@@ -250,7 +250,9 @@ Without the action, `--comment` does the same, with the token of the job as `NEX
     NEXT_ROUTES_LOCKFILE_TOKEN: ${{ github.token }}
 ```
 
-The token can write to pull requests, and the step also builds your app, which runs code from every package the app depends on. So the command starts the build without `NEXT_ROUTES_LOCKFILE_TOKEN` in its environment, which is where a package would look for a token. `GITHUB_TOKEN` is read as well, for a workflow that sets it already, but that one is passed on to the build. Either way, what the token may do is set by the permissions of the job: give it `contents: read` and `pull-requests: write`, and nothing more.
+The token can write to pull requests, and the step also builds your app, which runs code from every package the app depends on. So the command starts the build without `NEXT_ROUTES_LOCKFILE_TOKEN` in its environment, which is where a package would look for a token, and the action installs the command in a step of its own that never sees the token. `GITHUB_TOKEN` is read as well, for a workflow that sets it already, but that one is passed on to the build. None of this keeps the token from code that looks for it in the job, since the build runs there too: what the token may do is set by the permissions of the job, so give it `contents: read` and `pull-requests: write`, and nothing more.
+
+The report and the comment show your build command word for word. Pass a secret to the build in an environment variable, never as a word of the command.
 
 ### Monorepos
 

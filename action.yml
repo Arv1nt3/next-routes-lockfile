@@ -25,72 +25,82 @@ inputs:
   package:
     description: >-
       The package that is run, as npm names it. The default is the version
-      that this version of the action was released with.
+      that this version of the action was released with. A packed tarball is
+      named by its path, which starts with `./`, `../` or `/`.
     default: next-routes-lockfile@0.1.0
 
 outputs:
   exit-code:
     description: >-
       The exit code of the command: 0 when the routes match the lockfile, 1
-      when they differ or there is no lockfile, 2 when the run could not tell.
-    value: ${{ steps.check.outputs.exit-code }}
+      when they differ or there is no lockfile, 2 when the run could not tell,
+      also when the input or the install of the package failed.
+    value: ${{ steps.check.outputs.exit-code || steps.install.outputs.exit-code }}
 
 runs:
   using: composite
   steps:
-    - name: Check the routes
-      id: check
+    # A step of its own, which never sees the token: the install could run
+    # code of the package it installs.
+    - name: Install the command
+      id: install
       shell: bash
       env:
-        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
         INPUT_COMMENT: ${{ inputs.comment }}
-        INPUT_DIR: ${{ inputs.dir }}
         INPUT_PACKAGE: ${{ inputs.package }}
-        # Only a run that comments gets the token, and the command does not
-        # hand it on to the build of the app, which it starts.
-        INPUT_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
       run: |
+        # Fails the step and still sets the output, which a later step may read.
+        fail() {
+          echo "::error::$1"
+          echo "exit-code=2" >> "${GITHUB_OUTPUT}"
+          exit 2
+        }
         # Anything else, such as `yes` or `True`, would quietly mean no
         # comment, or be taken as true for the token but not for the command.
         case "${INPUT_COMMENT}" in
           true | false) ;;
-          *)
-            echo "::error::The input comment of the action is \"${INPUT_COMMENT}\", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out."
-            exit 2
-            ;;
+          *) fail "The input comment of the action is \"${INPUT_COMMENT}\", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out." ;;
         esac
+        # The input goes to npm as it is: a name such as
+        # next-routes-lockfile@0.1.0 is looked up on npm even when a file of
+        # that name is in the folder, and a path that starts with ./, ../ or /
+        # is a file.
+        #
+        # npx would run in the folder of the app, where npm refuses every
+        # command when package.json names another package manager or npm
+        # version in devEngines. An install into a folder of its own does
+        # not read that package.json. The command has no install scripts.
+        tool="${RUNNER_TEMP}/next-routes-lockfile"
+        rm -rf "${tool}"
+        npm install --prefix "${tool}" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund "${INPUT_PACKAGE}" ||
+          fail "Could not install ${INPUT_PACKAGE}, which the input package of the action names. Name a version of next-routes-lockfile on npm, or the path of a packed tarball that starts with ./, ../ or /, or leave the input out."
+        echo "command=${tool}/node_modules/next-routes-lockfile/dist/bin.js" >> "${GITHUB_OUTPUT}"
+    - name: Check the routes
+      id: check
+      shell: bash
+      env:
+        COMMAND: ${{ steps.install.outputs.command }}
+        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_DIR: ${{ inputs.dir }}
+        # Only a run that comments gets the token, and the command does not
+        # hand it on to the build of the app, which it starts.
+        NEXT_ROUTES_LOCKFILE_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
+      run: |
         arguments=(check)
         if [ -n "${INPUT_DIR}" ]; then
           arguments+=(--dir "${INPUT_DIR}")
         fi
         if [ "${INPUT_COMMENT}" = "true" ]; then
           arguments+=(--comment)
-          export NEXT_ROUTES_LOCKFILE_TOKEN="${INPUT_TOKEN}"
         fi
-        unset INPUT_TOKEN
         if [ -n "${INPUT_BUILD_COMMAND}" ]; then
           arguments+=(-- "${INPUT_BUILD_COMMAND}")
         fi
-        # npx would run in the folder of the app, where npm refuses every
-        # command when package.json names another package manager or npm
-        # version in devEngines. An install into a folder of its own does
-        # not read that package.json.
-        package="${INPUT_PACKAGE}"
-        # npm reads a relative path such as dist/package.tgz as a repository
-        # on GitHub. Written from the current folder, it is read as a file.
-        if [ -f "${package}" ]; then
-          case "${package}" in
-            /* | ./* | ../* | [A-Za-z]:*) ;;
-            *) package="./${package}" ;;
-          esac
-        fi
-        tool="${RUNNER_TEMP}/next-routes-lockfile"
-        rm -rf "${tool}"
-        npm install --prefix "${tool}" --no-save --no-package-lock --no-audit --no-fund "${package}"
         # The step records the exit code and passes, so that the output is
         # set for certain. The step after it fails with that code.
         status=0
-        node "${tool}/node_modules/next-routes-lockfile/dist/bin.js" "${arguments[@]}" || status=$?
+        node "${COMMAND}" "${arguments[@]}" || status=$?
         echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"
     - name: Fail unless the routes match
       if: steps.check.outputs.exit-code != '0'
