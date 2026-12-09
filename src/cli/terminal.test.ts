@@ -1,26 +1,31 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { stripVTControlCharacters, styleText } from "node:util";
 import type { Environment } from "../shared/environment.js";
 import type { Tone } from "../report/render.js";
 import { WriteStream } from "node:tty";
 import { outputOf } from "./terminal.js";
 import process from "node:process";
+import { styleText } from "node:util";
 
 vi.setConfig({ testTimeout: 1000 });
 
 type StreamName = "stderr" | "stdout";
 
-const TONES: readonly Tone[] = [
-  "added",
-  "changed",
-  "command",
-  "failure",
-  "note",
-  "removed",
-  "success",
-];
+// Whatever stream it is for, `styleText` then colours the text.
+const ANY_STREAM = { validateStream: false };
 
-const BOLD_RED = styleText(["bold", "red"], "text", { validateStream: false });
+const BOLD_RED = styleText(["bold", "red"], "text", ANY_STREAM);
+
+// The look of each tone: the changes in the colours of a diff, the rest
+// set apart from them.
+const LOOKS: readonly (readonly [Tone, string])[] = [
+  ["added", styleText("green", "text", ANY_STREAM)],
+  ["changed", styleText("yellow", "text", ANY_STREAM)],
+  ["command", styleText("bold", "text", ANY_STREAM)],
+  ["failure", BOLD_RED],
+  ["note", styleText("dim", "text", ANY_STREAM)],
+  ["removed", styleText("red", "text", ANY_STREAM)],
+  ["success", styleText(["bold", "green"], "text", ANY_STREAM)],
+];
 
 // Takes a variable out of the environment until the test ends: that is what
 // `stubEnv` does with no value.
@@ -69,22 +74,21 @@ const makeTerminal = (name: StreamName, depthOf?: ColourDepth): void => {
 };
 
 describe("outputOf with colours", () => {
-  it.each(TONES)("gives %s text a look of its own", (tone) => {
+  it.each(LOOKS)("paints %s text in its look", (tone, look) => {
     expect.hasAssertions();
 
     vi.stubEnv("FORCE_COLOR", "1");
-    const painted = outputOf("stdout").paint("text", tone);
 
-    expect(painted).not.toBe("text");
-    expect(stripVTControlCharacters(painted)).toBe("text");
+    expect(outputOf("stdout").paint("text", tone)).toBe(look);
   });
 
-  it("paints a failure bold and red", () => {
+  it("gives each tone a look of its own", () => {
     expect.hasAssertions();
 
-    vi.stubEnv("FORCE_COLOR", "1");
+    const looks = new Set(LOOKS.map(([, look]) => look));
 
-    expect(outputOf("stderr").paint("text", "failure")).toBe(BOLD_RED);
+    expect(looks.size).toBe(LOOKS.length);
+    expect(looks).not.toContain("text");
   });
 });
 

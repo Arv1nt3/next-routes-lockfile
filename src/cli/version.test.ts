@@ -48,7 +48,7 @@ describe("the version", () => {
     );
   });
 
-  it("runs on the oldest Node.js that CI runs it on", async () => {
+  it("allows the oldest Node.js that a job of CI sets up", async () => {
     expect.hasAssertions();
 
     const manifestFile = path.resolve(

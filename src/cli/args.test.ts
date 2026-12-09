@@ -190,7 +190,7 @@ describe("usage text", () => {
     "--comment",
     "--help",
     "--version",
-  ])("explains %s", (word) => {
+  ])("names %s", (word) => {
     expect.hasAssertions();
 
     expect(USAGE).toContain(word);

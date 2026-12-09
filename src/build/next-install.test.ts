@@ -6,21 +6,11 @@ import {
 } from "./next-install.js";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
+import { installNext } from "./project.fixtures.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 5000 });
-
-// Puts a package that calls itself Next.js into a project.
-const installNext = async (
-  projectDir: string,
-  manifest: string,
-): Promise<string> => {
-  const packageDir = path.join(projectDir, "node_modules", "next");
-  await fs.mkdir(packageDir, { recursive: true });
-  await fs.writeFile(path.join(packageDir, "package.json"), manifest);
-  return packageDir;
-};
 
 describe(locateNext, () => {
   it("finds the version and the command script of the app's Next.js", async () => {
