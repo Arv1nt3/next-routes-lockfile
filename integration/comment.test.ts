@@ -32,18 +32,21 @@ const commentThrough = async (github: LocalGitHub): Promise<Exchange> => {
       NEXT_ROUTES_LOCKFILE_TOKEN: "token-of-the-job",
     },
   });
-  // Fails once the command ends: one that ends before it asks GitHub would
-  // otherwise leave the test waiting until it times out.
-  const ending = async (): Promise<never> => {
+  // Fails once the command ends: one that ends before it sends the request
+  // awaited would otherwise leave the test waiting until it times out.
+  const ending = async (request: string): Promise<never> => {
     const ended = await run;
     throw new Error(
-      `The command ended before it asked GitHub:\n${ended.stderr}`,
+      `The command ended with exit code ${String(ended.code)} before it ${request}:\n${ended.stderr}`,
     );
   };
-  const listed = await Promise.race([github.answerNext(OK, "[]"), ending()]);
+  const listed = await Promise.race([
+    github.answerNext(OK, "[]"),
+    ending("asked GitHub for the comments of the pull request"),
+  ]);
   const written = await Promise.race([
     github.answerNext(CREATED, JSON.stringify({ body: MARKER, id: 1 })),
-    ending(),
+    ending("asked GitHub to write its comment"),
   ]);
   return { finished: await run, listed, written };
 };
