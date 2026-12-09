@@ -58,6 +58,8 @@ npm run build
 node dist/bin.js update --dir fixtures/app-router
 ```
 
+A new fixture with a lockfile also needs a line in `integration/lockfiles.test.ts`: in `CHECKED_HERE` with its number of routes, or in `CHECKED_ELSEWHERE` with the test that checks it. A test fails while a lockfile is checked by none.
+
 The lockfile of `fixtures/drift` is out of date on purpose. Do not update it.
 
 To test against another version of Next.js:
@@ -69,7 +71,7 @@ npm run test:integration
 npm ci
 ```
 
-A route that Next.js renders the same way must get the same line on every supported version. If a fixture gives a different lockfile on a supported version while the route table of `next build` stays the same, that is a bug in the classification.
+A route that Next.js renders the same way must get the same line on every supported version. If a fixture gives a different lockfile on a supported version, compare what the build reports before you look for a bug in the classification: the route table rounds revalidation times and leaves some routes out, so compare the times in `prerender-manifest.json`, which function or prerender each route belongs to, and the size of its prerendered shell. A difference that none of them explains is a bug.
 
 ## Code
 
@@ -104,10 +106,12 @@ There is no changelog file. The [releases](https://github.com/Arv1nt3/next-route
 
 A maintainer makes a release in two steps:
 
-1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in the example of the README. A test fails while they differ.
-2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs every job of CI on that commit, builds the package once, publishes that file to npm, and creates the tag and the release. Before the publish the run waits until a maintainer approves the deployment to the `npm` environment.
+1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in every example of the README that names a version, both workflows included. A test fails while they differ.
+2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs the jobs of CI on that commit and goes on once they pass, builds the package once, publishes that file to npm, and creates the tag and the release. Before the publish the run waits until a maintainer approves the deployment to the `npm` environment.
 
-The publish uses no token. npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then. npm shows those settings only for a package that exists, which is why the name was claimed with a placeholder version, `0.0.0`, published by hand.
+A run that stops after the publish, before the tag or the release, is finished by running its failed jobs again; a new run of the workflow stops and points to it. GitHub lets a run start again for 30 days, and keeps the packed file as long. After that, finish the release by hand: check that npm has the version, find on its page on npmjs.com the commit that its provenance names, and create the tag at that commit and the release with `gh release create v<version> --target <commit> --title v<version> --generate-notes`.
+
+The publish needs no npm token stored in the repository. The job gets a short-lived credential from GitHub (`id-token: write`), and npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then. npm shows those settings only for a package that exists, which is why the name was claimed with a placeholder version, `0.0.0`, published by hand.
 
 ### Settings the repository relies on
 
@@ -119,4 +123,4 @@ The workflows and documents of this repository count on these settings of the re
 
 ## Reporting a bug
 
-A bug report is most useful with the route, how Next.js says it renders (the line of the `next build` table), and what the lockfile says. The version of Next.js matters too.
+A bug report is most useful with the route, how Next.js says it renders (the line of the `next build` table), and what the lockfile says. The version of Next.js matters too. An issue is public: take secrets, private paths and settings out of what you paste, and report what you cannot share there as described in [SECURITY.md](SECURITY.md).
