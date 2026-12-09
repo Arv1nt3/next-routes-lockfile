@@ -6,9 +6,8 @@ import type { LockfileProblem } from "./lockfile-header.js";
 // Each side of a merge conflict may come from a file that started with one,
 // so it is left out at the start of every line, not only of the first.
 const BYTE_ORDER_MARK = /^﻿/u;
-// A UTF-16 file holds a NUL byte beside every ASCII character. Those bytes
-// are UTF-8 too, so only this tells such a file from UTF-8 text.
 const NUL = "\u0000";
+const NOT_FOUND = -1;
 const FIRST_LINE = 1;
 // Git may rewrite line endings on checkout, and old Mac editors end a line in
 // a carriage return alone.
@@ -17,13 +16,14 @@ const LINE_BREAK = /\r\n|\r|\n/u;
 // The last field of a lockfile line never ends in one, since a route is
 // written with its white space encoded.
 const TRAILING_BLANKS = /[ \t]+$/u;
-// The marker that starts the merge base of a conflict, as Git writes it: a
-// run of `|` as long as the attribute `conflict-marker-size` says (7 unless
-// it is set), then the name of the base. No line of a lockfile starts with
-// `|`.
-const MERGE_BASE_START = /^\|+/u;
-// The base ends at a line of as many `=` as the start marker has `|`.
-const MERGE_BASE_END = "=";
+// The markers of a merge conflict, as Git writes them: a run of one
+// character, as long as the attribute `conflict-marker-size` says (7 unless
+// it is set), then nothing, or a space and a name. A conflict starts at a run
+// of `<` and ends at one of `>`; the merge base, which the styles `diff3` and
+// `zdiff3` show, starts at a run of `|` and ends at a line of `=`.
+const CONFLICT_START = /^<+(?= |$)/u;
+// The size of the markers outside a conflict.
+const NO_CONFLICT = 0;
 
 /**
  * Why a lockfile that is not UTF-8 text is refused. Line numbers are
@@ -35,12 +35,27 @@ const NOT_UTF8: LockfileProblem = {
   reason: "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8",
 };
 
+const HOLDS_NUL =
+  "the line holds a NUL character, which no lockfile holds but a file in UTF-16 does; save the file as UTF-8 text without NUL characters";
+
 /**
- * Tells whether text that was read as UTF-8 came from a UTF-8 file.
+ * Finds a NUL character, which no lockfile holds. A file in UTF-16 holds one
+ * beside every ASCII character, and those bytes are UTF-8 too, so only this
+ * tells such a file from UTF-8 text.
  * @param text - The content of a file, read as UTF-8.
- * @returns False for a file in UTF-16, whose bytes are UTF-8 too.
+ * @returns The problem of the line with the first one, or undefined when the
+ *   text holds none.
  */
-const isUtf8Text = (text: string): boolean => !text.includes(NUL);
+const findNul = (text: string): LockfileProblem | undefined => {
+  const at = text.indexOf(NUL);
+  return at === NOT_FOUND
+    ? undefined
+    : {
+        kind: "encoding",
+        line: text.slice(0, at).split(LINE_BREAK).length,
+        reason: HOLDS_NUL,
+      };
+};
 
 /**
  * Splits text into lines as an editor shows them: without a byte order mark,
@@ -65,31 +80,68 @@ const linesOf = (text: string): string[] =>
 const hasSameLines = (text: string, other: string): boolean =>
   linesOf(text).join("\n") === linesOf(other).join("\n");
 
+const isMarker = (line: string, mark: string, size: number): boolean => {
+  const run = mark.repeat(size);
+  return line === run || line.startsWith(`${run} `);
+};
+
+// What a walk over the lines of a file knows after a line: the size of the
+// markers of the conflict it is in, and where a merge base of that conflict
+// started, if one did.
+interface Walk {
+  readonly size: number;
+  readonly start: number;
+}
+
+// Until the marker of a merge base, the walk does not know where one starts.
+const NO_BASE_YET = -1;
+// After the separator no merge base can start in the same conflict.
+const PAST_THE_BASE = -2;
+const OUTSIDE: Walk = { size: NO_CONFLICT, start: NO_BASE_YET };
+const NEXT_LINE = 1;
+
+const walkPast = (walk: Walk, line: string, index: number): Walk => {
+  const { size, start } = walk;
+  if (size === NO_CONFLICT) {
+    const opened = CONFLICT_START.exec(line)?.[0].length ?? NO_CONFLICT;
+    return { size: opened, start: NO_BASE_YET };
+  }
+  if (isMarker(line, ">", size)) {
+    return OUTSIDE;
+  }
+  if (line === "=".repeat(size)) {
+    return { size, start: PAST_THE_BASE };
+  }
+  const opens = start === NO_BASE_YET && isMarker(line, "|", size);
+  return opens ? { size, start: index } : walk;
+};
+
 /**
  * Leaves out the merge base of each conflict. With `merge.conflictStyle` set
  * to `diff3` or `zdiff3`, Git writes the lines as they were before both
  * changes between a `|||||||` and a `=======` line, or longer or shorter
  * ones when `conflict-marker-size` is set. Neither side kept those lines.
+ *
+ * Only a merge base inside a conflict counts, between the side before it and
+ * the separator, with markers of the size that the conflict starts with. A
+ * line that starts with `|` anywhere else is an ordinary line, which a
+ * lockfile cannot hold, and nothing below it is left out.
  * @param lines - The lines of a file.
  * @returns The lines of both sides of every conflict, and all the others.
  */
 const outsideMergeBases = (lines: readonly string[]): string[] => {
-  const kept: string[] = [];
-  // The size of the marker of the merge base the loop is in, and 0 outside
-  // one. There the line it looks for is an empty one, which changes nothing.
-  let markerSize = 0;
-  for (const line of lines) {
-    const start = MERGE_BASE_START.exec(line)?.[0];
-    if (start !== undefined) {
-      markerSize = start.length;
-    } else if (line === MERGE_BASE_END.repeat(markerSize)) {
-      markerSize = 0;
+  const inBases = new Set<number>();
+  let walk = OUTSIDE;
+  for (const [index, line] of lines.entries()) {
+    // The separator closes the merge base, if one started.
+    if (walk.start > NO_BASE_YET && line === "=".repeat(walk.size)) {
+      for (let at = walk.start; at < index; at += NEXT_LINE) {
+        inBases.add(at);
+      }
     }
-    if (markerSize === 0) {
-      kept.push(line);
-    }
+    walk = walkPast(walk, line, index);
   }
-  return kept;
+  return lines.filter((_line, index) => !inBases.has(index));
 };
 
-export { hasSameLines, isUtf8Text, linesOf, NOT_UTF8, outsideMergeBases };
+export { findNul, hasSameLines, linesOf, NOT_UTF8, outsideMergeBases };

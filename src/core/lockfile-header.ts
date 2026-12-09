@@ -20,6 +20,7 @@ interface LockfileProblem {
 const FORMAT_VERSION = 1;
 const HEADER_PREFIX = "# next-routes-lockfile format ";
 const HEADER = `${HEADER_PREFIX}${String(FORMAT_VERSION)}`;
+const FORMAT_NAME = /^[1-9]\d*$/u;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
 
@@ -27,10 +28,12 @@ const FIRST_LINE = 1;
 const formatOf = (line: string): string | undefined =>
   line.startsWith(HEADER_PREFIX) ? line.slice(HEADER_PREFIX.length) : undefined;
 
-// A line that is no header has no format, and reads as NaN, which is never
-// newer.
+// A format is a whole number, written as next-routes-lockfile writes it.
+// Anything else, such as `2.1`, `0x10` or `Infinity`, names no format that
+// any version wrote, so it is a line to fix and not one to upgrade for: it
+// reads as NaN here, which is never newer, as a line that is no header does.
 const isNewerFormat = (format: string | undefined): format is string =>
-  Number(format) > FORMAT_VERSION;
+  Number(format?.match(FORMAT_NAME)?.[0]) > FORMAT_VERSION;
 
 // Text from the file is quoted the way JSON does it, so that a control
 // character in it cannot change what a terminal or a log shows.

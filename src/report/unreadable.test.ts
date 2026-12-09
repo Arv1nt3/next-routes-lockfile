@@ -72,7 +72,7 @@ describe("unreadableReport of a file that must not be written over", () => {
     expect(report).toMatchObject({
       accept: undefined,
       detail:
-        "The file is left as it is, since it may be a lockfile that an editor saved in\nanother encoding. Save it as UTF-8 text, then run this again.",
+        "The file is left as it is, since it may be a lockfile that an editor saved in\nanother encoding. Save it as UTF-8 text without NUL characters, then run this\nagain.",
       status: "error",
     });
   });

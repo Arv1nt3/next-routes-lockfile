@@ -2,14 +2,9 @@ import type {
   LockfileProblem,
   LockfileProblemKind,
 } from "./lockfile-header.js";
-import {
-  NOT_UTF8,
-  isUtf8Text,
-  linesOf,
-  outsideMergeBases,
-} from "./lockfile-text.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { decodeRoute, encodeRoute } from "./route-encoding.js";
+import { findNul, linesOf, outsideMergeBases } from "./lockfile-text.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -218,8 +213,10 @@ const routeOfLine = (line: string): Route | undefined => {
   return reading.ok ? reading.route : undefined;
 };
 
+// The route is named as the lockfile spells it, so that a search finds it,
+// and with any control character in it encoded.
 const listedTwice = (route: Route): string =>
-  `route ${JSON.stringify(route.route)} is listed more than once`;
+  `route ${encodeRoute(route.route)} is listed more than once`;
 
 // Reads the lines below the header. An empty line holds nothing, so it does
 // no harm anywhere, and editors add one at the end of a file.
@@ -248,12 +245,11 @@ const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
  * @returns The routes, or the first problem found.
  */
 const parseLockfile = (text: string): ParsedLockfile => {
-  if (!isUtf8Text(text)) {
-    return { ok: false, problem: NOT_UTF8 };
-  }
   const lines = linesOf(text);
   const problem =
-    findNewerFormat(lines) ?? checkHeader(textAt(lines, HEADER_INDEX));
+    findNul(text) ??
+    findNewerFormat(lines) ??
+    checkHeader(textAt(lines, HEADER_INDEX));
   return problem === undefined
     ? parseRouteLines(lines.slice(FIRST_ROUTE_INDEX))
     : { ok: false, problem };

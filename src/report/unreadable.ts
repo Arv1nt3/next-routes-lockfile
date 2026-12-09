@@ -20,7 +20,8 @@ in its \`uses:\` line, or in its \`package\` input if the workflow sets one.`;
 // A file in another encoding may be a lockfile that an editor saved so, and
 // writing it again would lose what it records, so no command is offered.
 const ENCODING_DETAIL = `The file is left as it is, since it may be a lockfile that an editor saved in
-another encoding. Save it as UTF-8 text, then run this again.`;
+another encoding. Save it as UTF-8 text without NUL characters, then run this
+again.`;
 
 const UNREADABLE_DETAILS: Readonly<Record<LockfileProblemKind, string>> = {
   content: UNREADABLE_DETAIL,

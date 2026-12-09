@@ -69,15 +69,76 @@ describe(outsideMergeBases, () => {
   it("ends the merge base only at a separator as long as its marker", () => {
     expect.hasAssertions();
 
-    const lines = ["||||| base", "/a static", "=======", "/b static", "====="];
+    const lines = [
+      "<<<<< ours",
+      "||||| base",
+      "/a static",
+      "=======",
+      "/b static",
+      "=====",
+      "/c static",
+      ">>>>> theirs",
+    ];
 
-    expect(outsideMergeBases(lines)).toStrictEqual(["====="]);
+    expect(outsideMergeBases(lines)).toStrictEqual([
+      "<<<<< ours",
+      "=====",
+      "/c static",
+      ">>>>> theirs",
+    ]);
   });
+});
 
-  it("starts a merge base only at a line that starts with its marker", () => {
+describe("outsideMergeBases markers", () => {
+  it("reads markers without a name", () => {
     expect.hasAssertions();
 
-    const lines = ["/a|b static", "/c static"];
+    const lines = ["<<<<<<<", "|||||||", "/a static", "=======", ">>>>>>>"];
+
+    expect(outsideMergeBases(lines)).toStrictEqual([
+      "<<<<<<<",
+      "=======",
+      ">>>>>>>",
+    ]);
+  });
+
+  it("leaves out the merge base of every conflict", () => {
+    expect.hasAssertions();
+
+    const conflict = ["<<< a", "||| b", "/a static", "===", ">>> c"];
+    const kept = ["<<< a", "===", ">>> c"];
+
+    expect(outsideMergeBases([...conflict, ...conflict])).toStrictEqual([
+      ...kept,
+      ...kept,
+    ]);
+  });
+});
+
+// Lines that start like the marker of a merge base, but outside the shape of
+// a conflict that Git writes. Each list is kept whole.
+describe("outsideMergeBases on lines that are no merge base", () => {
+  it.each<readonly [string, readonly string[]]>([
+    ["a line with a bar inside it", ["/a|b static", "/c static"]],
+    ["a bar outside a conflict", ["| notes", "/news/[id] static paths=*", "="]],
+    [
+      "a conflict marker without a space",
+      ["<<<x", "||| b", "/a", "===", ">>>"],
+    ],
+    [
+      "a bar of another size than the conflict",
+      ["<<<<<<< a", "||| b", "/a static", "===", "=======", ">>>>>>> c"],
+    ],
+    [
+      "a bar that no separator follows before the end of its conflict",
+      ["<<<<<<< a", "||||||| b", "/a static", ">>>>>>> c", "======="],
+    ],
+    [
+      "a bar after the separator",
+      ["<<< a", "/a static", "===", "||| b", "/b static", "===", ">>> c"],
+    ],
+  ])("keeps %s", (_name, lines) => {
+    expect.hasAssertions();
 
     expect(outsideMergeBases(lines)).toStrictEqual(lines);
   });

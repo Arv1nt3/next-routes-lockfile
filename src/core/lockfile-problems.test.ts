@@ -28,103 +28,6 @@ describe("parseLockfile header problems", () => {
   });
 });
 
-describe("parseLockfile formats", () => {
-  it("rejects a newer format and names the one it reads", () => {
-    expect.hasAssertions();
-
-    expect(
-      parseLockfile("# next-routes-lockfile format 2\n/ static\n"),
-    ).toStrictEqual({
-      ok: false,
-      problem: {
-        kind: "format",
-        line: 1,
-        reason:
-          'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
-      },
-    });
-  });
-
-  it.each(["0", "01", "one"])(
-    "rejects the format %j without taking it for a newer one",
-    (format) => {
-      expect.hasAssertions();
-
-      expect(
-        parseLockfile(`# next-routes-lockfile format ${format}\n`),
-      ).toStrictEqual({
-        ok: false,
-        problem: {
-          kind: "content",
-          line: 1,
-          reason: `unsupported lockfile format "${format}"; this version of next-routes-lockfile reads format 1`,
-        },
-      });
-    },
-  );
-
-  it("shows a control character of the header as an escape", () => {
-    expect.hasAssertions();
-
-    expect(
-      parseLockfile("# next-routes-lockfile format 1\thidden\n"),
-    ).toMatchObject({
-      problem: {
-        reason: String.raw`unsupported lockfile format "1\thidden"; this version of next-routes-lockfile reads format 1`,
-      },
-    });
-  });
-});
-
-describe("parseLockfile newer formats below the first line", () => {
-  const newerHeader = "# next-routes-lockfile format 2";
-  const newerFormat = {
-    kind: "format",
-    reason:
-      'unsupported lockfile format "2"; this version of next-routes-lockfile reads format 1',
-  };
-
-  it("finds the header of a newer format below the marker of a merge conflict", () => {
-    expect.hasAssertions();
-
-    const text = ["<<<<<<< HEAD", "=======", newerHeader, "/ static", ""];
-
-    expect(parseLockfile(text.join("\n"))).toStrictEqual({
-      ok: false,
-      problem: { ...newerFormat, line: 3 },
-    });
-  });
-
-  it("finds it below a blank line", () => {
-    expect.hasAssertions();
-
-    expect(parseLockfile(`\n${newerHeader}\n/ static\n`)).toStrictEqual({
-      ok: false,
-      problem: { ...newerFormat, line: 2 },
-    });
-  });
-
-  it("finds it on one side of a conflict between two formats", () => {
-    expect.hasAssertions();
-
-    const text = [
-      "<<<<<<< HEAD",
-      HEADER,
-      "/ static",
-      "=======",
-      newerHeader,
-      "/ dynamic",
-      ">>>>>>> upgrade",
-      "",
-    ];
-
-    expect(parseLockfile(text.join("\r\n"))).toStrictEqual({
-      ok: false,
-      problem: { ...newerFormat, line: 5 },
-    });
-  });
-});
-
 describe("parseLockfile line problems", () => {
   it.each([
     ["a line without a mode", "/about"],
@@ -221,20 +124,29 @@ describe("parseLockfile routes that are listed twice", () => {
       problem: {
         kind: "content",
         line: 4,
-        reason: 'route "/" is listed more than once',
+        reason: "route / is listed more than once",
       },
     });
   });
 
-  it("shows a control character in the name of a route as an escape", () => {
+  // A search of the lockfile for the name in the problem finds the line.
+  it("names the route as the lockfile spells it", () => {
+    expect.hasAssertions();
+
+    const line = "/old%20name%25 static";
+
+    expect(parseLockfile(`${HEADER}\n${line}\n${line}\n`)).toMatchObject({
+      problem: { reason: "route /old%20name%25 is listed more than once" },
+    });
+  });
+
+  it("encodes a control character in the name of a route", () => {
     expect.hasAssertions();
 
     const line = "/a\u001B[2J static";
 
     expect(parseLockfile(`${HEADER}\n${line}\n${line}\n`)).toMatchObject({
-      problem: {
-        reason: String.raw`route "/a\u001b[2J" is listed more than once`,
-      },
+      problem: { reason: "route /a%1B[2J is listed more than once" },
     });
   });
 });

@@ -8,14 +8,12 @@ vi.setConfig({ testTimeout: 1000 });
 
 const HEADER = "# next-routes-lockfile format 1";
 const BYTE_ORDER_MARK = "\uFEFF";
-const NOT_UTF8 = {
+const HOLDS_NUL =
+  "the line holds a NUL character, which no lockfile holds but a file in UTF-16 does; save the file as UTF-8 text without NUL characters";
+const THIRD_LINE = 3;
+const UTF16 = {
   ok: false,
-  problem: {
-    kind: "encoding",
-    line: 1,
-    reason:
-      "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8",
-  },
+  problem: { kind: "encoding", line: 1, reason: HOLDS_NUL },
 };
 const home: Route = {
   mode: "static",
@@ -54,7 +52,7 @@ describe("parseLockfile byte order mark", () => {
   });
 });
 
-describe("parseLockfile text that is not UTF-8", () => {
+describe("parseLockfile text with a NUL character", () => {
   it("rejects a UTF-16 file with a byte order mark", () => {
     expect.hasAssertions();
 
@@ -63,7 +61,7 @@ describe("parseLockfile text that is not UTF-8", () => {
       "utf16le",
     );
 
-    expect(parseLockfile(text)).toStrictEqual(NOT_UTF8);
+    expect(parseLockfile(text)).toStrictEqual(UTF16);
   });
 
   it("rejects a UTF-16 file without a byte order mark", () => {
@@ -71,7 +69,20 @@ describe("parseLockfile text that is not UTF-8", () => {
 
     expect(
       parseLockfile(readAsUtf8(`${HEADER}\n/ static\n`, "utf16le")),
-    ).toStrictEqual(NOT_UTF8);
+    ).toStrictEqual(UTF16);
+  });
+
+  // Saving such a file as UTF-8 would keep the character, so the problem
+  // names the line that holds it.
+  it("names the line of a NUL character in UTF-8 text", () => {
+    expect.hasAssertions();
+
+    const text = `${HEADER}\r\n/ static\r\n/a\u0000b static\r\n`;
+
+    expect(parseLockfile(text)).toStrictEqual({
+      ok: false,
+      problem: { kind: "encoding", line: THIRD_LINE, reason: HOLDS_NUL },
+    });
   });
 
   // Only the bytes of a file tell whether it is UTF-8, so the text of one
