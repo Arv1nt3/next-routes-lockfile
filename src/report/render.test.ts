@@ -119,6 +119,14 @@ describe(renderPrompt, () => {
 
     expect(renderPrompt(MATCH_REPORT)).toBeUndefined();
   });
+
+  it("says in which folder of the repository the command ran", () => {
+    expect.hasAssertions();
+
+    expect(renderPrompt(DRIFT_REPORT, "apps/web")).toBe(
+      `\`next-routes-lockfile check\` failed for this Next.js app. It ran in the folder \`apps/web\` of the repository: run the commands of the report there, where its paths start. This is its report:\n\n${renderText(DRIFT_REPORT, plainly).trimEnd()}`,
+    );
+  });
 });
 
 describe(renderJson, () => {

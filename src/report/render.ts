@@ -173,16 +173,26 @@ const renderText = (report: Report, paint: Paint): string =>
       : paint(report.agentNote, "note"),
   ]);
 
+// A prompt copied from GitHub goes to an agent that starts at the root of the
+// repository. The paths and commands of the report start in the folder the
+// command ran in, and an `update` run anywhere else records another app.
+const placeOf = (folder: string): string =>
+  folder === ""
+    ? ""
+    : ` It ran in the folder ${codeSpan(folder)} of the repository: run the commands of the report there, where its paths start.`;
+
 /**
  * Renders a report as a prompt: text that can be handed to a coding agent as
  * it is, and that says what the agent has to do about the report.
  * @param report - The report.
+ * @param folder - For a prompt read away from where the command ran, such as
+ *   on GitHub: that folder, from the root of the repository. Empty for none.
  * @returns The prompt, or undefined for a report an agent has no part in.
  */
-const renderPrompt = (report: Report): string | undefined =>
+const renderPrompt = (report: Report, folder = ""): string | undefined =>
   report.agentNote === undefined
     ? undefined
-    : `\`next-routes-lockfile ${report.command}\` failed for this Next.js app. This is its report:${SECTION_BREAK}${renderText(report, plainly).trimEnd()}`;
+    : `\`next-routes-lockfile ${report.command}\` failed for this Next.js app.${placeOf(folder)} This is its report:${SECTION_BREAK}${renderText(report, plainly).trimEnd()}`;
 
 /**
  * Renders a report as JSON, for scripts and other tools.

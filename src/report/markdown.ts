@@ -227,7 +227,7 @@ const summarize = (report: Report, place: Place, room: number): string => {
   const fits = (text: string): boolean => sizeOf(text) <= room;
   const whole = compose(report, place, {
     leftOut: 0,
-    prompt: renderPrompt(report),
+    prompt: renderPrompt(report, place.folder),
     rows: rowsOf(report.diff),
   });
   if (fits(whole)) {

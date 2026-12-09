@@ -29,6 +29,14 @@ describe("summarize for a job that runs in a folder of its repository", () => {
     );
   });
 
+  it("says in the prompt in which folder the command ran", () => {
+    expect.hasAssertions();
+
+    expect(summarize(DRIFT_REPORT, IN_APP, ROOMY)).toContain(
+      "\n\n```text\n`next-routes-lockfile check` failed for this Next.js app. It ran in the folder `apps/web` of the repository: run the commands of the report there, where its paths start. This is its report:\n\n✗ next-routes.lock does not match",
+    );
+  });
+
   it("names no folder for a job at the root of the repository", () => {
     expect.hasAssertions();
 
@@ -40,6 +48,7 @@ describe("summarize for a job that runs in a folder of its repository", () => {
 
     expect(summary).toContain(`lockfile:\n\n${ACCEPT}\n\n`);
     expect(summary).not.toContain("Run it in");
+    expect(summary).not.toContain("It ran in the folder");
   });
 
   it("names no folder for a report without a command", () => {
