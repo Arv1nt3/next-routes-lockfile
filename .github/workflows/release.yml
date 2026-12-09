@@ -68,12 +68,17 @@ jobs:
           echo "::error::package.json marks the package as private, and npm refuses to publish it. Remove that line in a pull request first."
           exit 1
       - name: Refuse a prerelease version
-        if: contains(steps.package.outputs.version, '-')
         env:
           VERSION: ${{ steps.package.outputs.version }}
+        # Only a hyphen before the first + marks a prerelease. After the +
+        # comes build metadata, so 1.2.3+build-linux is no prerelease.
         run: |
-          echo "::error::${VERSION} is a prerelease version. npm publishes one only with --tag, so that it does not become the version everyone installs, and this workflow publishes only to the latest tag. Set a version without a hyphen in a pull request first."
-          exit 1
+          release="${VERSION%%+*}"
+          if [[ "${release}" == *-* ]]; then
+            suffix="-${release#*-}"
+            echo "::error::${VERSION} is a prerelease version, marked by ${suffix}. npm publishes one only with --tag, so that it does not become the version everyone installs, and this workflow publishes only to the latest tag. Set the version without ${suffix} in a pull request first."
+            exit 1
+          fi
       - name: Refuse a version that is already released
         env:
           GH_TOKEN: ${{ github.token }}
