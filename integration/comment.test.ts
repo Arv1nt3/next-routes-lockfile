@@ -3,15 +3,19 @@ import type {
   Received,
 } from "../src/report/github-server.fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
+import {
+  startLocalGitHub,
+  writtenComment,
+} from "../src/report/github-server.fixtures.ts";
 import type { Run } from "./harness.ts";
 import { runCli } from "./harness.ts";
-import { startLocalGitHub } from "../src/report/github-server.fixtures.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
 const EXIT_DIFFERENT = 1;
 const OK = 200;
 const CREATED = 201;
+const COMMENT_ID = 1;
 const MARKER = "<!-- next-routes-lockfile fixtures/drift/next-routes.lock -->";
 
 interface Exchange {
@@ -45,7 +49,7 @@ const commentThrough = async (github: LocalGitHub): Promise<Exchange> => {
     ending("asked GitHub for the comments of the pull request"),
   ]);
   const written = await Promise.race([
-    github.answerNext(CREATED, JSON.stringify({ body: MARKER, id: 1 })),
+    github.answerNext(CREATED, writtenComment(COMMENT_ID)),
     ending("asked GitHub to write its comment"),
   ]);
   return { finished: await run, listed, written };

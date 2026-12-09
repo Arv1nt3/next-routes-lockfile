@@ -16,11 +16,14 @@ interface Received {
   readonly path: string | undefined;
 }
 
+/** An answer, or what makes it from the body of the request. */
+type Answer = string | ((body: string) => string);
+
 interface LocalGitHub {
   /** Waits for the next request and gives it this answer. */
   readonly answerNext: (
     status: number,
-    answer: string,
+    answer: Answer,
     headers?: Readonly<Record<string, string>>,
   ) => Promise<Received>;
   /** The address to send requests to. */
@@ -44,7 +47,7 @@ const startLocalGitHub = async (): Promise<LocalGitHub> => {
   ok(isRecord(address));
   const answerNext = async (
     status: number,
-    answer: string,
+    answer: Answer,
     headers: Readonly<Record<string, string>> = {},
   ): Promise<Received> => {
     const event: readonly unknown[] = await once(server, "request");
@@ -53,7 +56,9 @@ const startLocalGitHub = async (): Promise<LocalGitHub> => {
     ok(response instanceof ServerResponse);
     const body = await text(request);
     // Without a connection that is kept open, the server stops at once.
-    response.writeHead(status, { ...headers, connection: "close" }).end(answer);
+    response
+      .writeHead(status, { ...headers, connection: "close" })
+      .end(typeof answer === "string" ? answer : answer(body));
     return {
       body,
       headers: request.headers,
@@ -66,6 +71,20 @@ const startLocalGitHub = async (): Promise<LocalGitHub> => {
     url: `http://${LOOPBACK}:${String(address.port)}`,
   };
 };
+
+/**
+ * Answers a request to write a comment as GitHub does: with the comment, as
+ * the request gave it, and its id.
+ * @param id - The id of the comment.
+ * @returns What makes the answer from the body of the request.
+ */
+const writtenComment =
+  (id: number) =>
+  (body: string): string => {
+    const comment: unknown = JSON.parse(body);
+    ok(isRecord(comment));
+    return JSON.stringify({ ...comment, id });
+  };
 
 /**
  * Gives an address on this machine that nothing listens at: the one of a
@@ -83,5 +102,5 @@ const addressOfNothing = async (): Promise<string> => {
   return `http://${LOOPBACK}:${String(address.port)}`;
 };
 
-export { addressOfNothing, startLocalGitHub };
+export { addressOfNothing, startLocalGitHub, writtenComment };
 export type { LocalGitHub, Received };

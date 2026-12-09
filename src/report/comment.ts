@@ -1,7 +1,7 @@
 import { cannotComment, destinationOf } from "./destination.js";
+import { commentOf, markerOf } from "./comment-text.js";
 import { isList, isRecord } from "../shared/guards.js";
 import { repositoryPlaceOf, warningOf } from "./github.js";
-import { Buffer } from "node:buffer";
 import type { Destination } from "./destination.js";
 import type { GitHubAnswer } from "./github-api.js";
 import type { Place } from "./markdown.js";
@@ -9,7 +9,6 @@ import type { Report } from "./report.js";
 import type { System } from "../cli/system.js";
 import { messageOf } from "../shared/errors.js";
 import { refusalOf } from "./refusal.js";
-import { summarize } from "./markdown.js";
 
 const PAGE_SIZE = 100;
 const FIRST_PAGE = 1;
@@ -34,8 +33,6 @@ const NOT_SUCCESS = 300;
 // GitHub numbers comments from 1 up.
 const FIRST_ID = 1;
 
-// GitHub takes no comment longer than this.
-const COMMENT_ROOM = 65_536;
 const LINE_BREAK = "\n";
 
 // Who GitHub says wrote a comment, for the ones who may write to the
@@ -45,16 +42,6 @@ const WRITERS: ReadonlySet<unknown> = new Set([
   "MEMBER",
   "OWNER",
 ]);
-
-/**
- * Makes the mark that a comment about a lockfile starts with. It is hidden
- * in the comment, so that the next run finds the comment and writes over it
- * instead of adding another. Each lockfile of a repository has its own.
- * @param file - Path of the lockfile inside the repository.
- * @returns The mark.
- */
-const markerOf = (file: string): string =>
-  `<!-- next-routes-lockfile ${encodeURI(file)} -->`;
 
 // Gives what GitHub sent with the status it answers the request with. An
 // answer that says no is thrown, so that every way a comment can fail ends in
@@ -86,22 +73,31 @@ const isByWriter = (comment: Readonly<Record<string, unknown>>): boolean => {
   return WRITERS.has(association) || (isRecord(user) && user["type"] === "Bot");
 };
 
-// Gives the id of a comment that starts with the mark, whoever wrote it.
-const markedIdOf = (comment: unknown, marker: string): number | undefined => {
+// Gives the id of a comment whose text passes a test.
+const idWhere = (
+  comment: unknown,
+  holds: (body: string) => boolean,
+): number | undefined => {
   if (!isRecord(comment)) {
     return undefined;
   }
   const { body, id } = comment;
-  return typeof body === "string" && body.startsWith(marker) && isCommentId(id)
+  return typeof body === "string" && holds(body) && isCommentId(id)
     ? id
     : undefined;
 };
 
-// Gives the id of the comment of an earlier run.
+// Gives the id of the comment of an earlier run: one that starts with the
+// mark, by someone who may write to the repository.
 const earlierIdOf = (comment: unknown, marker: string): number | undefined =>
   isRecord(comment) && isByWriter(comment)
-    ? markedIdOf(comment, marker)
+    ? idWhere(comment, (body) => body.startsWith(marker))
     : undefined;
+
+// GitHub's own editor ends the lines of a comment with CR LF, and a page may
+// drop the white space at its end, so neither tells two texts apart.
+const asStored = (text: string): string =>
+  text.replaceAll("\r\n", LINE_BREAK).trimEnd();
 
 // Gives one page of the comments on the pull request, as GitHub sent it.
 const commentsOn = async (
@@ -140,26 +136,20 @@ const findComment = async (
   return later;
 };
 
-// GitHub answers a write with the comment it wrote, which starts with the
-// mark: the one it was asked to write over, or a new one.
+// GitHub answers a write with the comment as it now stands: the one it was
+// asked to write over, or a new one, holding the text it was sent. An answer
+// with the text of before is not GitHub's, as from a cache on the way.
 const confirmWritten = (
   answer: GitHubAnswer,
   existing: number | undefined,
-  marker: string,
+  written: string,
 ): void => {
   const expected = existing === undefined ? CREATED : OK;
   const comment = bodyOf(answer, expected, NOT_WRITTEN);
-  const id = markedIdOf(comment, marker);
+  const id = idWhere(comment, (body) => asStored(body) === asStored(written));
   if (id === undefined || (existing !== undefined && id !== existing)) {
     throw new Error(NOT_WRITTEN);
   }
-};
-
-// The comment: the mark, then as much of the report as GitHub takes.
-const commentOf = (report: Report, place: Place): string => {
-  const start = `${markerOf(place.file)}${LINE_BREAK}`;
-  const room = COMMENT_ROOM - Buffer.byteLength(start);
-  return `${start}${summarize(report, place, room)}`;
 };
 
 const writeComment = async (
@@ -190,7 +180,7 @@ const writeComment = async (
           url: `${repository}/issues/comments/${String(existing)}`,
         },
   );
-  confirmWritten(answer, existing, marker);
+  confirmWritten(answer, existing, json.body);
 };
 
 // Gives what kept the comment from being written, if anything did.
@@ -239,4 +229,4 @@ const commentOnPullRequest = async (
   }
 };
 
-export { commentOnPullRequest, markerOf };
+export { commentOnPullRequest };

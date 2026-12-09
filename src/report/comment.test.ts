@@ -5,9 +5,10 @@ import {
   SHOP_DIR,
   commentThrough,
 } from "./pull-request.fixtures.js";
-import { commentOnPullRequest, markerOf } from "./comment.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Report } from "./report.js";
+import { commentOnPullRequest } from "./comment.js";
+import { markerOf } from "./comment-text.js";
 import path from "node:path";
 import { summarize } from "./markdown.js";
 

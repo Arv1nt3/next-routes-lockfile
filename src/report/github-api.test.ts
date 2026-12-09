@@ -1,6 +1,7 @@
 import {
   addressOfNothing,
   startLocalGitHub,
+  writtenComment,
 } from "./github-server.fixtures.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { callGitHub } from "./github-api.js";
@@ -13,6 +14,7 @@ const CREATED = 201;
 const FORBIDDEN = 403;
 const BAD_GATEWAY = 502;
 const TOKEN = "token-of-the-job";
+const COMMENT_ID = 7;
 // How long a request may wait for its answer, and a wait that a test can afford.
 const TEN_SECONDS = 10_000;
 const SOON = 50;
@@ -51,7 +53,7 @@ describe(callGitHub, () => {
     expect.hasAssertions();
 
     const github = await startLocalGitHub();
-    const request = github.answerNext(CREATED, "{}");
+    const request = github.answerNext(CREATED, writtenComment(COMMENT_ID));
     const answer = await callGitHub({
       json: { body: "The routes changed." },
       method: "POST",
@@ -59,7 +61,10 @@ describe(callGitHub, () => {
       url: `${github.url}/comments`,
     });
 
-    expect(answer).toMatchObject({ body: {}, status: CREATED });
+    expect(answer).toMatchObject({
+      body: { body: "The routes changed.", id: COMMENT_ID },
+      status: CREATED,
+    });
     await expect(request).resolves.toMatchObject({
       body: '{"body":"The routes changed."}',
       headers: {

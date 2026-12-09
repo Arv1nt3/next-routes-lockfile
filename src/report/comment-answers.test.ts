@@ -7,13 +7,17 @@ import {
   githubThatLists,
 } from "./comment.fixtures.js";
 import { DRIFT_REPORT } from "./report.fixtures.js";
-import { markerOf } from "./comment.js";
+import { isRecord } from "../shared/guards.js";
+import { markerOf } from "./comment-text.js";
+import { ok } from "node:assert/strict";
 
 vi.setConfig({ testTimeout: 1000 });
 
 interface Answer {
   readonly body: unknown;
 }
+
+type Comment = Readonly<Record<string, unknown>>;
 
 const OK = 200;
 const CREATED = 201;
@@ -39,6 +43,23 @@ const answeringWritesWith = (
   return async (call): Promise<GitHubAnswer> => {
     const answer = await github.call(call);
     return call.method === "GET" ? answer : { ...answer, ...change };
+  };
+};
+
+// A GitHub with these comments that changes fields of the comment it answers
+// every write with: the comment as it wrote it.
+const answeringCommentWith = (
+  change: (comment: Comment) => Comment,
+  written: readonly string[] = [],
+): CallGitHub => {
+  const github = fakeGitHub(written);
+  return async (call): Promise<GitHubAnswer> => {
+    const answer = await github.call(call);
+    if (call.method === "GET") {
+      return answer;
+    }
+    ok(isRecord(answer.body));
+    return { ...answer, body: { ...answer.body, ...change(answer.body) } };
   };
 };
 
@@ -102,21 +123,34 @@ describe("commentOnPullRequest with a status that says neither yes nor no", () =
 });
 
 describe("commentOnPullRequest with a write that GitHub would not answer so", () => {
-  it.each<Answer>([
-    { body: undefined },
-    { body: {} },
-    { body: { body: MARKER, id: "1" } },
-    { body: { body: MARKER, id: -1 } },
-    { body: { body: MARKER, id: 0 } },
-    { body: { body: MARKER, id: 1.5 } },
-    { body: { body: MARKER, id: UNSAFE_ID } },
-    { body: { body: "another comment", id: 1 } },
-  ])("warns when a new comment is answered with $body", async ({ body }) => {
+  it.each<Answer>([{ body: undefined }, { body: {} }])(
+    "warns when a new comment is answered with $body",
+    async ({ body }) => {
+      expect.hasAssertions();
+
+      const recorded = await commentThrough(
+        DRIFT_REPORT,
+        answeringWritesWith({ body }),
+      );
+
+      expect(recorded.errors()).toBe(NOT_WRITTEN);
+    },
+  );
+
+  it.each<Comment>([
+    { id: "1" },
+    { id: -1 },
+    { id: 0 },
+    { id: 1.5 },
+    { id: UNSAFE_ID },
+    { body: "another comment" },
+    { body: MARKER },
+  ])("warns when the new comment is answered with %o", async (fields) => {
     expect.hasAssertions();
 
     const recorded = await commentThrough(
       DRIFT_REPORT,
-      answeringWritesWith({ body }),
+      answeringCommentWith(() => fields),
     );
 
     expect(recorded.errors()).toBe(NOT_WRITTEN);
@@ -151,18 +185,35 @@ describe("commentOnPullRequest with the comment written over", () => {
 
     const recorded = await commentThrough(
       DRIFT_REPORT,
-      answeringWritesWith({ body: { body: OLD, id: 2 } }, [OLD]),
+      answeringCommentWith(() => ({ id: 2 }), [OLD]),
     );
 
     expect(recorded.errors()).toBe(NOT_WRITTEN);
   });
 
-  it("takes the comment it wrote over for the answer", async () => {
+  // As a cache between the job and GitHub could answer.
+  it("warns when the answer still holds the text of before", async () => {
     expect.hasAssertions();
 
     const recorded = await commentThrough(
       DRIFT_REPORT,
-      answeringWritesWith({ body: { body: OLD, id: 1 } }, [OLD]),
+      answeringCommentWith(() => ({ body: OLD }), [OLD]),
+    );
+
+    expect(recorded.errors()).toBe(NOT_WRITTEN);
+  });
+
+  it("takes the text as GitHub's own editor would store it", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringCommentWith(
+        (comment) => ({
+          body: String(comment["body"]).replaceAll("\n", "\r\n").trimEnd(),
+        }),
+        [OLD],
+      ),
     );
 
     expect(recorded.errors()).toBe("");
