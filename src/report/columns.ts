@@ -8,7 +8,9 @@ const CHARACTERS = new Intl.Segmenter();
 // long vowel mark `ー`, their punctuation and full-width forms, Tangut and
 // Khitan, and the symbols that go with them. An emoji is two columns wide.
 // The blocks are those for which Node.js, which measures with the tables of
-// Unicode, gives two columns.
+// Unicode, gives two columns. A character outside them takes one column, as
+// the C library of Linux counts it, also where Node.js counts the parts that
+// Unicode splits it into, as for the musical notes from U+1D15E.
 // Left out between the blocks: U+303F, a half space, and U+3248 to U+324F,
 // whose width depends on the terminal. The enclosed ideographs start below
 // the letters of the flags (U+1F1E6 to U+1F1FF), which are emoji anyway.
@@ -22,8 +24,10 @@ const WIDE =
 const NO_WIDTH = /^(?:(?!\u{AD})[\p{Cf}\p{Me}\p{Mn}])+$/u;
 
 // The selector that asks for a character as an emoji, as in `❤️` or a keycap
-// such as `1️⃣`.
+// such as `1️⃣`. It changes only a character that has an emoji form: a letter
+// stays a letter.
 const EMOJI_STYLE = "\u{FE0F}";
+const HAS_EMOJI_FORM = /\p{Emoji}/u;
 
 const NO_COLUMNS = 0;
 const NARROW_COLUMNS = 1;
@@ -36,7 +40,9 @@ const columnsOfCharacter = (character: string): number => {
   if (NO_WIDTH.test(character)) {
     return NO_COLUMNS;
   }
-  return character.includes(EMOJI_STYLE) ? WIDE_COLUMNS : NARROW_COLUMNS;
+  return character.includes(EMOJI_STYLE) && HAS_EMOJI_FORM.test(character)
+    ? WIDE_COLUMNS
+    : NARROW_COLUMNS;
 };
 
 /**

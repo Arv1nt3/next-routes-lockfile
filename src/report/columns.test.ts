@@ -57,6 +57,32 @@ describe(columnsOf, () => {
   });
 });
 
+describe("columnsOf a character asked for as an emoji", () => {
+  it.each([
+    ["a copyright sign", "\u{A9}\u{FE0F}", TWO],
+    ["a keycap of the number sign", "#\u{FE0F}\u{20E3}", TWO],
+    ["a letter, which has no emoji form", "a\u{FE0F}", ONE],
+  ])("counts the columns of %s", (_case, text, columns) => {
+    expect.hasAssertions();
+
+    expect(columnsOf(text)).toBe(columns);
+  });
+});
+
+// Unicode splits each of these into a note and the stem or flag that goes on
+// it. Node.js counts two or three columns, one for each part; the C library
+// of Linux counts one, for the one character.
+describe("columnsOf a musical note", () => {
+  it.each(["\u{1D15E}", "\u{1D15F}", "\u{1D160}", "\u{1D164}", "\u{1D1BB}"])(
+    "counts one column for %s",
+    (note) => {
+      expect.hasAssertions();
+
+      expect(columnsOf(note)).toBe(ONE);
+    },
+  );
+});
+
 describe("columnsOf characters that take no column", () => {
   it.each([
     ["a zero-width space", "\u{200B}"],
