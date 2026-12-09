@@ -49,10 +49,11 @@ const STANDALONE_FAILURE =
   'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.';
 
 // A semver version: three numbers without a leading zero, then a prerelease
-// after `-` and a build after `+`, each of words joined by dots. The build
-// does not count.
+// after `-` and a build after `+`, each of words joined by dots. A word of the
+// prerelease that is all digits is a number too, without a leading zero. The
+// build does not count.
 const VERSION =
-  /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$/u;
+  /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$/u;
 
 // What Node.js says when a package is not installed where it looks.
 const MODULE_NOT_FOUND = "MODULE_NOT_FOUND";
@@ -80,10 +81,11 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
   if (version === undefined) {
     throw new Error(`${manifestFile} names no version that can be read`);
   }
-  return {
-    bin: path.join(path.dirname(manifestFile), "dist", "bin", "next"),
-    version,
-  };
+  // A copy or a cleanup can leave the package file without the script of the
+  // `next` command, and the build would then stop before it starts.
+  const bin = path.join(path.dirname(manifestFile), "dist", "bin", "next");
+  await fs.access(bin);
+  return { bin, version };
 };
 
 /**
@@ -95,8 +97,8 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
  * @param projectDir - Absolute path of the app.
  * @returns The install, or undefined when the app has no Next.js.
  * @throws {Error} When its Next.js cannot be read, such as a package file
- *   that is not JSON or names no version that can be read. The message says
- *   why.
+ *   that is not JSON or names no version that can be read, or a package
+ *   without the script of the `next` command. The message says why.
  */
 const locateNext = async (
   projectDir: string,

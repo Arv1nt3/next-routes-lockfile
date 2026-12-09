@@ -17,14 +17,17 @@ const SUBJECT: Subject = {
 
 const recordingOf = (routes: readonly Route[]): Recording => ({ routes });
 
-// Puts a package that calls itself Next.js into a folder.
+// Puts a package that calls itself Next.js, with the script of its command,
+// into a folder.
 const installNext = async (
   directory: string,
   manifest: string,
 ): Promise<string> => {
   const packageDir = path.join(directory, "node_modules", "next");
-  await fs.mkdir(packageDir, { recursive: true });
+  const binDir = path.join(packageDir, "dist", "bin");
+  await fs.mkdir(binDir, { recursive: true });
   await fs.writeFile(path.join(packageDir, "package.json"), manifest);
+  await fs.writeFile(path.join(binDir, "next"), "");
   return packageDir;
 };
 

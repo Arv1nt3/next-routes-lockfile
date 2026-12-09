@@ -96,6 +96,24 @@ describe("locateNext with a broken Next.js", () => {
   });
 });
 
+describe("locateNext with a Next.js left half installed", () => {
+  it("says why when the script of the next command is missing", async () => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    const packageDir = await installNext(projectDir, '{"version":"16.4.6"}');
+    await fs.rm(path.join(packageDir, "dist"), { recursive: true });
+    const located = locateNext(projectDir);
+
+    await expect(located).rejects.toThrow(
+      `Cannot read the Next.js that ${projectDir} uses: ENOENT`,
+    );
+    await expect(located).rejects.toThrow(
+      `${path.join(packageDir, "dist", "bin", "next")}'.`,
+    );
+  });
+});
+
 // Puts a Next.js of this version into a new project and looks it up.
 const versionFound = async (version: string): Promise<string | undefined> => {
   const projectDir = await makeTempDir();
@@ -120,6 +138,14 @@ describe("the versions locateNext can read", () => {
     "16.2.0+build.5",
     "16.2.0+build.5.x",
     "16.2.0-0+20260101.sha-1",
+    "16.4.0-canary.10",
+    "16.2.0-123",
+    "16.2.0-rc.1a",
+    "16.2.0-x.b2",
+    "16.2.0-x.0",
+    "16.2.0-01a",
+    "16.2.0-0-1",
+    "16.2.0+001",
   ])("reads %s", async (version) => {
     expect.hasAssertions();
 
@@ -134,6 +160,9 @@ describe("the versions locateNext can read", () => {
     "16.2.0-",
     "16.2.0-canary..1",
     "16.2.0-canary_1",
+    "16.4.0-canary.01",
+    "16.2.0-00",
+    "16.2.0-rc.1.007",
     "16.2.0+build..5",
     "16.2.0+build_5",
     "16.2",
@@ -181,6 +210,7 @@ describe(supportsAdapters, () => {
     "16.2.0-canary.3",
     "16.2.0-rc.1",
     "16.1.99-canary.0",
+    "16.4.0-canary.01",
     "v16.2.0",
     "16.2.0 ",
   ])("rejects %j", (version) => {
