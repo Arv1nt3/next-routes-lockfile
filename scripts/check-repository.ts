@@ -61,6 +61,32 @@ const scanFile = async (
   }
 };
 
+// A shell on macOS lets a program keep 256 files open by default, and Git can
+// list more files than that. Reading a few at a time stays far below such a
+// limit and still keeps the disk busy.
+const READS_AT_ONCE = 32;
+
+// Scans the files a batch at a time, from the given place in the list on.
+// What each file holds keeps the place of the file in the list.
+const scanFrom = async (
+  root: string,
+  files: readonly string[],
+  start: number,
+): Promise<(readonly Suppression[] | undefined)[]> => {
+  const batch = files.slice(start, start + READS_AT_ONCE);
+  if (batch.length === 0) {
+    return [];
+  }
+  const found = await Promise.all(
+    batch.map(async (file) => {
+      const suppressions = await scanFile(root, file);
+      return suppressions;
+    }),
+  );
+  const rest = await scanFrom(root, files, start + READS_AT_ONCE);
+  return [...found, ...rest];
+};
+
 /**
  * Fails when any file of a repository switches a check off or keeps a test
  * from running.
@@ -73,12 +99,7 @@ const checkRepository = async (
   output: Output,
 ): Promise<number> => {
   const files = await listFiles(root);
-  const found = await Promise.all(
-    files.map(async (file) => {
-      const suppressions = await scanFile(root, file);
-      return suppressions;
-    }),
-  );
+  const found = await scanFrom(root, files, 0);
   const scanned = found.filter((suppressions) => suppressions !== undefined);
   const suppressions = scanned.flat();
   output.write(describeScan({ files: scanned.length, suppressions }));

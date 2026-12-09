@@ -1,18 +1,57 @@
 import {
   CLEAN,
   SUPPRESSED,
+  SUPPRESSED_MARKER,
   git,
   makeFolder,
   makeRepository,
 } from "./repository.fixtures.ts";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkRepository } from "./check-repository.ts";
 import fs from "node:fs/promises";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 20_000 });
 
 const EXIT_SUPPRESSED = 1;
+const ONE_READ = 1;
+
+// As many files as the check reads at once, and more files than that: two
+// batches of reads and part of a third.
+const READS_AT_ONCE = 32;
+const MANY_FILES = 70;
+
+/** What a test learns of the reads of files while a check runs. */
+interface Reads {
+  /** How many files were read. */
+  readonly count: () => number;
+  /** The most reads that were under way at one time. */
+  readonly most: () => number;
+}
+
+// Answers every read with a clean file one turn of the event loop later, so
+// that reads started together are under way together, and counts them.
+const watchReads = (): Reads => {
+  let reading = 0;
+  let most = 0;
+  const read = vi.spyOn(fs, "readFile").mockImplementation(async () => {
+    reading += ONE_READ;
+    most = Math.max(most, reading);
+    await nextTurn();
+    reading -= ONE_READ;
+    return CLEAN;
+  });
+  onTestFinished(() => {
+    read.mockRestore();
+  });
+  return { count: () => read.mock.calls.length, most: () => most };
+};
+
+const MANY_PATHS: readonly string[] = Array.from(
+  { length: MANY_FILES },
+  (_unused, index) => `src/${String(index)}.ts`,
+);
 
 describe(checkRepository, () => {
   it("passes a repository in which nothing opts out", async () => {
@@ -106,6 +145,40 @@ describe("the files checkRepository looks at", () => {
     // What Git printed ends the message, without its line break.
     await expect(refused).rejects.toThrow(/not a git repository.*\S$/u);
     expect(output.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("the reads of files that checkRepository starts", () => {
+  it("read every file, never more than a few at a time", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository(
+      MANY_PATHS.map((file) => ({ path: file, text: CLEAN })),
+    );
+    const reads = watchReads();
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toBe(
+      `No suppression comments and no skipped tests in ${String(MANY_FILES)} files.\n`,
+    );
+    expect(reads.count()).toBe(MANY_FILES);
+    expect(reads.most()).toBeLessThanOrEqual(READS_AT_ONCE);
+  });
+
+  it("report what they found in the order Git lists the files", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository(
+      MANY_PATHS.map((file) => ({ path: file, text: SUPPRESSED })),
+    );
+    const places = MANY_PATHS.toSorted().map(
+      (file) => `  ${file}:1  ${SUPPRESSED_MARKER}`,
+    );
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(
+      EXIT_SUPPRESSED,
+    );
+    expect(repository.output()).toContain(`\n\n${places.join("\n")}\n\n`);
   });
 });
 

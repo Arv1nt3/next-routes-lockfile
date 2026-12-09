@@ -19,12 +19,9 @@ interface Repository {
 
 // Joined from parts, so that this file passes the check it helps to test.
 const CLEAN = "const answer = 42;\n";
-const SUPPRESSED: string = [
-  "// ",
-  ["@ts", "ignore"].join("-"),
-  "\n",
-  CLEAN,
-].join("");
+// The comment on the first line of SUPPRESSED, as a report names it.
+const SUPPRESSED_MARKER: string = ["@ts", "ignore"].join("-");
+const SUPPRESSED: string = ["// ", SUPPRESSED_MARKER, "\n", CLEAN].join("");
 
 // A folder for the running test, removed when the test ends.
 const makeFolder = async (): Promise<string> => {
@@ -73,4 +70,11 @@ const makeRepository = async (
   };
 };
 
-export { CLEAN, SUPPRESSED, git, makeFolder, makeRepository };
+export {
+  CLEAN,
+  SUPPRESSED,
+  SUPPRESSED_MARKER,
+  git,
+  makeFolder,
+  makeRepository,
+};
