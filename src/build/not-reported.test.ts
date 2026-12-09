@@ -52,6 +52,20 @@ describe("notReported for a build that left nothing behind", () => {
       "runs next-routes-lockfile itself",
     );
   });
+
+  it("lists the usual causes when the note of other builds names no folder", async () => {
+    expect.hasAssertions();
+
+    const snapshotFile = await snapshotBeside([]);
+    await fs.appendFile(otherBuildsFileOf(snapshotFile), '"/cut\n');
+    const attempt = await notReported(snapshotFile, {
+      cwd: CWD,
+      projectDir: CWD,
+    });
+
+    expect(JSON.stringify(attempt)).toContain("withRoutesLockfile");
+    expect(JSON.stringify(attempt)).not.toContain("the build command built");
+  });
 });
 
 describe("notReported for a build of other apps", () => {

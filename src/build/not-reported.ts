@@ -90,16 +90,18 @@ To record the routes of an app in that list, give its folder with \`--dir\`. To 
  * @param snapshotFile - The file the routes were meant for.
  * @param asked - Which app the run asked about, and from where.
  * @returns The failure: which apps the build built when it built others,
- *   else what usually keeps a build from reporting.
+ *   else what usually keeps a build from reporting. A note that names no
+ *   folder, as a damaged one may, gives the usual causes too.
  */
 const notReported = async (
   snapshotFile: string,
   asked: Asked,
 ): Promise<Attempt<never>> => {
   const notes = await readTextIfPresent(otherBuildsFileOf(snapshotFile));
+  const folders = notes === undefined ? [] : foldersOf(notes);
   return failed(
     HEADLINE,
-    notes === undefined ? USUAL_CAUSES : builtOthers(foldersOf(notes), asked),
+    folders.length === 0 ? USUAL_CAUSES : builtOthers(folders, asked),
   );
 };
 
