@@ -9,8 +9,9 @@ const BACKTICK_RUNS = /`+/gu;
 const ONE_MORE = 1;
 const SHORTEST_SPAN = 1;
 // A name that Markdown would change at an end of a code span without a space
-// there.
-const PADDED = /^[\s`]|[\s`]$/u;
+// there. Markdown takes a space off each end only when the span holds more
+// than spaces, so a name of spaces alone needs none.
+const PADDED = /^(?! +$)(?:[\s`]|.*[\s`]$)/u;
 
 /**
  * Sets text that comes from outside, such as a command or the words of an

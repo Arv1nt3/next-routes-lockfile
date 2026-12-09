@@ -57,6 +57,10 @@ describe(codeSpan, () => {
     { span: "` a  `", text: "a " },
     { span: '`"one\\n\\ntwo"`', text: "one\n\ntwo" },
     { span: '``"a`\\t"``', text: "a`\t" },
+    // Markdown keeps every space of a code span that holds only spaces.
+    { span: "` `", text: " " },
+    { span: "`   `", text: "   " },
+    { span: "` \u{A0} `", text: "\u{A0}" },
   ])("sets $text apart as $span", ({ span, text }) => {
     expect.hasAssertions();
 
