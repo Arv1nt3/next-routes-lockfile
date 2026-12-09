@@ -1,4 +1,4 @@
-import type { BuildCommand, RunBuild } from "../build/run-build.js";
+import type { BuildCommand, BuildExit, RunBuild } from "../build/run-build.js";
 import type { Output, System } from "./system.js";
 import type { Environment } from "../shared/environment.js";
 import { fakeGitHub } from "../report/comment.fixtures.js";
@@ -58,10 +58,10 @@ const recordSystem = (
     errors: errors.text,
     output: output.text,
     system: {
-      build: async (command, buildEnvironment): Promise<boolean> => {
+      build: async (command, buildEnvironment): Promise<BuildExit> => {
         builds.push({ command, environment: buildEnvironment });
-        const succeeded = await build(command, buildEnvironment);
-        return succeeded;
+        const exit = await build(command, buildEnvironment);
+        return exit;
       },
       cwd,
       environment,

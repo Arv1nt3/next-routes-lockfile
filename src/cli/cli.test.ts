@@ -183,7 +183,7 @@ describe("run that cannot tell", () => {
     const app = await appWith();
     const system = {
       ...app.system,
-      build: async (): Promise<boolean> => {
+      build: async (): Promise<never> => {
         await Promise.resolve();
         throw new Error("spawn EACCES");
       },

@@ -23,6 +23,7 @@ const scriptOf = (cwd: string, source: string): BuildCommand => ({
 const STDERR = 2;
 // Where the arguments of `spawn` have the options of the process.
 const OPTIONS = 2;
+const EXIT_CODE = 3;
 
 describe("runBuild and what the build prints", () => {
   it("sends it to the error stream, so that the output holds only the report", async () => {
@@ -37,21 +38,41 @@ describe("runBuild and what the build prints", () => {
   });
 });
 
+describe("runBuild for a build that a signal stopped", () => {
+  it("gives the name of the signal, since the process has no exit code", async () => {
+    expect.hasAssertions();
+
+    // A stand-in process that ends the way one stopped by a signal does, on
+    // every system: Windows has no signals to stop a real one with.
+    const child = new childProcess.ChildProcess();
+    const started = vi.spyOn(childProcess, "spawn").mockImplementation(() => {
+      queueMicrotask(() => {
+        child.emit("close", JSON.parse("null"), "SIGTERM");
+      });
+      return child;
+    });
+    const exit = await runBuild(scriptOf(await makeTempDir(), ""), env);
+    started.mockRestore();
+
+    expect(exit).toBe("SIGTERM");
+  });
+});
+
 describe(runBuild, () => {
   it("reports a build that exits with zero as a success", async () => {
     expect.hasAssertions();
 
     const command = scriptOf(await makeTempDir(), "process.exit(0)");
 
-    await expect(runBuild(command, env)).resolves.toBe(true);
+    await expect(runBuild(command, env)).resolves.toBe(0);
   });
 
-  it("reports a build that exits with another code as a failure", async () => {
+  it("gives the code that a failed build exits with", async () => {
     expect.hasAssertions();
 
     const command = scriptOf(await makeTempDir(), "process.exit(3)");
 
-    await expect(runBuild(command, env)).resolves.toBe(false);
+    await expect(runBuild(command, env)).resolves.toBe(EXIT_CODE);
   });
 
   it("fails with the error of the system for a program that cannot be started", async () => {
@@ -69,9 +90,10 @@ describe(runBuild, () => {
   it("reports a build that a signal ended as a failure", async () => {
     expect.hasAssertions();
 
+    // Windows has no signals: the process ends with an exit code there.
     const command = scriptOf(await makeTempDir(), "process.kill(process.pid)");
 
-    await expect(runBuild(command, env)).resolves.toBe(false);
+    await expect(runBuild(command, env)).resolves.not.toBe(0);
   });
 
   it("runs the build in its folder with its environment", async () => {
@@ -97,7 +119,7 @@ describe(runBuild, () => {
       "node --eval \"require('node:fs').writeFileSync('shell.txt', 'ran')\"";
     const command = { arguments: [], cwd, file: line, shell: true, text: line };
 
-    await expect(runBuild(command, env)).resolves.toBe(true);
+    await expect(runBuild(command, env)).resolves.toBe(0);
     await expect(
       fs.readFile(path.join(cwd, "shell.txt"), "utf8"),
     ).resolves.toBe("ran");
@@ -153,7 +175,7 @@ describe("runBuild with a command of several words", () => {
     );
     const command = { arguments: [], cwd, file: line, shell: true, text: line };
 
-    await expect(runBuild(command, env)).resolves.toBe(true);
+    await expect(runBuild(command, env)).resolves.toBe(0);
     await expect(
       fs.readFile(path.join(cwd, "words.json"), "utf8"),
     ).resolves.toBe(JSON.stringify(SHELL_WORDS));

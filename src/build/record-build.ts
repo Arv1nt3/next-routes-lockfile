@@ -9,6 +9,7 @@ import {
   settingOf,
   staticExportFileOf,
 } from "../shared/environment.js";
+import type { BuildExit, RunBuild } from "./run-build.js";
 import {
   buildFailed,
   notStarted,
@@ -20,7 +21,6 @@ import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
 import type { Environment } from "../shared/environment.js";
 import type { Route } from "../core/lockfile.js";
-import type { RunBuild } from "./run-build.js";
 import { notReported } from "./not-reported.js";
 import { parseLockfile } from "../core/lockfile.js";
 import path from "node:path";
@@ -41,9 +41,10 @@ interface BuildSession {
   readonly projectDir: string;
 }
 
-// How a build ended: whether it passed, or the error that kept it from
-// starting.
-type BuildEnd = boolean | { readonly error: unknown };
+// How a build ended, or the error that kept it from starting.
+type BuildEnd = BuildExit | { readonly error: unknown };
+
+const PASSED: BuildExit = 0;
 
 const SNAPSHOT_NAME = "routes.lock";
 
@@ -136,15 +137,15 @@ const recordBuild = async (
   const recording = await withScratchDir(async (scratchDir) => {
     const snapshotFile = path.join(scratchDir, SNAPSHOT_NAME);
     const end = await buildEndOf(session, plan, snapshotFile);
-    if (end === true) {
+    if (end === PASSED) {
       return readRecording(snapshotFile, {
         cwd: plan.command.cwd,
         projectDir: session.projectDir,
       });
     }
-    return end === false
-      ? buildFailed<Recording>(plan)
-      : notStarted<Recording>(plan, end.error);
+    return typeof end === "object"
+      ? notStarted<Recording>(plan, end.error)
+      : buildFailed<Recording>(plan, end);
   });
   return recording;
 };

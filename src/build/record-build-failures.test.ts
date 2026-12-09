@@ -1,3 +1,4 @@
+import type { BuildExit, RunBuild } from "./run-build.js";
 import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import { PROJECT_DIR, record } from "./recorded-build.fixtures.js";
 import {
@@ -7,7 +8,6 @@ import {
   staticExportFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
-import type { RunBuild } from "./run-build.js";
 import { buildThatRecords } from "./project.fixtures.js";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -16,13 +16,19 @@ import { serializeLockfile } from "../core/lockfile.js";
 vi.setConfig({ testTimeout: 5000 });
 
 // What to do about any build that failed, Next.js being one cause of it.
-const FIX_IT = `This command failed:\n\n    next build\n\nThe first error that the build printed says why. Fix the build and run this again. If the command passes when you run it yourself and fails again here, Next.js may be unable to build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`;
+const FIX_IT = `The first error that the build printed says why, if it printed one. Fix the build and run this again. If the command passes when you run it yourself and fails again here, Next.js may be unable to build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`;
+const EXIT_CODE = 7;
+const EXITED = `This command exited with code 7:\n\n    next build\n\n${FIX_IT}`;
 
-// A build that ends with an error of its own.
-const failingBuild: RunBuild = async () => {
-  await Promise.resolve();
-  return false;
-};
+// A build that ends the way `exit` says, as one that prints nothing may.
+const buildThatEnds =
+  (exit: BuildExit): RunBuild =>
+  async () => {
+    await Promise.resolve();
+    return exit;
+  };
+
+const failingBuild = buildThatEnds(EXIT_CODE);
 
 describe("recordBuild for a build that fails", () => {
   it("adds the failure that the Next.js of the app is known for", async () => {
@@ -36,7 +42,7 @@ describe("recordBuild for a build that fails", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: `${FIX_IT}\n\nNext.js before 16.3.0 has a failure of its own here.`,
+        detail: `${EXITED}\n\nNext.js before 16.3.0 has a failure of its own here.`,
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,
@@ -45,17 +51,29 @@ describe("recordBuild for a build that fails", () => {
 });
 
 describe("recordBuild failures", () => {
-  it("reports a build that failed", async () => {
+  it("reports a build that failed, with the code it exited with", async () => {
     expect.hasAssertions();
 
     const { attempt } = await record(failingBuild);
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: FIX_IT,
+        detail: EXITED,
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,
+    });
+  });
+
+  it("names the signal that stopped a build", async () => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(buildThatEnds("SIGKILL"));
+
+    expect(attempt).toMatchObject({
+      failure: {
+        detail: `This command was stopped by the signal SIGKILL:\n\n    next build\n\n${FIX_IT}`,
+      },
     });
   });
 
@@ -97,7 +115,7 @@ describe("recordBuild without routes", () => {
     const { attempt } = await record(async (_command, environment) => {
       const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
       await fs.writeFile(staticExportFileOf(snapshotFile), "");
-      return true;
+      return 0;
     });
 
     expect(attempt).toStrictEqual({
@@ -128,7 +146,7 @@ describe("recordBuild for a build of other apps", () => {
         otherBuildsFileOf(snapshotFile),
         `${JSON.stringify(path.join(PROJECT_DIR, "docs"))}\n`,
       );
-      return true;
+      return 0;
     });
 
     expect(attempt).toMatchObject({
@@ -151,7 +169,7 @@ describe("recordBuild defects", () => {
         failureFileOf(snapshotFile),
         "TypeError: boom\n\n    at record\n",
       );
-      return true;
+      return 0;
     });
 
     expect(attempt).toStrictEqual({

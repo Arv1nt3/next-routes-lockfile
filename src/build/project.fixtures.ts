@@ -1,6 +1,6 @@
+import type { BuildExit, RunBuild } from "./run-build.js";
 import type { Recording } from "./record-build.js";
 import type { Route } from "../core/lockfile.js";
-import type { RunBuild } from "./run-build.js";
 import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
 import type { Subject } from "../report/report.js";
 import fs from "node:fs/promises";
@@ -42,11 +42,11 @@ const makeProject = async (): Promise<string> => {
 // routes; with no text it reports nothing, like a build without the adapter.
 const buildThatRecords =
   (text?: string): RunBuild =>
-  async (_command, environment): Promise<boolean> => {
+  async (_command, environment): Promise<BuildExit> => {
     if (text !== undefined) {
       await fs.writeFile(String(environment[SNAPSHOT_FILE_VARIABLE]), text);
     }
-    return true;
+    return 0;
   };
 
 export { SUBJECT, buildThatRecords, installNext, makeProject, recordingOf };

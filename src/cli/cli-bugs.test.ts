@@ -18,7 +18,7 @@ const EXIT_ERROR = 2;
 // reading them fails in a way nothing expects.
 const buildThatBreaksTheSnapshot: RunBuild = async (_command, environment) => {
   await fs.mkdir(String(environment[SNAPSHOT_FILE_VARIABLE]));
-  return true;
+  return 0;
 };
 
 const appWith = async (

@@ -18,13 +18,19 @@ interface BuildCommand {
 }
 
 /**
- * Runs a build and tells whether it succeeded. Fails with the error of the
- * system when the build cannot even be started.
+ * How a build ended: the exit code of its process, 0 for a success, or the
+ * name of the signal that stopped it, such as `SIGTERM`.
+ */
+type BuildExit = number | string;
+
+/**
+ * Runs a build and tells how it ended. Fails with the error of the system
+ * when the build cannot even be started.
  */
 type RunBuild = (
   command: BuildCommand,
   environment: Environment,
-) => Promise<boolean>;
+) => Promise<BuildExit>;
 
 // What the build prints goes to the standard error stream, so the standard
 // output carries nothing but the report and stays readable for other tools.
@@ -34,7 +40,8 @@ const STDERR = 2;
  * Runs a build to its end, showing what it prints.
  * @param command - The process to start.
  * @param environment - Its environment variables.
- * @returns Whether the build exited successfully.
+ * @returns How the build ended. A failed build may print nothing, and then
+ *   its exit code or signal is all there is to tell.
  */
 const runBuild: RunBuild = async (command, environment) => {
   const child = childProcess.spawn(command.file, command.arguments, {
@@ -43,12 +50,13 @@ const runBuild: RunBuild = async (command, environment) => {
     shell: command.shell,
     stdio: ["inherit", STDERR, STDERR],
   });
-  // A build that a signal ended has no exit status, which is not a success.
-  // A program or a shell that cannot be started emits an error first, and
-  // the wait fails with it.
+  // A process that a signal stopped has no exit code, only the signal. A
+  // program or a shell that cannot be started emits an error first, and the
+  // wait fails with it.
   const closed: readonly unknown[] = await once(child, "close");
-  return closed[0] === 0;
+  const [code, signal] = closed;
+  return typeof code === "number" ? code : String(signal);
 };
 
 export { runBuild };
-export type { BuildCommand, RunBuild };
+export type { BuildCommand, BuildExit, RunBuild };
