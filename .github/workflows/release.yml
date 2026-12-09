@@ -68,13 +68,20 @@ jobs:
         run: |
           echo "::error::package.json marks the package as private, and npm refuses to publish it. Remove that line in a pull request first."
           exit 1
-      - name: Refuse a prerelease version
+      - name: Refuse a prerelease version or build metadata
         env:
           VERSION: ${{ steps.package.outputs.version }}
         # Only a hyphen before the first + marks a prerelease. After the +
-        # comes build metadata, so 1.2.3+build-linux is no prerelease.
+        # comes build metadata, so 1.2.3+build-linux is no prerelease. npm
+        # leaves build metadata out of the version it publishes, so the tag
+        # and the release would name a version that npm does not have.
         run: |
           release="${VERSION%%+*}"
+          if [ "${release}" != "${VERSION}" ]; then
+            metadata="${VERSION#"${release}"}"
+            echo "::error::${VERSION} carries the build metadata ${metadata}, which npm leaves out of the version it publishes: npm would have ${release}, and the tag and the release would say ${VERSION}. Set the version without ${metadata} in a pull request first."
+            exit 1
+          fi
           if [[ "${release}" == *-* ]]; then
             suffix="-${release#*-}"
             echo "::error::${VERSION} is a prerelease version, marked by ${suffix}. npm publishes one only with --tag, so that it does not become the version everyone installs, and this workflow publishes only to the latest tag. Set the version without ${suffix} in a pull request first."
