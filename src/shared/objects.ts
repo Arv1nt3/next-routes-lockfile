@@ -16,4 +16,26 @@ const withFields = <Value extends object>(
   return copy;
 };
 
-export { withFields };
+/**
+ * Sets some fields of an object, as an assignment does, so that it stays the
+ * object it is: a copy would lose its getters, the fields that a spread leaves
+ * out, and the private fields that its methods read, which only the object
+ * itself holds. An object that does not take every field, such as a frozen
+ * one, is copied with `withFields` instead.
+ * @param target - The object to set the fields on.
+ * @param fields - The fields to set.
+ * @returns The object, or a copy of it when it did not take the fields.
+ */
+const setFields = <Value extends object>(
+  target: Value,
+  fields: Readonly<Record<string, unknown>>,
+): Value => {
+  const isTaken = Object.keys(fields).every(
+    (name) =>
+      Reflect.set(target, name, fields[name]) &&
+      Reflect.get(target, name) === fields[name],
+  );
+  return isTaken ? target : withFields(target, fields);
+};
+
+export { setFields, withFields };

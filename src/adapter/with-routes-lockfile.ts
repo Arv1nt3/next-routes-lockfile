@@ -6,7 +6,8 @@ import {
 } from "../shared/environment.js";
 import { env } from "node:process";
 import { isRecord } from "../shared/guards.js";
-import { withFields } from "../shared/objects.js";
+import { setFields } from "../shared/objects.js";
+import { types } from "node:util";
 
 /**
  * A `next.config` that is a function: Next.js calls it with the phase of the
@@ -49,6 +50,8 @@ interface OldPlace {
   readonly adapterPath: string;
 }
 
+type Then = (...parameters: readonly unknown[]) => unknown;
+
 // Any function is taken for a config function: Next.js calls whatever
 // function the config file exports.
 const isConfigFunction = (
@@ -56,14 +59,7 @@ const isConfigFunction = (
 ): config is ConfigFunction<readonly unknown[], object> =>
   typeof config === "function";
 
-// Next.js awaits the config, and `await` takes an object for a promise only
-// when its `then` can be called.
-const isPromised = (
-  config: object,
-): config is Readonly<PromiseLike<object>> => {
-  const then: unknown = Reflect.get(config, "then");
-  return typeof then === "function";
-};
+const isThen = (value: unknown): value is Then => typeof value === "function";
 
 const isOldPlace = (value: unknown): value is OldPlace =>
   isRecord(value) && typeof value["adapterPath"] === "string";
@@ -82,6 +78,11 @@ const adapterPathOf = (config: object): string | undefined => {
 //
 // A config that the app and a plugin both wrap already names this adapter
 // the second time. The adapter it wraps is still the one the first wrap saw.
+//
+// The config gets the path of this adapter set on it, not on a copy: a plugin
+// applied later may call a method of a config built from a class, and the
+// method may read what only the object itself holds. This happens only in a
+// build that `check` or `update` started.
 const wrapAdapterOf = <Config extends object>(config: Config): Config => {
   const experimental: unknown = Reflect.get(config, "experimental");
   const oldPlace = isOldPlace(experimental) ? experimental : undefined;
@@ -90,29 +91,57 @@ const wrapAdapterOf = <Config extends object>(config: Config): Config => {
     return config;
   }
   env[INNER_ADAPTER_VARIABLE] = adapter;
-  return withFields(config, {
+  return setFields(config, {
     adapterPath: ADAPTER_PATH,
     ...(oldPlace === undefined
       ? {}
-      : { experimental: withFields(oldPlace, { adapterPath: ADAPTER_PATH }) }),
+      : { experimental: setFields(oldPlace, { adapterPath: ADAPTER_PATH }) }),
   });
 };
 
-const wrapPromised = async (
-  config: Readonly<PromiseLike<object>>,
-): Promise<object> => wrapAdapterOf(await config);
+// A config resolves to an object. Anything else is left for Next.js to take
+// or refuse.
+const wrapResolved = (resolved: unknown): unknown =>
+  isRecord(resolved) ? wrapAdapterOf(resolved) : resolved;
 
-// A promise stays a promise and a config stays a config, so a config
-// function that returns its config at once still does.
-const wrapConfig = (config: object): object =>
-  isPromised(config) ? wrapPromised(config) : wrapAdapterOf(config);
+// Resolves a config the way `await` does, with the `then` that was read
+// once: a getter may give another value the next time.
+const wrapPromised = async (config: object, then: Then): Promise<unknown> => {
+  const { promise, reject, resolve } = Promise.withResolvers<unknown>();
+  Reflect.apply(then, config, [resolve, reject]);
+  return wrapResolved(await promise);
+};
 
-const wrapReturned =
+// Next.js awaits the config, and `await` takes an object for a promise only
+// when its `then` can be called. A promise stays a promise and a config stays
+// a config, so a config function that returns its config at once still does.
+const wrapConfig = (config: object): object => {
+  const then: unknown = Reflect.get(config, "then");
+  return isThen(then) ? wrapPromised(config, then) : wrapAdapterOf(config);
+};
+
+const wrapAsyncReturned =
+  (
+    source: ConfigFunction<readonly unknown[], object>,
+  ): ConfigFunction<readonly unknown[], object> =>
+  async (...context: readonly unknown[]): Promise<unknown> =>
+    wrapResolved(await source(...context));
+
+const wrapPlainReturned =
   (
     source: ConfigFunction<readonly unknown[], object>,
   ): ConfigFunction<readonly unknown[], object> =>
   (...context: readonly unknown[]): object =>
     wrapConfig(source(...context));
+
+// A function stays a function of the same kind, `async` or not, for a plugin
+// that looks at it.
+const wrapReturned = (
+  source: ConfigFunction<readonly unknown[], object>,
+): ConfigFunction<readonly unknown[], object> =>
+  types.isAsyncFunction(source)
+    ? wrapAsyncReturned(source)
+    : wrapPlainReturned(source);
 
 /**
  * Lets next-routes-lockfile record routes in a project whose `next.config` sets
@@ -148,6 +177,12 @@ function withRoutesLockfile<
 >(
   config: (...context: Context) => Promise<Config>,
 ): (...context: Context) => Promise<Wrapped<Config>>;
+function withRoutesLockfile<
+  Context extends readonly unknown[],
+  Config extends object,
+>(
+  config: (...context: Context) => Readonly<PromiseLike<Config>>,
+): (...context: Context) => PromiseLike<Wrapped<Config>>;
 function withRoutesLockfile<
   Context extends readonly unknown[],
   Config extends object,

@@ -1,11 +1,16 @@
 import {
+  NOWHERE,
   SNAPSHOT_NAME,
+  contextOf,
   moduleOf,
+  runOf,
   wrapProject,
+  writeProject,
 } from "./wrapped-project.fixtures.js";
 import { assert, describe, expect, it, vi } from "vitest";
 import type { Adapter } from "./create-adapter.js";
 import fs from "node:fs/promises";
+import { loadAdapter } from "./create-adapter.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
 
@@ -41,6 +46,20 @@ const COMPLETING_ADAPTER = `
     name: "completing-adapter",
     onBuildComplete: (context) =>
       fs.writeFile(path.join(context.projectDir, "ended-by"), "completing"),
+  };
+`;
+
+// Hands the end of the build to the adapter beside the path that the config
+// gives for it, which is where the project put it.
+const CONFIG_RELATIVE_ADAPTER = `
+  import path from "node:path";
+
+  export default {
+    name: "config-relative-adapter",
+    modifyConfig: (config) => ({
+      ...config,
+      adapterPath: path.join(path.dirname(config.adapterPath), "complete.mjs"),
+    }),
   };
 `;
 
@@ -113,6 +132,27 @@ describe("loadAdapter around an adapter that hands the build on", () => {
     await expect(
       fs.access(path.join(projectDir, SNAPSHOT_NAME)),
     ).resolves.toBeUndefined();
+  });
+
+  it("shows the adapter the path that the project gave for it", async () => {
+    expect.hasAssertions();
+
+    const projectDir = await writeProject(moduleOf(CONFIG_RELATIVE_ADAPTER));
+    await fs.writeFile(
+      path.join(projectDir, "complete.mjs"),
+      COMPLETING_ADAPTER,
+    );
+    const adapter = await loadAdapter(
+      runOf(projectDir, path.join(projectDir, "adapter.mjs")),
+      { ...NOWHERE, cwd: projectDir },
+    );
+    const config = { adapterPath: OWN_PATH };
+
+    await expect(modifyThrough(adapter, config)).resolves.toStrictEqual(config);
+
+    await adapter.onBuildComplete(contextOf(projectDir));
+
+    await expect(endedBy(projectDir)).resolves.toBe("completing");
   });
 
   it("records the routes, and lets no adapter end a build whose config names none", async () => {

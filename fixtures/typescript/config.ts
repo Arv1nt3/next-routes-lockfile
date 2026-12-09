@@ -28,6 +28,12 @@ const asyncConfigFor = async (phase: string): Promise<NextConfig> =>
 export const asyncFactory: (phase: string) => Promise<NextConfig> =
   withRoutesLockfile(asyncConfigFor);
 
+const thenableConfigFor = (phase: string): PromiseLike<NextConfig> =>
+  asyncConfigFor(phase);
+
+export const thenableFactory: (phase: string) => PromiseLike<NextConfig> =
+  withRoutesLockfile(thenableConfigFor);
+
 export const promised: Promise<NextConfig> = withRoutesLockfile(
   Promise.resolve(config),
 ).finally(() => undefined);

@@ -12,7 +12,7 @@ import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { recordRoutes } from "./record-routes.js";
-import { withFields } from "../shared/objects.js";
+import { setFields } from "../shared/objects.js";
 
 /**
  * A Next.js adapter that records the routes of a build. Everything else it is
@@ -38,6 +38,17 @@ interface Place {
   readonly loaded: readonly string[];
   /** The absolute path of the module of this adapter. */
   readonly self: string;
+}
+
+/** The adapter that the project set, which this one wraps. */
+interface Inner {
+  readonly adapter: object;
+  /**
+   * The path that the project gave for it, which Next.js would show in the
+   * `adapterPath` of the config: an adapter may look for files beside it.
+   * A project without an adapter gave none.
+   */
+  readonly path: string | undefined;
 }
 
 type Hook = (...parameters: readonly unknown[]) => unknown;
@@ -121,17 +132,22 @@ const memberOf = (inner: object, name: string | symbol): unknown => {
     : member;
 };
 
-// An adapter may hand the end of the build to another one: its
-// `modifyConfig` returns a config whose `adapterPath` names that adapter, and
-// Next.js loads that one when the build is complete. The config keeps naming
-// this adapter, so that the routes are still recorded, and the adapter it
-// named ends the build. A config that names no adapter leaves none to end it.
+// The wrapped adapter sees the config as it would without
+// next-routes-lockfile in between, with its own path in `adapterPath`. The
+// path is set on the config itself, so that a config built from a class keeps
+// what only it holds, and set back once the hook has returned.
+//
+// It may hand the end of the build to another adapter: its `modifyConfig`
+// returns a config whose `adapterPath` names that adapter, and Next.js loads
+// that one when the build is complete. The config keeps naming this adapter,
+// so that the routes are still recorded, and the adapter it named ends the
+// build. A config that names no adapter leaves none to end it.
 const modifyConfigOf = (
-  inner: object,
+  inner: Inner,
   place: Place,
   handOff: (adapter: object) => void,
 ): unknown => {
-  const hook = memberOf(inner, "modifyConfig");
+  const hook = memberOf(inner.adapter, "modifyConfig");
   if (!isHook(hook)) {
     return hook;
   }
@@ -140,15 +156,19 @@ const modifyConfigOf = (
     ...rest: readonly unknown[]
   ): Promise<unknown> => {
     const own: unknown = Reflect.get(config, "adapterPath");
-    const modified: unknown = await hook(config, ...rest);
-    if (!isRecord(modified) || modified["adapterPath"] === own) {
+    const shown = setFields(config, { adapterPath: inner.path });
+    const modified: unknown = await hook(shown, ...rest);
+    if (!isRecord(modified)) {
       return modified;
     }
     const named = modified["adapterPath"];
+    setFields(config, { adapterPath: own });
+    // An adapter that keeps its own path is loaded again as the same module,
+    // which Node.js imports only once.
     handOff(
       typeof named === "string" ? await loadInner(named, place) : NO_ADAPTER,
     );
-    return withFields(modified, { adapterPath: own });
+    return setFields(modified, { adapterPath: own });
   };
 };
 
@@ -157,12 +177,12 @@ const modifyConfigOf = (
 // of its own, because a proxy of the adapter itself could not answer
 // `onBuildComplete` differently when the adapter is frozen.
 const wrap = (
-  inner: object,
+  inner: Inner,
   recording: Recording | undefined,
   place: Place,
 ): Adapter => {
   // The adapter whose hooks end the build.
-  let finisher = inner;
+  let finisher = inner.adapter;
   const handOff = (adapter: object): void => {
     finisher = adapter;
   };
@@ -210,9 +230,9 @@ const loadAdapter = async (
 ): Promise<Adapter> => {
   const recording = recordingOf(environment, place);
   const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
-  const inner =
+  const adapter =
     specifier === undefined ? NO_ADAPTER : await loadInner(specifier, place);
-  return wrap(inner, recording, place);
+  return wrap({ adapter, path: specifier }, recording, place);
 };
 
 export { loadAdapter };
