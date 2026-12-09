@@ -60,14 +60,4 @@ const columnsOf = (text: string): number => {
   return columns;
 };
 
-/**
- * Pads a text with spaces at its end, so that what follows it on a terminal
- * starts at the same column as after any other text padded to as many.
- * @param text - The text.
- * @param columns - The columns it is to take, at least those of the text.
- * @returns The padded text.
- */
-const padToColumns = (text: string, columns: number): string =>
-  `${text}${" ".repeat(columns - columnsOf(text))}`;
-
-export { columnsOf, padToColumns };
+export { columnsOf };

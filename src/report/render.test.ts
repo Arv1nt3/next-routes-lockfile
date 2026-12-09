@@ -20,6 +20,8 @@ import { routeOf } from "../core/classify.fixtures.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
+const ONCE = 1;
+
 // Shows which meaning every painted part of the text was given.
 const marking: Paint = (text, tone) => `<${tone}>${text}</${tone}>`;
 
@@ -80,6 +82,24 @@ describe(renderText, () => {
     expect(renderText(report, plainly)).toContain(
       "  + added    /ブログ  static\n  + added    /blog    dynamic\n",
     );
+  });
+});
+
+describe("renderText of a large diff", () => {
+  it("measures each route once", () => {
+    expect.hasAssertions();
+
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    const report = driftReport(
+      SUBJECT,
+      { added: [routeOf("/one", "static")], changed: [], removed: [] },
+      "",
+    );
+    renderText(report, plainly);
+
+    expect(segment).toHaveBeenCalledTimes(ONCE);
+
+    segment.mockRestore();
   });
 });
 

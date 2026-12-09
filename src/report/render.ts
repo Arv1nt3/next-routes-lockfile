@@ -1,8 +1,8 @@
 import { ADVISORY_URL, ISSUES_URL } from "../shared/links.js";
 import type { Failure, Report, Status } from "./report.js";
 import { codeSpan, quoteBlock } from "./quoting.js";
-import { columnsOf, padToColumns } from "./columns.js";
 import type { RouteDiff } from "../core/diff.js";
+import { columnsOf } from "./columns.js";
 import { describeRendering } from "../core/lockfile.js";
 import { encodeRoute } from "../core/route-encoding.js";
 import { inspect } from "node:util";
@@ -23,6 +23,8 @@ type Paint = (text: string, tone: Tone) => string;
 
 // One difference between the build and the lockfile, as a line of the report.
 interface ChangeLine {
+  // The columns in which a terminal shows the route.
+  readonly columns: number;
   // Every label has the same width, so that the routes line up.
   readonly label: string;
   readonly rendering: string;
@@ -66,26 +68,38 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
 const plainly: Paint = (text) => text;
 
 // A route is shown as the lockfile writes it, so that a name with a line
-// break or a tab stays on its own line, in its column.
+// break or a tab stays on its own line, in its column. It is measured once
+// here: a change in a layout can change every route of a large app.
+const lineOf = (
+  route: string,
+  line: Pick<ChangeLine, "label" | "rendering" | "tone">,
+): ChangeLine => {
+  const written = encodeRoute(route);
+  return { ...line, columns: columnsOf(written), route: written };
+};
+
 const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
-  ...diff.changed.map(({ now, was }): ChangeLine => ({
-    label: "~ changed",
-    rendering: `${describeRendering(was)} -> ${describeRendering(now)}`,
-    route: encodeRoute(was.route),
-    tone: "changed",
-  })),
-  ...diff.added.map((route): ChangeLine => ({
-    label: "+ added  ",
-    rendering: describeRendering(route),
-    route: encodeRoute(route.route),
-    tone: "added",
-  })),
-  ...diff.removed.map((route): ChangeLine => ({
-    label: "- removed",
-    rendering: describeRendering(route),
-    route: encodeRoute(route.route),
-    tone: "removed",
-  })),
+  ...diff.changed.map(({ now, was }) =>
+    lineOf(was.route, {
+      label: "~ changed",
+      rendering: `${describeRendering(was)} -> ${describeRendering(now)}`,
+      tone: "changed",
+    }),
+  ),
+  ...diff.added.map((route) =>
+    lineOf(route.route, {
+      label: "+ added  ",
+      rendering: describeRendering(route),
+      tone: "added",
+    }),
+  ),
+  ...diff.removed.map((route) =>
+    lineOf(route.route, {
+      label: "- removed",
+      rendering: describeRendering(route),
+      tone: "removed",
+    }),
+  ),
 ];
 
 // The routes are padded to the widest one on a terminal, so that how they
@@ -93,12 +107,12 @@ const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
 const changeLines = (diff: RouteDiff, paint: Paint): readonly string[] => {
   const changes = changesOf(diff);
   const width = largestOf(
-    changes.map((change) => columnsOf(change.route)),
+    changes.map((change) => change.columns),
     0,
   );
   return changes.map(
-    ({ label, rendering, route, tone }) =>
-      `  ${paint(label, tone)}  ${padToColumns(route, width)}  ${rendering}`,
+    ({ columns, label, rendering, route, tone }) =>
+      `  ${paint(label, tone)}  ${route}${" ".repeat(width - columns)}  ${rendering}`,
   );
 };
 

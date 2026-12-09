@@ -1,5 +1,5 @@
-import { columnsOf, padToColumns } from "./columns.js";
 import { describe, expect, it, vi } from "vitest";
+import { columnsOf } from "./columns.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -160,29 +160,5 @@ describe("the blocks that a terminal shows wide", () => {
     expect.hasAssertions();
 
     expect(columnsOf(character)).toBeLessThan(TWO);
-  });
-});
-
-describe(padToColumns, () => {
-  it("fills the columns that a text leaves free with spaces", () => {
-    expect.hasAssertions();
-
-    expect(padToColumns("/漢", FOUR)).toBe("/漢 ");
-  });
-
-  it("lines up routes with emoji, Japanese and plain letters", () => {
-    expect.hasAssertions();
-
-    expect(
-      ["/1\u{FE0F}\u{20E3}", "/ー", "/ab"].map(
-        (route) => `${padToColumns(route, FOUR)}|`,
-      ),
-    ).toStrictEqual(["/1\u{FE0F}\u{20E3} |", "/ー |", "/ab |"]);
-  });
-
-  it("adds nothing to a text that takes all the columns", () => {
-    expect.hasAssertions();
-
-    expect(padToColumns("/a", TWO)).toBe("/a");
   });
 });
