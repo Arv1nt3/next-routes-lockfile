@@ -49,7 +49,7 @@ npx next-routes-lockfile check
 
 One line per route, sorted, with nothing in it that differs from one build to the next. The same code and the same content give the same bytes on every machine. A line separates its fields with spaces, so a route is written with its white space, its control characters and its `%` percent-encoded: a page at `/my page` is `/my%20page`, and one named `/50%` is `/50%25`. The reports name routes the same way, so each fits on one line and matches its line in the lockfile; the JSON report gives the names as Next.js has them.
 
-The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line stops `check` with an error, because `update` writes every line from the build and cannot keep it: `update` writes the file again without the comment, and says so. A file in another encoding, such as UTF-16, is never written over: `check` and `update` stop and ask you to save it as UTF-8.
+The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line stops `check` with an error, because `update` writes every line from the build and cannot keep it: `update` writes the file again without the comment, and says which line it could not read. A file in another encoding, such as UTF-16, is never written over: `check` and `update` stop and ask you to save it as UTF-8.
 
 When two branches change the file and Git cannot merge it, run `update` on the merged code. It writes the file again from the build, and keeps every `paths=*` that it can still read on either side of the conflict. A `paths=*` that only the merge base still has, between the `|||||||` and `=======` lines that Git writes with `merge.conflictStyle` set to `diff3`, is not kept: both branches took it out.
 
@@ -125,7 +125,7 @@ On a terminal the result is in colour. In a pipe, a file or a CI log it is the s
 
 In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary, under a heading that names the lockfile by its path in the repository. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. When the command ran in a folder of the repository, the prompt names that folder, because the commands and paths of the report start there. It needs no token for that. GitHub shows ten annotations of a step, so a run in which more routes differ annotates nine of them and says in the tenth how many more there are. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
 
-GitHub takes up to 1024 KiB of job summary from one step, counting every report that the step writes there, and a comment of up to 65,536 characters. The command counts both in bytes of UTF-8, so a report with many characters beyond ASCII is cut a little sooner. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. One that is too long even without a table, such as one with a very long error, keeps only its heading, its headline and a line that says so. The output of the command always has the whole report.
+GitHub takes up to 1024 KiB of job summary from one step, counting every report that the step writes there, and a comment of up to 65,536 characters. The command counts both in bytes of UTF-8, so a report with many characters beyond ASCII is cut a little sooner. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. One that is too long even without a table, such as one with a very long error, keeps only its heading, its headline and a line that says so. The output of the command always has the whole report. The command keeps to these limits as the only writer of the job summary of its step: two runs that write it at the same time, such as two started in the background of one step, can pass the limit together, so give each its own step.
 
 ## Usage
 
@@ -247,7 +247,7 @@ The comment shows the routes that differ as a table, and under it, folded away, 
 
 A run that is not for a pull request, such as one for a push to `main`, has nowhere to comment. It says so in one line of its output and is not marked with a warning, so one workflow can run for pushes and for pull requests.
 
-A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
+A pull request from a fork gets a token that cannot write, so it gets no comment. A run that has a comment to write or to update says so in a warning when GitHub refuses it; a run that passes and finds no earlier comment writes none, so it warns of nothing. The job summary has the report either way. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
 
 Without the action, `--comment` does the same, with the token of the job as `NEXT_ROUTES_LOCKFILE_TOKEN` in the environment of the step. The workflow needs the same permissions and `concurrency` group as above:
 
@@ -280,7 +280,7 @@ npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 
 An app that builds with webpack instead of Turbopack is checked the same way: `npx next-routes-lockfile check -- next build --webpack`. Both bundlers give the same lockfile, except for an app with its own `pageExtensions` and metadata routes, as [the lockfile](#the-lockfile) says.
 
-Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too. Only a build program that is itself named `check` or `update` needs the `--`, written `'--'` in PowerShell: without it the word is taken for a second command and refused.
+Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too. Two kinds of build program need the `--`, written `'--'` in PowerShell: one named `check` or `update`, which would be taken for a second command and refused, and one whose name starts with `-`, which would be read as an option of next-routes-lockfile. `check --version` prints the version of next-routes-lockfile, while `check -- --version` runs a program named `--version`.
 
 A build command of several words is a program and its arguments, and each word reaches the program as you wrote it. For a line of shell, give the whole line as one word:
 
