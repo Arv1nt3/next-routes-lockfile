@@ -52,11 +52,26 @@ const NO_COLOURS = 1;
 const depthOnNode22: ColourDepth = (environment = process.env) =>
   environment["NO_COLOR"] === undefined ? COLOURS_256 : NO_COLOURS;
 
+// What Node.js reads besides `TERM` to tell the colours of a terminal. A CI
+// service that it does not know, or an old TeamCity, gets none, so the tests
+// take these out and leave `TERM` alone to decide, wherever they run.
+const TERMINAL_HINTS: readonly string[] = [
+  "CI",
+  "COLORTERM",
+  "NODE_DISABLE_COLORS",
+  "TEAMCITY_VERSION",
+  "TERM_PROGRAM",
+  "TMUX",
+];
+
 // Makes a stream of the process a terminal with colours, as Node.js sees one,
 // or as the terminal given tells them. The tests themselves run with both
 // streams in a pipe.
 const makeTerminal = (name: StreamName, depthOf?: ColourDepth): void => {
   const stream = process[name];
+  for (const hint of TERMINAL_HINTS) {
+    withoutVariable(hint);
+  }
   vi.stubEnv("TERM", "xterm-256color");
   const depth: ColourDepth =
     depthOf ??
