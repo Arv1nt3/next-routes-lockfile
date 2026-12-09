@@ -22,7 +22,7 @@ You can expect a first answer within a week. If the report is confirmed, a fix i
 
 `next-routes-lockfile` runs during a build. It starts your build command, reads what Next.js reports about the build (its list of outputs and a few manifests in the build directory), and reads and writes `next-routes.lock`. In GitHub Actions it also writes annotations and the summary of the job. It has no runtime dependencies.
 
-It makes one kind of network request, and only when asked: with `--comment`, or the `comment` input of the action, it calls the GitHub API at the address in `GITHUB_API_URL` to write its comment on the pull request, with the token that the workflow gives it. The build that it starts does not get the token in `NEXT_ROUTES_LOCKFILE_TOKEN`, and the action installs the command in a step that never sees the token.
+It makes one kind of network request, and only when asked: with `--comment`, or the `comment` input of the action, it calls the GitHub API at the address in `GITHUB_API_URL`, which has to use HTTPS, to write its comment on the pull request, with the token that the workflow gives it. The build that it starts does not get the token in `NEXT_ROUTES_LOCKFILE_TOKEN`, and the action installs the command in a step that never sees the token.
 
 The build runs in the same job as the report, as the same user. Code that the build runs, from a package the app depends on or from a pull request, can read what that user can read, print annotations of its own and write to the files of the job, as in any job that builds that code. What a token in the job may do is set by the permissions of the job, so give it only the ones it needs.
 

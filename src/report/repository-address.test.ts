@@ -20,7 +20,7 @@ const REMEDY =
   "GitHub Actions sets it in every job: remove what changes it in the workflow.";
 const OWNER_AND_NAME = "and it has to be the repository, as `owner/name`.";
 const API_ADDRESS =
-  "and it has to be the address of the GitHub API, such as `https://api.github.com`.";
+  "and it has to be the address of the GitHub API over HTTPS, such as `https://api.github.com`.";
 
 describe(repositoryAddressOf, () => {
   it.each<AddressCase>([
@@ -39,6 +39,20 @@ describe(repositoryAddressOf, () => {
       address: "http://127.0.0.1:8080/repos/acme/shop",
       environment: {
         GITHUB_API_URL: "http://127.0.0.1:8080",
+        GITHUB_REPOSITORY: "acme/shop",
+      },
+    },
+    {
+      address: "http://[::1]:8080/repos/acme/shop",
+      environment: {
+        GITHUB_API_URL: "http://[::1]:8080",
+        GITHUB_REPOSITORY: "acme/shop",
+      },
+    },
+    {
+      address: "http://localhost/repos/acme/shop",
+      environment: {
+        GITHUB_API_URL: "http://localhost",
         GITHUB_REPOSITORY: "acme/shop",
       },
     },
@@ -81,6 +95,30 @@ describe("repositoryAddressOf with an API that is not a web address", () => {
     {
       environment: { GITHUB_API_URL: "git+https://a.b" },
       said: "is `git+https://a.b`",
+    },
+    {
+      environment: { GITHUB_API_URL: "ftp://localhost" },
+      said: "is `ftp://localhost`",
+    },
+    {
+      environment: { GITHUB_API_URL: "http://github.example.com/api/v3" },
+      said: "is `http://github.example.com/api/v3`",
+    },
+    {
+      environment: { GITHUB_API_URL: "https://me@github.example.com" },
+      said: "is `https://me@github.example.com`",
+    },
+    {
+      environment: { GITHUB_API_URL: "https://:key@github.example.com" },
+      said: "is `https://:key@github.example.com`",
+    },
+    {
+      environment: { GITHUB_API_URL: "https://api.github.com?" },
+      said: "is `https://api.github.com?`",
+    },
+    {
+      environment: { GITHUB_API_URL: "https://api.github.com#" },
+      said: "is `https://api.github.com#`",
     },
   ])("says the variable $said", ({ environment, said }) => {
     expect.hasAssertions();
