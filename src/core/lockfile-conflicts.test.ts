@@ -120,6 +120,10 @@ describe("outsideMergeBases markers", () => {
 describe("outsideMergeBases on lines that are no merge base", () => {
   it.each<readonly [string, readonly string[]]>([
     ["a line with a bar inside it", ["/a|b static", "/c static"]],
+    [
+      "a route whose name ends in a less-than sign",
+      ["/a< static", "| b", "/b static", "="],
+    ],
     ["a bar outside a conflict", ["| notes", "/news/[id] static paths=*", "="]],
     [
       "a conflict marker without a space",

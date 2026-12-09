@@ -13,6 +13,7 @@ const PRICING_TEXT = "# next-routes-lockfile format 1\n/pricing static\n";
 const LATIN1_E_ACUTE = 0xe9;
 const NOT_UTF8 =
   "Cannot read next-routes.lock:1: the file is not UTF-8 text, as a lockfile must be; save it as UTF-8.";
+const SAVE_AS_UTF8 = "Save it as UTF-8 text without NUL characters";
 
 // A lockfile that an editor saved in Latin-1, with a route named `/café`.
 const makeLatin1Target = async (): Promise<Target> => {
@@ -34,6 +35,7 @@ describe("check of a lockfile that is not UTF-8", () => {
       headline: NOT_UTF8,
       status: "error",
     });
+    expect(report.detail).toContain(SAVE_AS_UTF8);
   });
 });
 
