@@ -41,11 +41,17 @@ describe("check of an app whose routes changed", () => {
   it("prints the same words in colour where colours are asked for", async () => {
     expect.hasAssertions();
 
-    const run = await runCli(CHECK, { environment: { FORCE_COLOR: "1" } });
-    const words = stripVTControlCharacters(run.stdout);
+    // One after the other: two builds of one fixture at once would write
+    // over each other's output.
+    const plain = await runCli(CHECK);
+    const coloured = await runCli(CHECK, {
+      environment: { FORCE_COLOR: "1" },
+    });
 
-    expect(words.startsWith(DIFFERENCES)).toBe(true);
-    expect(run.stdout).not.toBe(words);
+    expect(plain.stdout.startsWith(DIFFERENCES)).toBe(true);
+    expect(stripVTControlCharacters(coloured.stdout)).toBe(plain.stdout);
+    expect(coloured.stdout).not.toBe(plain.stdout);
+    expect(coloured.code).toBe(EXIT_DIFFERENT);
   });
 
   it("prints the same result as JSON, and nothing else, with --json", async () => {
