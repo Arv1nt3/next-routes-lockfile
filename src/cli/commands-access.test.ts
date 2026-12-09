@@ -8,8 +8,10 @@ import { recordingOf } from "../build/project.fixtures.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
-const ACCESS_DETAIL =
-  "Check that it is a file that this command may read and write, then run this again.";
+const READ_DETAIL =
+  "Check that it is a file that this command may read, then run this again.";
+const WRITE_DETAIL =
+  "Check that this command may write the file and the folder it is in, then run this again.";
 
 describe("check of a lockfile it cannot open", () => {
   it("says why when the lockfile is there and cannot be opened", async () => {
@@ -18,7 +20,7 @@ describe("check of a lockfile it cannot open", () => {
     const target = await makeTargetWithFolder();
     const report = await check(target, recordingOf([PRICING]));
 
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
+    expect(report).toMatchObject({ detail: READ_DETAIL, status: "error" });
     expect(report.headline).toMatch(
       /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
     );
@@ -32,7 +34,7 @@ describe("update of a lockfile it cannot open", () => {
     const target = await makeTargetWithFolder();
     const report = await update(target, recordingOf([PRICING]));
 
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
+    expect(report).toMatchObject({ detail: READ_DETAIL, status: "error" });
     expect(report.headline).toMatch(
       /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
     );
@@ -46,7 +48,7 @@ describe("update of a lockfile it cannot open", () => {
     const target = targetIn(path.join(await makeTempDir(), "missing"));
     const report = await update(target, recordingOf([PRICING]));
 
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
+    expect(report).toMatchObject({ detail: WRITE_DETAIL, status: "error" });
     expect(report.headline).toMatch(
       /^Cannot write next-routes\.lock: ENOENT.+\.$/u,
     );

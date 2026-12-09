@@ -5,8 +5,12 @@ import type { Failure } from "../report/report.js";
 import type { Target } from "./target.js";
 import { messageOf } from "../shared/errors.js";
 
-const ACCESS_DETAIL =
-  "Check that it is a file that this command may read and write, then run this again.";
+const READ_DETAIL =
+  "Check that it is a file that this command may read, then run this again.";
+// The file is written beside itself first and then moved into place, so the
+// folder has to take a new file too.
+const WRITE_DETAIL =
+  "Check that this command may write the file and the folder it is in, then run this again.";
 
 /**
  * Reads the lockfile of a target. A lockfile that is there and cannot be
@@ -24,7 +28,7 @@ const readLockfile = async (
   } catch (error) {
     return failed(
       `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
-      ACCESS_DETAIL,
+      READ_DETAIL,
     );
   }
 };
@@ -43,7 +47,7 @@ const writeLockfile = async (
     await writeFileAtomically(target.file, text);
   } catch (error) {
     return {
-      detail: ACCESS_DETAIL,
+      detail: WRITE_DETAIL,
       headline: `Cannot write ${target.subject.lockfile}: ${messageOf(error)}.`,
     };
   }
