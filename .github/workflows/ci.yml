@@ -194,7 +194,8 @@ jobs:
     # request and the nightly run build the oldest supported release, the
     # newest patch of every minor version since, and the canary. A push to
     # main, a release and a run started by hand build every release since
-    # the oldest supported one, and the canary.
+    # the oldest supported one, and the canary. GitHub runs at most 256 jobs
+    # of one matrix: past that, one job builds several releases in turn.
     name: Versions of Next.js
     # On a hosted runner, which has jq.
     runs-on: ubuntu-latest
@@ -253,11 +254,26 @@ jobs:
           package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
-      - run: npm install --no-save "next@${NEXT_VERSION}"
-        env:
-          NEXT_VERSION: ${{ matrix.next }}
       - run: npm run build
-      - run: npm run test:integration
+      - name: Build the fixtures with each version of Next.js of this job
+        # Every version is built, also after one fails, and the step fails at
+        # the end if any did.
+        env:
+          NEXT_VERSIONS: ${{ matrix.next }}
+        run: |
+          read -ra versions <<< "${NEXT_VERSIONS}"
+          failed=()
+          for version in "${versions[@]}"; do
+            echo "::group::Next.js ${version}"
+            if ! { npm install --no-save "next@${version}" && npm run test:integration; }; then
+              failed+=("${version}")
+            fi
+            echo "::endgroup::"
+          done
+          if (( ${#failed[@]} > 0 )); then
+            echo "::error::The fixtures failed with Next.js ${failed[*]}."
+            exit 1
+          fi
 
   required:
     # One of the two checks that the rules of the main branch ask for, beside

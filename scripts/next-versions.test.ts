@@ -1,5 +1,6 @@
 import {
   OLDEST_NEXT_VERSION,
+  batched,
   printNextMatrix,
   selectNextVersions,
 } from "./next-versions.ts";
@@ -121,5 +122,54 @@ describe(printNextMatrix, () => {
       "The versions of Next.js given do not include 16.2.0, so the list from npm is not complete, and a matrix built from it would leave versions out. Run the job again.\n",
     );
     expect(output.write).not.toHaveBeenCalled();
+  });
+});
+
+const ROOM = 3;
+const MATRIX_LIMIT = 256;
+const CANARY_JOBS = 1;
+const MANY = 600;
+
+// Patches of the oldest supported minor version, from old to new.
+const patchesOf = (count: number): string[] =>
+  Array.from({ length: count }, (_unused, patch) => `16.2.${String(patch)}`);
+
+describe(batched, () => {
+  it("gives each version a job of its own while there is room", () => {
+    expect.hasAssertions();
+
+    expect(batched(["a", "b", "c"], ROOM)).toStrictEqual(["a", "b", "c"]);
+  });
+
+  it("gives a job several versions in turn when there is no room", () => {
+    expect.hasAssertions();
+
+    expect(batched(["a", "b", "c", "d", "e"], ROOM)).toStrictEqual([
+      "a b",
+      "c d",
+      "e",
+    ]);
+  });
+});
+
+describe("printNextMatrix with more releases than jobs", () => {
+  it("builds every release in at most 256 jobs, canary included", () => {
+    expect.hasAssertions();
+
+    const output = { write: vi.fn<(text: string) => void>() };
+    const errors = { write: vi.fn<(text: string) => void>() };
+    const releases = patchesOf(MANY);
+    printNextMatrix(["all", ...releases], output, errors);
+    const jobs: unknown = JSON.parse(String(output.write.mock.calls[0]?.[0]));
+    const expected = [
+      ...batched(releases, MATRIX_LIMIT - CANARY_JOBS),
+      "canary",
+    ];
+
+    expect(jobs).toStrictEqual(expected);
+    expect(expected.length).toBeLessThanOrEqual(MATRIX_LIMIT);
+    expect(String(jobs).replaceAll(",", " ")).toBe(
+      `${releases.join(" ")} canary`,
+    );
   });
 });

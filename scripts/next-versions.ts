@@ -22,6 +22,11 @@ const EXIT_USAGE = 2;
 
 const NEXT = 1;
 
+// GitHub runs at most 256 jobs of one matrix, and the canary takes one.
+const MATRIX_LIMIT = 256;
+const CANARY = "canary";
+const ROOM_FOR_RELEASES = MATRIX_LIMIT - NEXT;
+
 // The oldest Next.js that the command accepts. A test keeps it equal to the
 // minimum that the command itself enforces.
 const OLDEST: Version = { major: 16, minor: 2, patch: 0 };
@@ -92,12 +97,29 @@ const selectNextVersions = (
   return picked.map((version) => textOf(version));
 };
 
+/**
+ * Shares versions out among at most a number of jobs. Past that number, one
+ * job builds several versions in turn, so that every version is still built.
+ * @param versions - The versions, from old to new.
+ * @param room - How many jobs there may be.
+ * @returns For each job, its versions from old to new, between spaces.
+ */
+const batched = (versions: readonly string[], room: number): string[] => {
+  const size = Math.ceil(versions.length / room);
+  const batches: string[] = [];
+  for (let start = 0; start < versions.length; start += size) {
+    batches.push(versions.slice(start, start + size).join(" "));
+  }
+  return batches;
+};
+
 const isMode = (text: string): text is Mode =>
   text === "all" || text === "some";
 
 /**
  * Prints the versions for the matrix of the job that builds the fixtures
- * with other versions of Next.js: the releases the mode picks, then canary.
+ * with other versions of Next.js: the releases the mode picks, shared out
+ * among at most 255 jobs, then canary.
  * @param args - The mode, then every version on npm.
  * @param output - Where the versions are printed, as a JSON list.
  * @param errors - Where a problem is printed.
@@ -122,8 +144,10 @@ const printNextMatrix = (
     );
     return EXIT_INCOMPLETE;
   }
-  output.write(`${JSON.stringify([...versions, "canary"])}\n`);
+  output.write(
+    `${JSON.stringify([...batched(versions, ROOM_FOR_RELEASES), CANARY])}\n`,
+  );
   return EXIT_DONE;
 };
 
-export { OLDEST_NEXT_VERSION, printNextMatrix, selectNextVersions };
+export { OLDEST_NEXT_VERSION, batched, printNextMatrix, selectNextVersions };
