@@ -3,7 +3,9 @@ import {
   buildOf,
   every,
   functionOf,
+  functionsOf,
   localizedOf,
+  placeholderOf,
   prerenderOf,
   routeOf,
   spanOf,
@@ -14,6 +16,7 @@ import { classifyRoutes } from "./classify.js";
 vi.setConfig({ testTimeout: 1000 });
 
 const ONE_MINUTE = 60;
+const TWO_PATHS = 2;
 const LOCALES = ["en", "fr"];
 
 // With i18n the copy of a page for a locale has the name of another page,
@@ -117,6 +120,28 @@ describe("classifyRoutes a page at /index beside a home page", () => {
     expect(classifyRoutes(build)).toStrictEqual([
       routeOf("/", "static"),
       routeOf("/en", "dynamic"),
+    ]);
+  });
+});
+
+// An intercepting route renders the page of another route in place, as a
+// photo opened from a feed. Its segment holds a marker before the value.
+describe("classifyRoutes intercepting routes", () => {
+  it("counts the paths of a route whose intercepted segment stands for a value", () => {
+    expect.hasAssertions();
+
+    const route = "/(.)[id]";
+    const build = buildOf({
+      appPages: functionsOf(route),
+      prerenders: [
+        placeholderOf(route),
+        prerenderOf("/(.)two", NEVER, route),
+        prerenderOf("/(.)three", NEVER, route),
+      ],
+    });
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf(route, "static", { paths: TWO_PATHS }),
     ]);
   });
 });

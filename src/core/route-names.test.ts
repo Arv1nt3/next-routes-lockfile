@@ -145,6 +145,7 @@ describe(pathTestOf, () => {
     ["/shop/[[...filters]]", "/shop"],
     ["/[lang]/news/[slug]", "/en/news/first"],
     ["/feed/(..)photo/[id]", "/feed/(..)photo/1"],
+    ["/(.)[id]", "/(.)two"],
     ["/blog/[slug]", "/blog/[draft]"],
     ["/about", "/about"],
     ["/about", "/en/about"],
@@ -160,6 +161,7 @@ describe(pathTestOf, () => {
     ["/shop/[[...filters]]", "/shop/[[...filters]]"],
     ["/[lang]/news/[slug]", "/en/news/[slug]"],
     ["/[lang]/news/[slug]", "/[lang]/news/first"],
+    ["/(.)[id]", "/(.)[id]"],
   ])("takes %s listed as %s for the route itself", (route, id) => {
     expect.hasAssertions();
     expect(pathTestOf(route, NOTHING_NAMED)(id)).toBe(false);
@@ -167,21 +169,34 @@ describe(pathTestOf, () => {
 });
 
 describe(hasDynamicSegment, () => {
-  it.each(["/blog/[slug]", "/docs/[...parts]", "/shop/[[...filters]]"])(
-    "finds the dynamic segment of %s",
-    (route) => {
-      expect.hasAssertions();
-      expect(hasDynamicSegment(route)).toBe(true);
-    },
-  );
+  it.each([
+    "/blog/[slug]",
+    "/docs/[...parts]",
+    "/shop/[[...filters]]",
+    "/(.)[id]",
+    "/feed/(..)[id]",
+    "/a/b/(..)(..)[id]",
+    "/(...)[...parts]",
+  ])("finds the dynamic segment of %s", (route) => {
+    expect.hasAssertions();
+    expect(hasDynamicSegment(route)).toBe(true);
+  });
 
-  it.each(["/blog/first", "/report[old]copy", "/a[b]", "/[b]c", "/[]"])(
-    "finds none in %s, which stands for one path",
-    (route) => {
-      expect.hasAssertions();
-      expect(hasDynamicSegment(route)).toBe(false);
-    },
-  );
+  it.each([
+    "/blog/first",
+    "/report[old]copy",
+    "/a[b]",
+    "/[b]c",
+    "/[]",
+    "/(.)photo",
+    "/(....)[id]",
+    "/x(.)[id]",
+    "/[id](.)",
+    "/(group)[id]",
+  ])("finds none in %s, which stands for one path", (route) => {
+    expect.hasAssertions();
+    expect(hasDynamicSegment(route)).toBe(false);
+  });
 });
 
 describe(withoutBasePath, () => {
@@ -256,6 +271,7 @@ describe(withPlaceholders, () => {
     { name: "/[lang]/docs/[...parts]/icon.png", route: "/-/docs/-/icon.png" },
     { name: "/shop/[[...filters]]/icon.png", route: "/shop/-/icon.png" },
     { name: "/a[b]c/[]/[d]", route: "/a[b]c/[]/-" },
+    { name: "/(.)[id]/icon.png", route: "/(.)[id]/icon.png" },
     { name: "/sitemap.xml", route: "/sitemap.xml" },
   ])("names $name as $route", ({ name, route }) => {
     expect.hasAssertions();

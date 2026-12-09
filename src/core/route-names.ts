@@ -23,6 +23,10 @@ const SEGMENT_PAYLOAD = /\.segments[/\\].*\.segment\.rsc$/u;
 // `[...parts]` or `[[...parts]]`. A bracket inside a segment, as in
 // `report[old]copy`, is part of its name, and Next.js reads it so too.
 const DYNAMIC_SEGMENT = /^\[[^/]+\]$/u;
+// An intercepting route writes a marker in front of the segment it
+// intercepts: `(.)[id]`, `(..)[id]`, `(..)(..)[id]` or `(...)[id]`. Next.js
+// takes the marker off before it asks whether a segment stands for a value.
+const INTERCEPTION_MARKER = /^(?:\(\.\.\)\(\.\.\)|\(\.{1,3}\))/u;
 const PLACEHOLDER = "-";
 const SEPARATOR = "/";
 const INDEX = "/index";
@@ -101,7 +105,7 @@ const isPublicRoute = (route: string, router: Router | undefined): boolean => {
 };
 
 const isDynamicSegment = (segment: string): boolean =>
-  DYNAMIC_SEGMENT.test(segment);
+  DYNAMIC_SEGMENT.test(segment.replace(INTERCEPTION_MARKER, ""));
 
 /**
  * Tells whether a route stands for many paths, as `/blog/[slug]` does.
@@ -150,7 +154,7 @@ const pathTestOf = (
 const withPlaceholders = (route: string): string =>
   route
     .split(SEPARATOR)
-    .map((segment) => (isDynamicSegment(segment) ? PLACEHOLDER : segment))
+    .map((segment) => (DYNAMIC_SEGMENT.test(segment) ? PLACEHOLDER : segment))
     .join(SEPARATOR);
 
 /**
