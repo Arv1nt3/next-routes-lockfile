@@ -34,11 +34,11 @@ describe(annotate, () => {
 
     const report = failureReport(SUBJECT, {
       detail: "Fix the build.",
-      headline: "The build failed at 100%,\nso nothing was recorded.",
+      headline: "The build failed at 100%,\r\nso nothing was recorded.",
     });
 
     expect(annotate(report, "next-routes.lock")).toBe(
-      "::error title=next-routes-lockfile::The build failed at 100%25,%0Aso nothing was recorded.\n",
+      "::error title=next-routes-lockfile::The build failed at 100%25,%0D%0Aso nothing was recorded.\n",
     );
   });
 
