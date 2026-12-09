@@ -21,14 +21,6 @@ import { runnerOf } from "./package-manager.js";
 const EXIT_OK = 0;
 const EXIT_ERROR = 2;
 
-// A build and its lockfile are found from the folder the command was run in,
-// so without that folder there is nothing to run.
-const NO_FOLDER: Failure = {
-  detail:
-    "It was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.",
-  headline: "The current folder no longer exists.",
-};
-
 // A run that could not tell is an error and goes to the error stream. With
 // `--json` every report goes to the output, where a tool reads it.
 const print = (
@@ -73,15 +65,14 @@ const execute = async (
   return exitCodeOf(report);
 };
 
+// A build and its lockfile are found from the folder the command was run in,
+// so without that folder there is nothing to run.
 const refuseWithoutFolder = (
   request: RunRequest,
+  why: Failure,
   system: StartingSystem,
 ): number => {
-  print(
-    failureReport(topicWithoutFolder(request), NO_FOLDER),
-    request.json,
-    system,
-  );
+  print(failureReport(topicWithoutFolder(request), why), request.json, system);
   return EXIT_ERROR;
 };
 
@@ -121,9 +112,9 @@ const run = async (
       return answer(invocation, system);
     }
     const { cwd } = system;
-    return cwd === undefined
-      ? refuseWithoutFolder(invocation, system)
-      : await execute(invocation, { ...system, cwd });
+    return typeof cwd === "string"
+      ? await execute(invocation, { ...system, cwd })
+      : refuseWithoutFolder(invocation, cwd, system);
   } catch (error) {
     system.stderr.write(describeBug(error, system.stderr.paint));
     return EXIT_ERROR;

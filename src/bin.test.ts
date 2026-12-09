@@ -61,3 +61,43 @@ describe("the next-routes-lockfile command", () => {
     expect(process.exitCode).toBe(EXIT_ERROR);
   });
 });
+
+// Makes the process fail to give its folder, as in a folder that the user
+// may no longer open.
+const refuseFolder = (): void => {
+  vi.spyOn(process, "cwd").mockImplementation(() => {
+    throw Object.assign(new Error("EACCES: permission denied, uv_cwd"), {
+      code: "EACCES",
+    });
+  });
+};
+
+describe("the next-routes-lockfile command in a folder it cannot read", () => {
+  it("prints the version all the same", async () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    refuseFolder();
+    const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await runCommand("--version");
+
+    expect(output).toHaveBeenCalledWith(`${VERSION}\n`);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("reports a run as JSON, with the exit code of an error", async () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    refuseFolder();
+    const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await runCommand("check", "--json");
+
+    expect(output).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '"message": "Cannot read the path of the current folder: EACCES: permission denied, uv_cwd."',
+      ),
+    );
+    expect(process.exitCode).toBe(EXIT_ERROR);
+  });
+});

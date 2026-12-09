@@ -1,5 +1,6 @@
 import { buildThatRecords, makeProject } from "../build/project.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
+import type { Failure } from "../report/report.js";
 import type { RecordedSystem } from "./system.fixtures.js";
 import { USAGE } from "./args.js";
 import { recordSystem } from "./system.fixtures.js";
@@ -8,6 +9,12 @@ import { run } from "./cli.js";
 vi.setConfig({ testTimeout: 5000 });
 
 const EXIT_ERROR = 2;
+// Why the folder of a run is not known, as the system would say it.
+const NO_FOLDER: Failure = {
+  detail:
+    "It was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.",
+  headline: "The current folder no longer exists.",
+};
 
 // An app whose build would record nothing: these command lines build nothing.
 const appWith = async (): Promise<RecordedSystem> =>
@@ -59,23 +66,23 @@ describe("run without a build", () => {
   });
 });
 
-describe("run in a folder that is gone", () => {
+describe("run in a folder that is not known", () => {
   it("still prints the help and the version", async () => {
     expect.hasAssertions();
 
     const app = await appWith();
-    const system = { ...app.system, cwd: undefined };
+    const system = { ...app.system, cwd: NO_FOLDER };
 
     await expect(run(["--help"], system)).resolves.toBe(0);
     await expect(run(["--version"], system)).resolves.toBe(0);
     expect(app.output()).toMatch(/^Usage: [^]+\n\d+\.\d+\.\d+\n$/u);
   });
 
-  it("says that the folder is gone instead of building", async () => {
+  it("says why the folder is not known instead of building", async () => {
     expect.hasAssertions();
 
     const app = await appWith();
-    const system = { ...app.system, cwd: undefined };
+    const system = { ...app.system, cwd: NO_FOLDER };
 
     await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toBe(
@@ -89,7 +96,7 @@ describe("run in a folder that is gone", () => {
     expect.hasAssertions();
 
     const app = await appWith();
-    const system = { ...app.system, cwd: undefined };
+    const system = { ...app.system, cwd: NO_FOLDER };
 
     await expect(
       run(["update", "--json", "--dir", "apps/web"], system),

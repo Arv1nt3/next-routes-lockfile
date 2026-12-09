@@ -1,5 +1,6 @@
 import type { CallGitHub } from "../report/github-api.js";
 import type { Environment } from "../shared/environment.js";
+import type { Failure } from "../report/report.js";
 import type { Paint } from "../report/render.js";
 import type { RunBuild } from "../build/run-build.js";
 
@@ -26,11 +27,11 @@ interface System {
 
 /**
  * The system as the command line finds it when it starts. Its folder can be
- * gone: a shell stays in a folder that another program deleted.
+ * unknown: a shell stays in a folder that another program deleted.
  */
 interface StartingSystem extends Omit<System, "cwd"> {
-  /** The folder the command line was run in; undefined when it is gone. */
-  readonly cwd: string | undefined;
+  /** The folder the command line was run in, or why it is not known. */
+  readonly cwd: string | Failure;
 }
 
 export type { Output, StartingSystem, System };

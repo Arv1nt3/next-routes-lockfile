@@ -20,19 +20,28 @@ describe(currentFolder, () => {
     expect(currentFolder()).toBe("/work/app");
   });
 
-  it("gives nothing when the folder was deleted", () => {
+  it("says that the folder is gone when it was deleted", () => {
     expect.hasAssertions();
 
     failCwd("ENOENT");
 
-    expect(currentFolder()).toBeUndefined();
+    expect(currentFolder()).toStrictEqual({
+      detail:
+        "It was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.",
+      headline: "The current folder no longer exists.",
+    });
   });
 
-  it("passes on any other failure", () => {
+  it("says why the system gives no path for the folder", () => {
     expect.hasAssertions();
 
     failCwd("EACCES");
 
-    expect(() => currentFolder()).toThrow("EACCES: process.cwd failed");
+    expect(currentFolder()).toStrictEqual({
+      detail:
+        "Let the user that runs this command open the folder and the folders above it, or go to the folder of the app with `cd`, then run this again.",
+      headline:
+        "Cannot read the path of the current folder: EACCES: process.cwd failed.",
+    });
   });
 });
