@@ -32,18 +32,50 @@ const makeFolder = async (): Promise<string> => {
   return folder;
 };
 
-// Runs Git in a folder. A command that fails stops the test with what Git
-// said, so that no test goes on from a repository that is not as it thinks.
-const git = async (root: string, command: readonly string[]): Promise<void> => {
-  const child = spawn("git", command, {
-    cwd: root,
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+// Runs Git in a folder, with the given text as its input, and gives what it
+// printed. A command that fails stops the test with what Git said, so that no
+// test goes on from a repository that is not as it thinks.
+const git = async (
+  root: string,
+  command: readonly string[],
+  input = "",
+): Promise<string> => {
+  const child = spawn("git", command, { cwd: root });
+  child.stdin.end(input);
+  const printed = text(child.stdout);
   const said = text(child.stderr);
   const closed: readonly unknown[] = await once(child, "close");
   if (closed[0] !== 0) {
     throw new Error(`git ${command.join(" ")} failed: ${await said}`);
   }
+  return printed;
+};
+
+// The mode with which Git stores a symbolic link.
+const LINK_MODE = "120000";
+
+// Makes an empty folder in a repository and a link to it that Git tracks.
+// Windows lets a test make a junction without special rights, and Node.js
+// takes a junction for a symbolic link, as it is elsewhere. Git for Windows
+// takes it for a folder, so the link goes into the index by hand, as Git
+// stores a link: a file that holds the path it leads to, with the mode of a
+// link. The folder stays empty, or Git for Windows would list its files again
+// below the link.
+const trackLinkToFolder = async (
+  root: string,
+  link: string,
+  folder: string,
+): Promise<void> => {
+  const target = path.join(root, folder);
+  await fs.mkdir(target);
+  await fs.symlink(target, path.join(root, link), "junction");
+  const blob = await git(root, ["hash-object", "-w", "--stdin"], target);
+  await git(root, [
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `${LINK_MODE},${blob.trim()},${link}`,
+  ]);
 };
 
 // A Git repository with the given files, none of them staged, that also
@@ -77,4 +109,5 @@ export {
   git,
   makeFolder,
   makeRepository,
+  trackLinkToFolder,
 };

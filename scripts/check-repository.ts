@@ -43,15 +43,28 @@ const NOT_FOUND = "ENOENT";
 const isGone = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === NOT_FOUND;
 
+// Git stores a symbolic link as the path it leads to, which no tool reads for
+// comments, and lists the files at the other end on their own when it tracks
+// them. Reading through the link would fail on a link to a folder.
+const isLink = async (file: string): Promise<boolean> => {
+  const stats = await fs.lstat(file);
+  return stats.isSymbolicLink();
+};
+
 // Git still lists a file that was deleted and not staged yet. It has nothing
-// left to check, and does not count. A file that is there and cannot be read
-// fails the check: passing it would call a file clean that nobody read.
+// left to check, and does not count, nor does a link. A file that is there
+// and cannot be read fails the check: passing it would call a file clean that
+// nobody read.
 const scanFile = async (
   root: string,
   file: string,
 ): Promise<readonly Suppression[] | undefined> => {
+  const target = path.join(root, file);
   try {
-    const content = await fs.readFile(path.join(root, file), "utf8");
+    if (await isLink(target)) {
+      return undefined;
+    }
+    const content = await fs.readFile(target, "utf8");
     return findSuppressions(file, content);
   } catch (error) {
     if (isGone(error)) {

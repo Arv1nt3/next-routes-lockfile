@@ -5,6 +5,7 @@ import {
   git,
   makeFolder,
   makeRepository,
+  trackLinkToFolder,
 } from "./repository.fixtures.ts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkRepository } from "./check-repository.ts";
@@ -145,6 +146,22 @@ describe("the files checkRepository looks at", () => {
     // What Git printed ends the message, without its line break.
     await expect(refused).rejects.toThrow(/not a git repository.*\S$/u);
     expect(output.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("a symbolic link that Git tracks", () => {
+  it("is passed over, also when it leads to a folder", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/a.ts", text: CLEAN },
+    ]);
+    await trackLinkToFolder(repository.root, "docs-link", "docs");
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toBe(
+      "No suppression comments and no skipped tests in 1 file.\n",
+    );
   });
 });
 
