@@ -16,10 +16,11 @@ body:
       description: >-
         For each route, the line of the `next build` table (with its symbol),
         the line of `next-routes.lock`, and how the route is written: the
-        exports of the page or route file that decide how it renders.
+        exports of the page or route file that decide how it renders. Leave it
+        empty when the command failed before it got to the routes.
       render: text
     validations:
-      required: true
+      required: false
   - type: input
     id: version
     attributes:
