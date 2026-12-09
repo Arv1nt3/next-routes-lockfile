@@ -34,14 +34,15 @@ outputs:
     description: >-
       The exit code of the command: 0 when the routes match the lockfile, 1
       when they differ or there is no lockfile, 2 when the run could not tell,
-      also when the input or the install of the package failed.
+      also when an input is wrong, or the package cannot be installed or does
+      not start.
     value: ${{ steps.check.outputs.exit-code || steps.install.outputs.exit-code }}
 
 runs:
   using: composite
   steps:
-    # A step of its own, which never sees the token: the install could run
-    # code of the package it installs.
+    # A step of its own, which never sees the token: it runs code of the
+    # package it installs.
     - name: Install the command
       id: install
       shell: bash
@@ -87,6 +88,19 @@ runs:
         command="${tool}/node_modules/next-routes-lockfile/dist/bin.js"
         test -f "${command}" ||
           fail "${INPUT_PACKAGE}, which the input package of the action names, installed no command of next-routes-lockfile. Name a version of next-routes-lockfile on npm, or the path of a tarball packed from it, or leave the input out."
+        # A package with a file of the command missing installs as well, and
+        # node exits with 1 on it too. Started here once, the command has to
+        # print the version that its package.json names.
+        manifest="${tool}/node_modules/next-routes-lockfile/package.json"
+        expected="$(node --print "require(process.argv[1]).version" "${manifest}")" || expected=""
+        status=0
+        printed="$(node "${command}" --version)" || status=$?
+        if [ "${status}" -ne 0 ]; then
+          fail "${INPUT_PACKAGE}, which the input package of the action names, installed a command of next-routes-lockfile that does not start: asked for its version, node exited with ${status}. A file of the package is missing or damaged, and a check would stop the same way, with the exit code of routes that differ. Read the error of node above, then pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
+        fi
+        if [ -z "${expected}" ] || [ "${printed}" != "${expected}" ]; then
+          fail "${INPUT_PACKAGE}, which the input package of the action names, installed a command of next-routes-lockfile that prints the version \"${printed}\", while its package.json names \"${expected}\". The package was damaged or changed after it was packed, so the action does not run it. Pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
+        fi
         echo "command=${command}" >> "${GITHUB_OUTPUT}"
     - name: Check the routes
       id: check
