@@ -70,13 +70,14 @@ const writeProject = async (inner: InnerModule): Promise<string> => {
   return projectDir;
 };
 
-// Loads the adapter for a project that has `inner` as its own adapter.
+// Loads the adapter for a project that has `inner` as its own adapter, in a
+// build that runs in the folder of the project.
 const wrapProject = async (inner: InnerModule): Promise<WrappedProject> => {
   const projectDir = await writeProject(inner);
-  const adapter = await loadAdapter(
-    runOf(projectDir, inner.specifier),
-    NOWHERE,
-  );
+  const adapter = await loadAdapter(runOf(projectDir, inner.specifier), {
+    ...NOWHERE,
+    cwd: projectDir,
+  });
   return { adapter, context: contextOf(projectDir), projectDir };
 };
 

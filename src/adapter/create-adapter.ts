@@ -65,7 +65,9 @@ const unwrapDefault = (loaded: unknown): unknown =>
 const isSameFile = (one: string, other: string): boolean =>
   path.relative(one, other) === "";
 
-// A package name is looked up from the app, where the adapter is installed.
+// A package name is looked up from the folder that the build runs in. One run
+// of the command line can build several apps, and each looks up its own
+// adapter: a tool for monorepos runs the build of each app in its folder.
 // A specifier that cannot be found fails the build, as it would without
 // next-routes-lockfile in between.
 //
@@ -147,11 +149,7 @@ const loadAdapter = async (
   const inner =
     specifier === undefined
       ? NO_ADAPTER
-      : await loadInner(
-          specifier,
-          recording?.projectDir ?? place.cwd,
-          place.self,
-        );
+      : await loadInner(specifier, place.cwd, place.self);
   return wrap(inner, recording);
 };
 

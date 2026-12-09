@@ -114,6 +114,21 @@ describe("loadAdapter told to wrap itself", () => {
   });
 });
 
+describe("loadAdapter in the build of another app of the same run", () => {
+  it("runs the adapter of that app, not of the app it records", async () => {
+    expect.hasAssertions();
+
+    const recorded = await writeProject(moduleOf(UNLOADABLE));
+    const other = await writeProject(moduleOf(MARKING_ADAPTER));
+    const adapter = await loadAdapter(runOf(recorded, "./adapter.mjs"), {
+      ...NOWHERE,
+      cwd: other,
+    });
+
+    expect(adapter["name"]).toBe("marking-adapter");
+  });
+});
+
 describe("loadAdapter outside a run, told to wrap an adapter", () => {
   it("runs that adapter, found from the folder of the build, and records nothing", async () => {
     expect.hasAssertions();
