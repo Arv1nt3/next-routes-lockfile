@@ -42,7 +42,7 @@ const commentThrough = async (github: LocalGitHub): Promise<Exchange> => {
   };
   const listed = await Promise.race([github.answerNext(OK, "[]"), ending()]);
   const written = await Promise.race([
-    github.answerNext(CREATED, JSON.stringify({ id: 1 })),
+    github.answerNext(CREATED, JSON.stringify({ body: MARKER, id: 1 })),
     ending(),
   ]);
   return { finished: await run, listed, written };

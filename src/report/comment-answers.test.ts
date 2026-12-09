@@ -1,7 +1,11 @@
 import type { CallGitHub, GitHubAnswer } from "./github-api.js";
 import { WARNING, commentThrough } from "./pull-request.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
-import { fakeGitHub, githubThatLists } from "./comment.fixtures.js";
+import {
+  fakeGitHub,
+  githubThatAnswers,
+  githubThatLists,
+} from "./comment.fixtures.js";
 import { DRIFT_REPORT } from "./report.fixtures.js";
 import { markerOf } from "./comment.js";
 
@@ -11,25 +15,34 @@ interface Answer {
   readonly body: unknown;
 }
 
+const OK = 200;
+const CREATED = 201;
+const MARKER = markerOf("next-routes.lock");
 // The comment of an earlier run, the first on the pull request.
-const OLD = `${markerOf("next-routes.lock")}\nold`;
+const OLD = `${MARKER}\nold`;
 const ELSEWHERE =
   "Run the job again; if this stays, something between the job and GitHub answers in its place.";
 const NOT_WRITTEN = `${WARNING} GitHub answered the comment with something that is not the comment it wrote, so it may not have been written. ${ELSEWHERE}\n`;
+// 2 ** 53, one more than the largest whole number that a JavaScript number
+// holds exactly.
+const UNSAFE_ID = 9_007_199_254_740_992;
+// The first status that says neither yes nor no.
+const MULTIPLE_CHOICES = 300;
+const NOT_A_LIST = `${WARNING} GitHub answered the request for its comments with something that is not a list of comments, so the comment of an earlier run could not be looked for. ${ELSEWHERE}\n`;
 
-// A GitHub with these comments that answers every write with the same body.
+// A GitHub with these comments that changes its answer to every write.
 const answeringWritesWith = (
-  body: unknown,
+  change: Partial<GitHubAnswer>,
   written: readonly string[] = [],
 ): CallGitHub => {
   const github = fakeGitHub(written);
   return async (call): Promise<GitHubAnswer> => {
     const answer = await github.call(call);
-    return call.method === "GET" ? answer : { ...answer, body };
+    return call.method === "GET" ? answer : { ...answer, ...change };
   };
 };
 
-describe("commentOnPullRequest with an answer that GitHub would not send", () => {
+describe("commentOnPullRequest with a list that GitHub would not send", () => {
   it("warns, and adds no comment, when the comments are not a list", async () => {
     expect.hasAssertions();
 
@@ -37,31 +50,108 @@ describe("commentOnPullRequest with an answer that GitHub would not send", () =>
     const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual(["GET"]);
-    expect(recorded.errors()).toBe(
-      `${WARNING} GitHub answered the request for its comments with something that is not a list of comments, so the comment of an earlier run could not be looked for. ${ELSEWHERE}\n`,
-    );
+    expect(recorded.errors()).toBe(NOT_A_LIST);
   });
 
-  it.each<Answer>([{ body: undefined }, { body: {} }, { body: { id: "1" } }])(
-    "warns when a new comment is answered with $body",
-    async ({ body }) => {
-      expect.hasAssertions();
+  it("warns when the comments come with the status of a new comment", async () => {
+    expect.hasAssertions();
 
-      const recorded = await commentThrough(
-        DRIFT_REPORT,
-        answeringWritesWith(body),
-      );
+    const github = fakeGitHub();
+    const call: CallGitHub = async (request) => {
+      const answer = await github.call(request);
+      return { ...answer, status: CREATED };
+    };
+    const recorded = await commentThrough(DRIFT_REPORT, call);
 
-      expect(recorded.errors()).toBe(NOT_WRITTEN);
-    },
-  );
+    expect(recorded.errors()).toBe(NOT_A_LIST);
+  });
 
+  it("writes a new comment over none whose id GitHub would not give", async () => {
+    expect.hasAssertions();
+
+    const github = githubThatLists([
+      { body: OLD, id: -1, user: { type: "Bot" } },
+    ]);
+    const recorded = await commentThrough(DRIFT_REPORT, github.call);
+
+    expect(github.calls.map((call) => call.method)).toStrictEqual([
+      "GET",
+      "POST",
+    ]);
+    expect(recorded.errors()).toBe("");
+  });
+});
+
+describe("commentOnPullRequest with a status that says neither yes nor no", () => {
+  it("says what GitHub answered", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      githubThatAnswers({
+        body: undefined,
+        headers: {},
+        status: MULTIPLE_CHOICES,
+      }),
+    );
+
+    expect(recorded.errors()).toContain(
+      "Could not comment on the pull request. GitHub answered 300.",
+    );
+  });
+});
+
+describe("commentOnPullRequest with a write that GitHub would not answer so", () => {
+  it.each<Answer>([
+    { body: undefined },
+    { body: {} },
+    { body: { body: MARKER, id: "1" } },
+    { body: { body: MARKER, id: -1 } },
+    { body: { body: MARKER, id: 0 } },
+    { body: { body: MARKER, id: 1.5 } },
+    { body: { body: MARKER, id: UNSAFE_ID } },
+    { body: { body: "another comment", id: 1 } },
+  ])("warns when a new comment is answered with $body", async ({ body }) => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringWritesWith({ body }),
+    );
+
+    expect(recorded.errors()).toBe(NOT_WRITTEN);
+  });
+
+  it("warns when a new comment is answered as a change", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringWritesWith({ status: OK }),
+    );
+
+    expect(recorded.errors()).toBe(NOT_WRITTEN);
+  });
+
+  it("warns when a change is answered as a new comment", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringWritesWith({ status: CREATED }, [OLD]),
+    );
+
+    expect(recorded.errors()).toBe(NOT_WRITTEN);
+  });
+});
+
+describe("commentOnPullRequest with the comment written over", () => {
   it("warns when the answer is another comment than the one written over", async () => {
     expect.hasAssertions();
 
     const recorded = await commentThrough(
       DRIFT_REPORT,
-      answeringWritesWith({ id: 2 }, [OLD]),
+      answeringWritesWith({ body: { body: OLD, id: 2 } }, [OLD]),
     );
 
     expect(recorded.errors()).toBe(NOT_WRITTEN);
@@ -72,7 +162,7 @@ describe("commentOnPullRequest with an answer that GitHub would not send", () =>
 
     const recorded = await commentThrough(
       DRIFT_REPORT,
-      answeringWritesWith({ id: 1 }, [OLD]),
+      answeringWritesWith({ body: { body: OLD, id: 1 } }, [OLD]),
     );
 
     expect(recorded.errors()).toBe("");

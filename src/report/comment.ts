@@ -26,8 +26,13 @@ const NOT_WRITTEN =
   "GitHub answered the comment with something that is not the comment it wrote, so it may not have been written. Run the job again; if this stays, something between the job and GitHub answers in its place.";
 const TOO_MANY = `It has more than ${(PAGE_SIZE * LAST_PAGE).toLocaleString("en-US")} comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.`;
 
+// GitHub answers a read and a change with 200, and a new comment with 201.
 const OK = 200;
 const CREATED = 201;
+// The first status that does not say yes.
+const NOT_SUCCESS = 300;
+// GitHub numbers comments from 1 up.
+const FIRST_ID = 1;
 
 // GitHub takes no comment longer than this.
 const COMMENT_ROOM = 65_536;
@@ -51,14 +56,25 @@ const WRITERS: ReadonlySet<unknown> = new Set([
 const markerOf = (file: string): string =>
   `<!-- next-routes-lockfile ${encodeURI(file)} -->`;
 
-// An answer that says no is thrown, so that every way a comment can fail
-// ends in one place.
-const bodyOf = (answer: GitHubAnswer): unknown => {
-  if (answer.status !== OK && answer.status !== CREATED) {
-    throw new Error(refusalOf(answer));
+// Gives what GitHub sent with the status it answers the request with. An
+// answer that says no is thrown, so that every way a comment can fail ends in
+// one place. One that says yes with another status is not from GitHub, and
+// `unexpected` says so.
+const bodyOf = (
+  answer: GitHubAnswer,
+  expected: number,
+  unexpected: string,
+): unknown => {
+  if (answer.status === expected) {
+    return answer.body;
   }
-  return answer.body;
+  throw new Error(answer.status < NOT_SUCCESS ? unexpected : refusalOf(answer));
 };
+
+// The id of a comment as GitHub gives it: a whole number from 1 up, which a
+// JavaScript number holds exactly. Any other would name another comment.
+const isCommentId = (id: unknown): id is number =>
+  Number.isSafeInteger(id) && Number(id) >= FIRST_ID;
 
 // Anyone who can comment can start a comment with the mark. Only a comment
 // of a bot, as the token of a job is, or of someone who may write to the
@@ -70,19 +86,22 @@ const isByWriter = (comment: Readonly<Record<string, unknown>>): boolean => {
   return WRITERS.has(association) || (isRecord(user) && user["type"] === "Bot");
 };
 
-// Gives the id of a comment of an earlier run: one that starts with the mark.
+// Gives the id of a comment that starts with the mark, whoever wrote it.
 const markedIdOf = (comment: unknown, marker: string): number | undefined => {
   if (!isRecord(comment)) {
     return undefined;
   }
   const { body, id } = comment;
-  return typeof body === "string" &&
-    body.startsWith(marker) &&
-    typeof id === "number" &&
-    isByWriter(comment)
+  return typeof body === "string" && body.startsWith(marker) && isCommentId(id)
     ? id
     : undefined;
 };
+
+// Gives the id of the comment of an earlier run.
+const earlierIdOf = (comment: unknown, marker: string): number | undefined =>
+  isRecord(comment) && isByWriter(comment)
+    ? markedIdOf(comment, marker)
+    : undefined;
 
 // Gives one page of the comments on the pull request, as GitHub sent it.
 const commentsOn = async (
@@ -95,7 +114,7 @@ const commentsOn = async (
     token,
     url: `${repository}/issues/${pull}/comments?per_page=${String(PAGE_SIZE)}&page=${String(page)}`,
   });
-  return bodyOf(answer);
+  return bodyOf(answer, OK, NOT_A_LIST);
 };
 
 // Looks for the comment of an earlier run, one page of comments at a time.
@@ -109,7 +128,7 @@ const findComment = async (
     throw new Error(NOT_A_LIST);
   }
   const found = comments
-    .map((comment) => markedIdOf(comment, marker))
+    .map((comment) => earlierIdOf(comment, marker))
     .find((id) => id !== undefined);
   if (found !== undefined || comments.length < PAGE_SIZE) {
     return found;
@@ -121,15 +140,17 @@ const findComment = async (
   return later;
 };
 
-// GitHub answers a write with the comment it wrote: the one it was asked to
-// write over, or a new one.
+// GitHub answers a write with the comment it wrote, which starts with the
+// mark: the one it was asked to write over, or a new one.
 const confirmWritten = (
   answer: GitHubAnswer,
   existing: number | undefined,
+  marker: string,
 ): void => {
-  const comment = bodyOf(answer);
-  const id = isRecord(comment) ? comment["id"] : undefined;
-  if (typeof id !== "number" || (existing !== undefined && id !== existing)) {
+  const expected = existing === undefined ? CREATED : OK;
+  const comment = bodyOf(answer, expected, NOT_WRITTEN);
+  const id = markedIdOf(comment, marker);
+  if (id === undefined || (existing !== undefined && id !== existing)) {
     throw new Error(NOT_WRITTEN);
   }
 };
@@ -147,11 +168,8 @@ const writeComment = async (
   destination: Destination,
 ): Promise<void> => {
   const { pull, repository, token } = destination;
-  const existing = await findComment(
-    destination,
-    markerOf(place.file),
-    FIRST_PAGE,
-  );
+  const marker = markerOf(place.file);
+  const existing = await findComment(destination, marker, FIRST_PAGE);
   if (existing === undefined && report.status === "ok") {
     // Nothing differs, and no earlier comment says otherwise.
     return;
@@ -172,7 +190,7 @@ const writeComment = async (
           url: `${repository}/issues/comments/${String(existing)}`,
         },
   );
-  confirmWritten(answer, existing);
+  confirmWritten(answer, existing, marker);
 };
 
 // Gives what kept the comment from being written, if anything did.
