@@ -287,6 +287,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ needs.guard.outputs.name }}
+          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           TAG: v${{ needs.guard.outputs.version }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
@@ -318,8 +319,10 @@ jobs:
             echo "::error::The tag ${TAG} names the ${type} ${sha} and not a commit, so it is not the release of ${GITHUB_SHA}: this run tested that commit, and npm has its package as ${NAME}@${VERSION}. Ask whoever made the tag what it is for before you change it. When it is no release, move it with git push --force origin ${GITHUB_SHA}:refs/tags/${TAG}, then run this job again."
             exit 1
           fi
+          # Either commit can be the release: a publish from the commit of the
+          # tag can have given npm the same file. The provenance tells which.
           if [ "${sha}" != "${GITHUB_SHA}" ]; then
-            echo "::error::The tag ${TAG} names the commit ${sha}, and this run tested and published ${GITHUB_SHA}. Someone made the tag while the run waited. Remove that tag, then run this job again."
+            echo "::error::The tag ${TAG} names the commit ${sha}, and this run tested ${GITHUB_SHA}, whose package npm has as ${NAME}@${VERSION}. Someone made the tag while the run waited, and this job does not move a tag. Find out which commit is the release before you change anything: the provenance at https://www.npmjs.com/package/${NAME}/v/${VERSION} names the commit that the package was built from, and ${RUNS} shows the run that published it. When that commit is ${GITHUB_SHA}, move the tag with git push --force origin ${GITHUB_SHA}:refs/tags/${TAG}, then run this job again. When it is ${sha}, the tag is right and only the GitHub release is missing: gh release create ${TAG} --verify-tag --title ${TAG} --generate-notes"
             exit 1
           fi
       # The notes are the pull requests merged since the release before,
