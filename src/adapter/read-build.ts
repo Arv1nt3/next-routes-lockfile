@@ -1,7 +1,7 @@
 import type { BuildOutputs, BuildResult } from "../core/build-result.js";
-import { readEdgeRoutes, readHandlerRoutes } from "./build-manifests.js";
+import { readAppRoutes, readEdgeRoutes } from "./build-manifests.js";
 import { findEmptyShells } from "./shells.js";
-import { readRevalidateTimes } from "./prerender-manifest.js";
+import { readPrerendered } from "./prerender-manifest.js";
 
 /** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
 interface BuildContext {
@@ -25,22 +25,23 @@ interface BuildContext {
  */
 const readBuild = async (context: BuildContext): Promise<BuildResult> => {
   const { config, distDir, outputs } = context;
-  const [edgeRoutes, emptyShells, handlerRoutes, revalidateTimes] =
-    await Promise.all([
-      readEdgeRoutes(distDir),
-      findEmptyShells(outputs.prerenders),
-      readHandlerRoutes(distDir),
-      readRevalidateTimes(distDir),
-    ]);
+  const [appRoutes, edgeRoutes, emptyShells, prerendered] = await Promise.all([
+    readAppRoutes(distDir),
+    readEdgeRoutes(distDir),
+    findEmptyShells(outputs.prerenders),
+    readPrerendered(distDir),
+  ]);
   return {
+    appRouterRoutes: appRoutes.routes,
     basePath: config.basePath ?? "",
     distDir,
     edgeRoutes,
     emptyShells,
-    handlerRoutes,
+    handlerRoutes: appRoutes.handlers,
     locales: config.i18n?.locales ?? [],
     outputs,
-    revalidateTimes,
+    renderedPaths: prerendered.paths,
+    revalidateTimes: prerendered.revalidateTimes,
   };
 };
 

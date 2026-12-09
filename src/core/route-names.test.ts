@@ -28,14 +28,14 @@ interface Localized extends Naming {
 
 const LOCALES = ["en", "fr"];
 
+// A build whose manifests name no route and no rendered path.
+const NOTHING_NAMED = (): boolean => false;
+
 describe("routeTestsOf for the App Router", () => {
-  const tests = routeTestsOf([
-    "/",
-    "/blog",
-    "/index",
-    "/feed.rsc",
-    "/feed.rsc.rsc",
-  ]);
+  const tests = routeTestsOf(
+    ["/", "/blog", "/index", "/feed.rsc", "/feed.rsc.rsc"],
+    NOTHING_NAMED,
+  );
   const isAppRoute = tests.app;
 
   it.each([
@@ -73,13 +73,15 @@ describe("routeTestsOf for the App Router", () => {
     expect.hasAssertions();
     expect(isAppRoute("/index.rsc")).toBe(false);
     expect(isAppRoute("/index/index.rsc")).toBe(false);
-    expect(routeTestsOf(["/"]).app("/index.rsc")).toBe(false);
-    expect(routeTestsOf(["/about"]).app("/index.rsc")).toBe(true);
+    expect(routeTestsOf(["/"], NOTHING_NAMED).app("/index.rsc")).toBe(false);
+    expect(routeTestsOf(["/about"], NOTHING_NAMED).app("/index.rsc")).toBe(
+      true,
+    );
   });
 });
 
 describe("routeTestsOf for the Pages Router", () => {
-  const tests = routeTestsOf(["/blog", "/guide", "/books"]);
+  const tests = routeTestsOf(["/blog", "/guide", "/books"], NOTHING_NAMED);
 
   it.each([
     "/blog.rsc",
@@ -148,7 +150,7 @@ describe(pathTestOf, () => {
     ["/about", "/en/about"],
   ])("takes %s rendered as %s for a path", (route, id) => {
     expect.hasAssertions();
-    expect(pathTestOf(route)(id)).toBe(true);
+    expect(pathTestOf(route, NOTHING_NAMED)(id)).toBe(true);
   });
 
   it.each<[string, string]>([
@@ -160,7 +162,7 @@ describe(pathTestOf, () => {
     ["/[lang]/news/[slug]", "/[lang]/news/first"],
   ])("takes %s listed as %s for the route itself", (route, id) => {
     expect.hasAssertions();
-    expect(pathTestOf(route)(id)).toBe(false);
+    expect(pathTestOf(route, NOTHING_NAMED)(id)).toBe(false);
   });
 });
 

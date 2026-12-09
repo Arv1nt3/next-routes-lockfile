@@ -39,12 +39,17 @@ const writeBuildDirectory = async (): Promise<string> => {
       "middleware-manifest.json",
     ),
     writeJson(
-      { "/sitemap.xml/route": "/sitemap.xml" },
+      { "/page": "/", "/sitemap.xml/route": "/sitemap.xml" },
       distDir,
       "app-path-routes-manifest.json",
     ),
     writeJson(
-      { routes: { "/feed.xml": { initialRevalidateSeconds: ONE_HOUR } } },
+      {
+        routes: {
+          "/about": { initialRevalidateSeconds: false },
+          "/feed.xml": { initialRevalidateSeconds: ONE_HOUR },
+        },
+      },
       distDir,
       "prerender-manifest.json",
     ),
@@ -81,6 +86,7 @@ describe(readBuild, () => {
     };
 
     await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+      appRouterRoutes: ["/", "/sitemap.xml"],
       basePath: "/docs",
       distDir,
       edgeRoutes: { "pages/shop/index": "/shop" },
@@ -88,6 +94,7 @@ describe(readBuild, () => {
       handlerRoutes: ["/sitemap.xml"],
       locales: ["en", "fr"],
       outputs,
+      renderedPaths: ["/about", "/feed.xml"],
       revalidateTimes: { "/feed.xml": ONE_HOUR },
     });
   });
@@ -106,6 +113,7 @@ describe("readBuild of a plain build", () => {
     };
 
     await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+      appRouterRoutes: [],
       basePath: "",
       distDir,
       edgeRoutes: {},
@@ -113,6 +121,7 @@ describe("readBuild of a plain build", () => {
       handlerRoutes: [],
       locales: [],
       outputs: NO_OUTPUTS,
+      renderedPaths: [],
       revalidateTimes: {},
     });
   });

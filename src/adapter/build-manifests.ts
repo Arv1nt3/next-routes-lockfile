@@ -1,5 +1,5 @@
+import { isList, isRecord } from "../shared/guards.js";
 import type { EdgeRoutes } from "../core/build-result.js";
-import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
 
@@ -58,24 +58,35 @@ const edgeRoutesOf = (manifest: unknown): EdgeRoutes => {
   return Object.fromEntries(routes);
 };
 
-const handlerRouteOf = ([file, route]: readonly [
-  string,
-  unknown,
-]): readonly string[] =>
-  file.endsWith(HANDLER_FILE) && typeof route === "string" ? [route] : [];
+/** What the routes manifest of the App Router says. */
+interface AppRoutes {
+  /** The routes of the route handlers. */
+  readonly handlers: readonly string[];
+  /** Every route: pages and route handlers. */
+  readonly routes: readonly string[];
+}
 
 /**
- * Picks the routes of the route handlers out of the routes manifest of the
- * App Router, which gives the route of every file under `app`.
+ * Picks the routes out of the routes manifest of the App Router, which gives
+ * the route of every file under `app` that is a page or a route handler.
  * @param manifest - The parsed `app-path-routes-manifest.json` of a build.
- * @returns The routes of the route handlers.
+ * @returns Every route, and the routes of the route handlers among them.
  */
-const handlerRoutesOf = (manifest: unknown): readonly string[] =>
-  isRecord(manifest)
-    ? Object.entries(manifest).flatMap((entry: readonly [string, unknown]) =>
-        handlerRouteOf(entry),
-      )
-    : [];
+const appRoutesOf = (manifest: unknown): AppRoutes => {
+  const handlers: string[] = [];
+  const routes: string[] = [];
+  const entries =
+    isRecord(manifest) && !isList(manifest) ? Object.entries(manifest) : [];
+  for (const [file, route] of entries) {
+    if (typeof route === "string") {
+      routes.push(route);
+    }
+    if (typeof route === "string" && file.endsWith(HANDLER_FILE)) {
+      handlers.push(route);
+    }
+  }
+  return { handlers, routes };
+};
 
 /**
  * Reads the routes of the edge functions of the Pages Router.
@@ -92,16 +103,18 @@ const readEdgeRoutes = async (distDir: string): Promise<EdgeRoutes> =>
   edgeRoutesOf(await readManifest(distDir, EDGE_MANIFEST));
 
 /**
- * Reads the routes of the route handlers of the App Router.
+ * Reads the routes of the App Router.
  *
- * Next.js 16.2 leaves a route handler out of the outputs of an adapter when
- * it is named like a metadata file, such as `/sitemap.xml`, and runs on
- * request. The routes manifest of the build still lists it.
+ * The outputs an adapter receives list a route beside the payloads it is
+ * fetched with, and a route may be named like one of those payloads. Next.js
+ * 16.2 also leaves a route handler out of them when it is named like a
+ * metadata file, such as `/sitemap.xml`, and runs on request. The routes
+ * manifest of the build lists every route by its name.
  * @param distDir - Absolute path of the build directory.
- * @returns The routes of the route handlers. Empty for a build without the
- * manifest, such as an app without an `app` folder.
+ * @returns The routes. Empty for a build without the manifest, such as an
+ * app without an `app` folder.
  */
-const readHandlerRoutes = async (distDir: string): Promise<readonly string[]> =>
-  handlerRoutesOf(await readManifest(distDir, APP_ROUTES_MANIFEST));
+const readAppRoutes = async (distDir: string): Promise<AppRoutes> =>
+  appRoutesOf(await readManifest(distDir, APP_ROUTES_MANIFEST));
 
-export { edgeRoutesOf, handlerRoutesOf, readEdgeRoutes, readHandlerRoutes };
+export { appRoutesOf, edgeRoutesOf, readAppRoutes, readEdgeRoutes };

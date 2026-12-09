@@ -55,16 +55,27 @@ const isPagesRouterRoute = (name: string): boolean =>
  * of the segments of a page, and none of its routes starts with `/_next`, as
  * a folder whose name starts with `_` is not part of a route.
  *
- * A name that ends in `.rsc` is a payload only when the page it belongs to is
- * listed too, because a route handler may have such a name itself. The
- * payload of the home page is `/index.rsc`, and that of a page at `/index` is
- * `/index/index.rsc`.
+ * A route of the App Router may be named like a payload too, as
+ * `app/guide.rsc` is, and a value may make a path look like one, as `one.rsc`
+ * makes `/chapters/one.rsc`. The manifests of the build list every route and
+ * every rendered path by its name, and a name on that list is never taken
+ * for a payload. Otherwise a name that ends in `.rsc` is a payload only when
+ * the page it belongs to is listed too. The payload of the home page is
+ * `/index.rsc`, and that of a page at `/index` is `/index/index.rsc`.
  * @param names - Every name the build lists, without the `basePath`.
+ * @param isNamedRoute - Tells a name that the manifests of the build give a
+ *   route or a rendered path.
  * @returns The test of each router, which takes the name of an output.
  */
-const routeTestsOf = (names: readonly string[]): RouteTests => {
+const routeTestsOf = (
+  names: readonly string[],
+  isNamedRoute: (name: string) => boolean,
+): RouteTests => {
   const listed = new Set(names);
   const app = (name: string): boolean => {
+    if (isNamedRoute(name)) {
+      return true;
+    }
     if (!isPagesRouterRoute(name) || SEGMENT_PAYLOAD.test(name)) {
       return false;
     }
@@ -106,15 +117,24 @@ const hasDynamicSegment = (route: string): boolean =>
  * `/blog/a` for `/blog/[slug]`. The other entries still hold a segment as the
  * route writes it: the route's own entry, the same with a locale in front,
  * and a shell that knows only some of the values, such as `/en/news/[slug]`
- * for `/[lang]/news/[slug]`.
+ * for `/[lang]/news/[slug]`. A value may look like a segment of the route,
+ * as `[group]` does in `/catalog/first/[group]` for `/catalog/[group]/[id]`,
+ * so a path that the prerender manifest lists is a path whatever it holds.
  * @param route - A route with dynamic segments.
+ * @param isRendered - Tells a path that the prerender manifest lists.
  * @returns The test, which takes the id of a prerender of that route.
  */
-const pathTestOf = (route: string): ((id: string) => boolean) => {
+const pathTestOf = (
+  route: string,
+  isRendered: (id: string) => boolean,
+): ((id: string) => boolean) => {
   const open = route
     .split(SEPARATOR)
     .filter((segment) => isDynamicSegment(segment));
   return (id) => {
+    if (isRendered(id)) {
+      return true;
+    }
     const segments = new Set(id.split(SEPARATOR));
     return !open.some((segment) => segments.has(segment));
   };

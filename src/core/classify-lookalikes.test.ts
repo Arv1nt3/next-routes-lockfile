@@ -4,10 +4,12 @@ import {
   every,
   functionsOf,
   pagesOf,
+  placeholderOf,
   prerenderOf,
   routeOf,
   spanOf,
   staticFileOf,
+  withFacts,
 } from "./classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import { classifyRoutes } from "./classify.js";
@@ -15,7 +17,97 @@ import { classifyRoutes } from "./classify.js";
 vi.setConfig({ testTimeout: 1000 });
 
 const ONE_MINUTE = 60;
+const NINETY_SECONDS = 90;
+const TWO_MINUTES = 120;
 const TWO_PATHS = 2;
+
+// Names that the manifests of the build give a route or a rendered path,
+// although they look like the payloads Next.js lists beside another route, or
+// like a dynamic segment. Each comes from a real build of Next.js 16.4.6.
+describe("classifyRoutes names that the manifests give", () => {
+  it("keeps an App Router page named like the payload of a Pages Router page", () => {
+    expect.hasAssertions();
+
+    const route = "/guide.rsc";
+    const build = buildOf({
+      appPages: functionsOf(route),
+      prerenders: [
+        prerenderOf(route, every(NINETY_SECONDS)),
+        prerenderOf(`${route}.rsc`, every(NINETY_SECONDS), route),
+      ],
+      staticFiles: [staticFileOf("/guide", "server", "pages", "guide.html")],
+    });
+    const facts = { appRouterRoutes: [route], renderedPaths: [route] };
+
+    expect(classifyRoutes(withFacts(build, facts))).toStrictEqual([
+      routeOf("/guide", "static"),
+      routeOf(route, "isr", { revalidate: spanOf(NINETY_SECONDS) }),
+    ]);
+  });
+
+  it("keeps an App Router page named like the payload of a segment", () => {
+    expect.hasAssertions();
+
+    const route = "/manual.segments/reference.segment.rsc";
+    const build = buildOf({ appPages: functionsOf(route) });
+
+    expect(
+      classifyRoutes(withFacts(build, { appRouterRoutes: [route] })),
+    ).toStrictEqual([routeOf(route, "dynamic")]);
+  });
+});
+
+describe("classifyRoutes paths that the prerender manifest gives", () => {
+  it("counts a path named like the payload of another path once", () => {
+    expect.hasAssertions();
+
+    const route = "/chapters/[slug]";
+    const twoMinutes = every(TWO_MINUTES);
+    const build = buildOf({
+      appPages: functionsOf(route),
+      prerenders: [
+        prerenderOf("/chapters/one", twoMinutes, route),
+        prerenderOf("/chapters/one.rsc", twoMinutes, route),
+        prerenderOf("/chapters/one.rsc", twoMinutes, route),
+        prerenderOf("/chapters/one.rsc.rsc", twoMinutes, route),
+        placeholderOf(route),
+      ],
+    });
+    const facts = { renderedPaths: ["/chapters/one", "/chapters/one.rsc"] };
+
+    expect(classifyRoutes(withFacts(build, facts))).toStrictEqual([
+      routeOf(route, "isr", {
+        paths: TWO_PATHS,
+        revalidate: spanOf(TWO_MINUTES),
+      }),
+    ]);
+  });
+
+  it("counts a path whose value is written like a dynamic segment", () => {
+    expect.hasAssertions();
+
+    const route = "/catalog/[group]/[id]";
+    const minute = every(ONE_MINUTE);
+    const paths = ["/catalog/first/[group]", "/catalog/first/second"];
+    const build = buildOf({
+      pages: pagesOf(route),
+      prerenders: [
+        ...paths.map((id) => prerenderOf(id, minute, route)),
+        prerenderOf("/_next/data/build-id/catalog/first/[group].json", minute),
+        placeholderOf(route),
+      ],
+    });
+
+    expect(
+      classifyRoutes(withFacts(build, { renderedPaths: paths })),
+    ).toStrictEqual([
+      routeOf(route, "isr", {
+        paths: TWO_PATHS,
+        revalidate: spanOf(ONE_MINUTE),
+      }),
+    ]);
+  });
+});
 
 // Names that only look like the payloads or the dynamic segments of another
 // route. Each comes from a real build in which Next.js listed the route in

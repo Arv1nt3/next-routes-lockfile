@@ -89,9 +89,12 @@ const modeOf = (
   return revalidate === undefined ? "static" : "isr";
 };
 
+// A path is counted once, also when Next.js lists two entries under its name:
+// with the values `one` and `one.rsc`, the payload of `/chapters/one` and the
+// path `/chapters/one.rsc` have the same name.
 const countPaths = (evidence: Evidence): number | undefined =>
   evidence.prerenders.length > 0 && hasDynamicSegment(evidence.route)
-    ? evidence.paths.length
+    ? new Set(evidence.paths.map(({ id }) => id)).size
     : undefined;
 
 const classify = (evidence: Evidence, build: BuildResult): Route => {
@@ -104,12 +107,15 @@ const classify = (evidence: Evidence, build: BuildResult): Route => {
   };
 };
 
+// What a build lists for one route.
+type Listed = Pick<Evidence, "prerenders" | "router">;
+
 const evidenceOf = (
   route: string,
-  prerenders: readonly PrerenderOutput[],
-  router: Router | undefined,
+  { prerenders, router }: Listed,
+  isRendered: (id: string) => boolean,
 ): Evidence => {
-  const isPath = pathTestOf(route);
+  const isPath = pathTestOf(route, isRendered);
   return {
     paths: prerenders.filter((prerender) => isPath(prerender.id)),
     prerenders,
@@ -133,6 +139,7 @@ const classifyRoutes = (build: BuildResult): readonly Route[] => {
     ...prerenders.keys(),
     ...files.keys(),
   ]);
+  const rendered = new Set(build.renderedPaths);
   return [...routes]
     .filter((route) =>
       isPublicRoute(route, routers.get(route) ?? files.get(route)),
@@ -140,7 +147,14 @@ const classifyRoutes = (build: BuildResult): readonly Route[] => {
     .toSorted()
     .map((route) =>
       classify(
-        evidenceOf(route, prerenders.get(route) ?? [], routers.get(route)),
+        evidenceOf(
+          route,
+          {
+            prerenders: prerenders.get(route) ?? [],
+            router: routers.get(route),
+          },
+          (id) => rendered.has(id),
+        ),
         build,
       ),
     );

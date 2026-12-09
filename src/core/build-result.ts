@@ -74,6 +74,13 @@ type EdgeRoutes = Readonly<Record<string, string>>;
 
 /** One `next build`, as far as classification needs it. */
 interface BuildResult {
+  /**
+   * Every route of the App Router, pages and route handlers alike, from the
+   * routes manifest of the build. A route may be named like a payload that
+   * Next.js lists beside another route, as `/guide.rsc` is; only this list
+   * tells them apart.
+   */
+  readonly appRouterRoutes: readonly string[];
   /** The `basePath` of the config; empty without one. */
   readonly basePath: string;
   /** Absolute path of the build directory: `.next`, or the configured `distDir`. */
@@ -100,6 +107,14 @@ interface BuildResult {
   /** Locales of the Pages Router i18n config; empty without one. */
   readonly locales: readonly string[];
   readonly outputs: BuildOutputs;
+  /**
+   * Every path that Next.js rendered at build time, from the prerender
+   * manifest of the build. A value may make a path look like a payload or
+   * like a route with dynamic segments, as `one.rsc` makes
+   * `/chapters/one.rsc` and `[group]` makes `/catalog/first/[group]`; only
+   * this list tells a path from the other entries Next.js lists.
+   */
+  readonly renderedPaths: readonly string[];
   /**
    * From the prerender manifest of the build. Read where the outputs do not
    * say how often something is rendered again: for a route that is a plain

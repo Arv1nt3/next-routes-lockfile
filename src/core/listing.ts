@@ -49,7 +49,8 @@ const listedNames = (build: BuildResult): string[] => {
   ];
 };
 
-const appRouterRoutes = (build: BuildResult, isRoute: RouteTest): string[] =>
+// The routes that a function of the App Router serves.
+const appFunctionRoutes = (build: BuildResult, isRoute: RouteTest): string[] =>
   [...build.outputs.appPages, ...build.outputs.appRoutes]
     .map((output) => nameOf(output, build))
     .filter((name) => isRoute(name));
@@ -144,7 +145,7 @@ const prerendersByRoute = (
   routeOfPage: (id: string) => string,
   tests: RouteTests,
 ): Map<string, PrerenderOutput[]> => {
-  const appRoutes = new Set(appRouterRoutes(build, tests.app));
+  const appRoutes = new Set(appFunctionRoutes(build, tests.app));
   const appFunctions = new Set(
     [...build.outputs.appPages, ...build.outputs.appRoutes].map(({ id }) => id),
   );
@@ -181,7 +182,8 @@ const handlersWithFunction = (
  * @returns What the build lists, by route.
  */
 const listingOf = (build: BuildResult): Listing => {
-  const tests = routeTestsOf(listedNames(build));
+  const named = new Set([...build.appRouterRoutes, ...build.renderedPaths]);
+  const tests = routeTestsOf(listedNames(build), (name) => named.has(name));
   const pages = pagesRouterRoutes(build, tests.pages);
   const prerenders = prerendersByRoute(
     build,
@@ -190,7 +192,7 @@ const listingOf = (build: BuildResult): Listing => {
   );
   const files = routesOfStaticFiles(build, tests);
   const appRoutes = [
-    ...appRouterRoutes(build, tests.app),
+    ...appFunctionRoutes(build, tests.app),
     ...handlersWithFunction(build, (route) => files.has(route)),
   ];
   const served: readonly Served[] = [
