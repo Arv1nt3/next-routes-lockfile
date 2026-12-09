@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCli } from "./harness.ts";
+import { expectOutcome, runCli } from "./harness.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -22,12 +22,14 @@ describe("check against the committed lockfile of a fixture", () => {
 
     const run = await runCli(["check", "--dir", `fixtures/${fixture}`]);
 
-    // The output comes first: when the routes differ, it says how.
-    expect(run.stdout).toBe(
-      `✓ fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
-    );
+    // When the routes differ, the report says how. When the build fails, what
+    // it printed on stderr says why.
+    expectOutcome(run, {
+      code: 0,
+      stdout: `✓ fixtures/${fixture}/next-routes.lock matches this build (${String(routes)} routes).\n`,
+    });
+
     // What the build prints goes to stderr, where a person still sees it.
     expect(run.stderr).toContain("▲ Next.js");
-    expect(run.code).toBe(0);
   });
 });

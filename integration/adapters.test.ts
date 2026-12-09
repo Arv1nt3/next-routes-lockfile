@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fixtureDir, runCli } from "./harness.ts";
+import { expectOutcome, fixtureDir, runCli } from "./harness.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -42,9 +42,12 @@ describe("an app whose next.config wraps its adapter", () => {
         { environment: { FIXTURE_CONFIG: config } },
       );
 
-      expect(run.stdout).toBe(
-        "✓ fixtures/existing-adapter/next-routes.lock matches this build (2 routes).\n",
-      );
+      expectOutcome(run, {
+        code: 0,
+        stdout:
+          "✓ fixtures/existing-adapter/next-routes.lock matches this build (2 routes).\n",
+      });
+
       await expect(readAdapterReport(distDir)).resolves.toMatchObject({
         poweredByHeader: false,
       });
@@ -62,9 +65,12 @@ describe("an app whose adapter is not wrapped in next.config", () => {
       environment: { NEXT_ADAPTER_PATH: ADAPTER },
     });
 
-    expect(run.stdout).toBe(
-      "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (4 routes).\n",
-    );
+    expectOutcome(run, {
+      code: 0,
+      stdout:
+        "✓ fixtures/custom-dist-dir/next-routes.lock matches this build (4 routes).\n",
+    });
+
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
       poweredByHeader: false,
     });

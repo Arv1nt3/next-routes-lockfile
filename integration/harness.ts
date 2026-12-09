@@ -1,3 +1,5 @@
+import { expect } from "vitest";
+import { isDeepStrictEqual } from "node:util";
 import { once } from "node:events";
 import path from "node:path";
 import process from "node:process";
@@ -77,19 +79,65 @@ const runCli = async (
   return run;
 };
 
+/** How a run ended, and the report it printed. */
+interface Outcome {
+  readonly code: unknown;
+  readonly stdout: string;
+}
+
+/**
+ * Compares what a test reads of a run with what it expects. When they differ,
+ * the failure shows what the run printed on stderr as well, which is where a
+ * build says why it failed.
+ * @param run - A finished run.
+ * @param said - What the test reads of it.
+ * @param expected - What the test expects to read.
+ */
+const expectRun = <Said extends object>(
+  run: Run,
+  said: Said,
+  expected: Said,
+): void => {
+  const stderr = isDeepStrictEqual(said, expected) ? "" : run.stderr;
+
+  expect({ ...said, stderr }).toStrictEqual({ ...expected, stderr: "" });
+};
+
+/**
+ * Checks the exit code and the report of a run together, and shows its stderr
+ * when either differs.
+ * @param run - A finished run.
+ * @param expected - How it should have ended.
+ */
+const expectOutcome = (run: Run, expected: Outcome): void => {
+  expectRun(run, { code: run.code, stdout: run.stdout }, expected);
+};
+
 /**
  * Asks which Next.js the fixtures are built with. CI builds them with every
  * release since the oldest supported one, and a few of those have failures of
  * their own.
  * @returns Its version, such as `16.4.6`.
+ * @throws {Error} When Node.js cannot read it, with what Node.js printed.
  */
 const nextVersion = async (): Promise<string> => {
   const run = await runNode([
     "--print",
     "require('next/package.json').version",
   ]);
+  if (run.code !== 0) {
+    throw new Error(`Could not read the version of Next.js:\n${run.stderr}`);
+  }
   return run.stdout.trim();
 };
 
-export { REPOSITORY, fixtureDir, nextVersion, runCli, runNode };
+export {
+  REPOSITORY,
+  expectOutcome,
+  expectRun,
+  fixtureDir,
+  nextVersion,
+  runCli,
+  runNode,
+};
 export type { Run };

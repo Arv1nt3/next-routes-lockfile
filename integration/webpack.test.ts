@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCli } from "./harness.ts";
+import { expectOutcome, runCli } from "./harness.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -37,10 +37,11 @@ describe("check of a build made with webpack", () => {
       "--webpack",
     ]);
 
-    expect(run.stdout).toBe(
-      `✓ ${dir}/next-routes.lock matches this build (${String(routes)} routes).\n`,
-    );
+    expectOutcome(run, {
+      code: 0,
+      stdout: `✓ ${dir}/next-routes.lock matches this build (${String(routes)} routes).\n`,
+    });
+
     expect(run.stderr).toContain("(webpack)");
-    expect(run.code).toBe(0);
   });
 });

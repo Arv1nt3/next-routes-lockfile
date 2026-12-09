@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fixtureDir, nextVersion, runCli } from "./harness.ts";
+import { expectRun, fixtureDir, nextVersion, runCli } from "./harness.ts";
 import type { Run } from "./harness.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -49,7 +49,7 @@ describe("an app in a folder of a larger repository", () => {
       nextVersion(),
     ]);
 
-    expect(saidBy(run)).toStrictEqual(expectedOf(version));
+    expectRun(run, saidBy(run), expectedOf(version));
   });
 
   it("is built with the command of the repository, given after --", async () => {
@@ -68,6 +68,6 @@ describe("an app in a folder of a larger repository", () => {
       nextVersion(),
     ]);
 
-    expect(saidBy(run)).toStrictEqual(expectedOf(version));
+    expectRun(run, saidBy(run), expectedOf(version));
   });
 });
