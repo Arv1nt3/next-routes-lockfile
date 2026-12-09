@@ -37,6 +37,7 @@ const SNAPSHOT_NAME = "snapshot.lock";
 // what it names itself.
 const NOWHERE: Place = {
   cwd: path.resolve("nowhere"),
+  loaded: [],
   self: path.resolve("nowhere", "adapter.js"),
 };
 

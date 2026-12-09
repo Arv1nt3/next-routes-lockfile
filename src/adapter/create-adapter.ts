@@ -28,6 +28,11 @@ interface Adapter {
 interface Place {
   /** The folder that the build runs in. */
   readonly cwd: string;
+  /**
+   * The files of the CommonJS modules loaded so far in the process, among
+   * them the module of Next.js that imports this adapter.
+   */
+  readonly loaded: readonly string[];
   /** The absolute path of the module of this adapter. */
   readonly self: string;
 }
@@ -37,6 +42,8 @@ type Hook = (...parameters: readonly unknown[]) => unknown;
 const ADAPTER_NAME = "next-routes-lockfile";
 // Stands in for the wrapped adapter when there is none.
 const NO_ADAPTER: object = {};
+// The module of Next.js that imports an adapter when it reads the config.
+const NEXT_CONFIG_MODULE = ["next", "dist", "server", "config.js"];
 
 // One run of the command line asks the adapter for the routes of one app.
 const recordingOf = (environment: Environment): Recording | undefined => {
@@ -67,23 +74,29 @@ const unwrapDefault = (loaded: unknown): unknown =>
 const isSameFile = (one: string, other: string): boolean =>
   path.relative(one, other) === "";
 
-// A package name is looked up from the folder that the build runs in. One run
-// of the command line can build several apps, and each looks up its own
-// adapter: a tool for monorepos runs the build of each app in its folder.
+const isNextConfigModule = (file: string): boolean =>
+  file.endsWith(path.join(path.sep, ...NEXT_CONFIG_MODULE));
+
+// Next.js looks an adapter up with `require.resolve` in its own modules, so a
+// package name finds the copy installed beside the Next.js that runs the
+// build, whatever folder the build runs in: in a monorepo the root may hold
+// another copy. The wrapped adapter is looked up from the same module. Each
+// build of a run that builds several apps loads its own Next.js and finds its
+// own adapter. Without that module, which a build always loads, the folder
+// of the build stands in for it.
+const lookupBaseOf = ({ cwd, loaded }: Place): string =>
+  loaded.find((file) => isNextConfigModule(file)) ??
+  path.join(cwd, "package.json");
+
 // A specifier that cannot be found fails the build, as it would without
 // next-routes-lockfile in between.
 //
 // This adapter is never the one it wraps. A module that imports itself while
 // it loads waits for itself, and Node.js then ends the build without an error
 // and without having built anything.
-const loadInner = async (
-  specifier: string,
-  from: string,
-  self: string,
-): Promise<object> => {
-  const fromProject = createRequire(path.join(from, "package.json"));
-  const file = fromProject.resolve(specifier);
-  if (isSameFile(file, self)) {
+const loadInner = async (specifier: string, place: Place): Promise<object> => {
+  const file = createRequire(lookupBaseOf(place)).resolve(specifier);
+  if (isSameFile(file, place.self)) {
     return NO_ADAPTER;
   }
   const adapter = unwrapDefault(await import(pathToFileURL(file).href));
@@ -149,9 +162,7 @@ const loadAdapter = async (
   const recording = recordingOf(environment);
   const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
   const inner =
-    specifier === undefined
-      ? NO_ADAPTER
-      : await loadInner(specifier, place.cwd, place.self);
+    specifier === undefined ? NO_ADAPTER : await loadInner(specifier, place);
   return wrap(inner, recording);
 };
 
