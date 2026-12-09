@@ -171,3 +171,23 @@ describe("acceptCommandOf on Windows, for words that double quotes change", () =
     },
   );
 });
+
+// PowerShell takes the typographic quotes of text copied from a document for
+// its own: the single ones for `'`, the double ones for `"`.
+describe("acceptCommandOf on Windows, for words with typographic quotes", () => {
+  it.each<Typed>([
+    { typed: "'Director’’s $5'", word: "Director’s $5" },
+    { typed: '"‘quoted’"', word: "‘quoted’" },
+    { typed: '"‚low‛"', word: "‚low‛" },
+    { typed: "'the “blue” shop'", word: "the “blue” shop" },
+    { typed: "'„low”'", word: "„low”" },
+  ])("writes $word so that PowerShell reads it back", ({ typed, word }) => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, build: ["node", word] };
+
+    expect(acceptCommandOf(request, WINDOWS)).toBe(
+      `npx next-routes-lockfile update "--" node ${typed}`,
+    );
+  });
+});

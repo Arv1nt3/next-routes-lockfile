@@ -16,10 +16,14 @@ const CMD_SPECIAL = /[!"%&()<>^|]/gu;
 // takes a bare `--` away before a script such as `npx.ps1` gets it.
 const PLAIN_TYPED_WINDOWS_WORD = /^(?!--$)[\w+./:-]+$/u;
 // What one of `sh`, PowerShell and `cmd.exe` acts on inside double quotes:
-// `$` and the backtick in the first two, `%`, `!` and `^` in `cmd.exe`. A
-// backslash in front of another one, or in front of the closing quote,
-// escapes it in `sh` or for the program.
-const UNEVEN_IN_DOUBLE_QUOTES = /["$`%!^]|\\\\|\\$/u;
+// `$` and the backtick in the first two, `%`, `!` and `^` in `cmd.exe`, and
+// the typographic double quotes that PowerShell takes for `"`. A backslash in
+// front of another one, or in front of the closing quote, escapes it in `sh`
+// or for the program.
+const UNEVEN_IN_DOUBLE_QUOTES = /["“”„$`%!^]|\\\\|\\$/u;
+// The characters that PowerShell takes for a single quote: the ASCII one and
+// the typographic ones, which text copied from a document holds.
+const POWERSHELL_SINGLE_QUOTES = /['‘’‚‛]/gu;
 const LINE_BREAK = /[\n\r]/u;
 
 /**
@@ -35,9 +39,9 @@ const quoteWord = (word: string): string =>
     : `'${word.replaceAll(SINGLE_QUOTE, QUOTED_SINGLE_QUOTE)}'`;
 
 // PowerShell reads everything in single quotes as it is, and a single quote
-// in them is written twice.
+// in them, of any of its kinds, is written twice.
 const quotePowerShellWord = (word: string): string =>
-  `'${word.replaceAll(SINGLE_QUOTE, SINGLE_QUOTE + SINGLE_QUOTE)}'`;
+  `'${word.replaceAll(POWERSHELL_SINGLE_QUOTES, "$&$&")}'`;
 
 /**
  * Writes a word for a person to type into a shell of a platform.
