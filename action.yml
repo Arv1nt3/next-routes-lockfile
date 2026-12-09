@@ -99,6 +99,10 @@ runs:
         # Only a run that comments gets the token, and the command does not
         # hand it on to the build of the app, which it starts.
         NEXT_ROUTES_LOCKFILE_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
+        # No package manager starts the command here, so its reports name npx
+        # in the command that accepts a change, even when the job sets this
+        # variable for every step.
+        npm_config_user_agent: ""
       run: |
         arguments=(check)
         # One word with =, so that a folder that starts with a dash is read
