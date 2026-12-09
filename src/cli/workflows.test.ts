@@ -107,12 +107,21 @@ const SETUP_NODE_MENTION = /actions\/setup-node@/gu;
 const mentionsOf = (workflow: string): number =>
   workflow.match(SETUP_NODE_MENTION)?.length ?? 0;
 
+// The keys of a block are its lines indented as far as its first line. A
+// line indented deeper is part of the value of a key above it, such as a
+// block of text, and sets nothing.
+const keysOf = (block: string): string[] => {
+  const lines = block.split("\n").filter((line) => line.trim() !== "");
+  const column = indentOf(lines[0] ?? "");
+  return lines.filter((line) => indentOf(line) === column);
+};
+
 // Left on, setup-node asks the npm that comes with Node.js for its cache
 // folder, and that npm fails here: package.json allows only the npm it names.
 // The action reads its inputs under `with`, not under `env`.
-const CACHE_OFF = /^ +package-manager-cache: (?:false|"false"|'false')$/mu;
+const CACHE_OFF = /^ +package-manager-cache: (?:false|"false"|'false')$/u;
 const leavesCacheOff = (step: Step): boolean =>
-  CACHE_OFF.test(blockOf(step, "with"));
+  keysOf(blockOf(step, "with")).some((line) => CACHE_OFF.test(line));
 
 // Steps that use setup-node: one names the action first, one its name, one
 // quotes it.
@@ -173,8 +182,24 @@ describe("a setup-node step", () => {
       step: stepOf("        with:", "          package-manager-cache: 'false'"),
     },
     {
+      off: true,
+      step: stepOf(
+        "        with:",
+        "          node-version: 26",
+        "          package-manager-cache: false",
+      ),
+    },
+    {
       off: false,
       step: stepOf("        with:", "          package-manager-cache: true"),
+    },
+    {
+      off: false,
+      step: stepOf(
+        "        with:",
+        "          cache-dependency-path: |",
+        "            package-manager-cache: false",
+      ),
     },
     {
       off: false,
