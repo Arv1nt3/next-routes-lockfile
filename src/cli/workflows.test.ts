@@ -47,6 +47,26 @@ const stepAt = (lines: readonly string[], start: number): Step => {
   };
 };
 
+// The key of a step that names its action, first in the step or not.
+const USES = /^ *(?:- )?uses: (?<action>[^@\s]+)@/u;
+const DASH = /^ *- /u;
+const DASH_WIDTH = 2;
+
+// The line that starts the step a key belongs to: the key's own line when it
+// has the dash, else the nearest line above whose dash stands just left of
+// the key.
+const stepStartOf = (lines: readonly string[], index: number): number => {
+  const line = lines[index] ?? "";
+  if (DASH.test(line)) {
+    return index;
+  }
+  const dash = indentOf(line) - DASH_WIDTH;
+  return lines.findLastIndex(
+    (other, above) =>
+      above < index && DASH.test(other) && indentOf(other) === dash,
+  );
+};
+
 /**
  * The steps of a workflow that use an action, at any version.
  * @param workflow - The text of the workflow.
@@ -55,11 +75,43 @@ const stepAt = (lines: readonly string[], start: number): Step => {
  */
 const stepsUsing = (workflow: string, action: string): Step[] => {
   const lines = workflow.split("\n");
-  const marker = `- uses: ${action}@`;
   return lines.flatMap((line, index) =>
-    line.trimStart().startsWith(marker) ? [stepAt(lines, index)] : [],
+    USES.exec(line)?.groups?.["action"] === action
+      ? [stepAt(lines, stepStartOf(lines, index))]
+      : [],
   );
 };
+
+// Two steps that use setup-node: one names the action first, one its name.
+const USES_FIRST = [
+  "      - uses: actions/setup-node@abc # v7",
+  "        with:",
+  "          node-version: 26",
+];
+const NAME_FIRST = [
+  "      - name: Set up Node.js",
+  "        uses: actions/setup-node@abc # v7",
+];
+const SETUP_WORKFLOW = [
+  "    steps:",
+  ...USES_FIRST,
+  ...NAME_FIRST,
+  "      - uses: actions/checkout@abc # v7",
+  "      - run: npm ci",
+].join("\n");
+const USES_FIRST_LINE = 2;
+const NAME_FIRST_LINE = 5;
+
+describe("the steps of a workflow that use an action", () => {
+  it("are found whichever key comes first in the step", () => {
+    expect.hasAssertions();
+
+    expect(stepsUsing(SETUP_WORKFLOW, "actions/setup-node")).toStrictEqual([
+      { line: USES_FIRST_LINE, text: USES_FIRST.join("\n") },
+      { line: NAME_FIRST_LINE, text: NAME_FIRST.join("\n") },
+    ]);
+  });
+});
 
 // Left on, setup-node asks the npm that comes with Node.js for its cache
 // folder, and that npm fails here: package.json allows only the npm it names.

@@ -8,6 +8,21 @@ vi.setConfig({ testTimeout: 5000 });
 // Named in package.json, and in the job of CI that runs the package on it.
 const OLDEST_NODE = "22.12.0";
 
+// A released version of the package (`next-routes-lockfile@0.1.0`) or of the
+// action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone).
+const MENTION = /(?:next-routes-lockfile@v?|`@v)\d+\.\d+\.\d+/gu;
+const BEFORE_VERSION = /^.*@v?/u;
+
+const versionsNamedIn = async (file: string): Promise<string[]> => {
+  const text = await fs.readFile(
+    path.resolve(import.meta.dirname, "../..", file),
+    "utf8",
+  );
+  return (text.match(MENTION) ?? []).map((mention) =>
+    mention.replace(BEFORE_VERSION, ""),
+  );
+};
+
 describe("the version", () => {
   it("is the version of the package", async () => {
     expect.hasAssertions();
@@ -62,5 +77,18 @@ describe("the version", () => {
     await expect(fs.readFile(readmeFile, "utf8")).resolves.toContain(
       `\n      - uses: Arv1nt3/next-routes-lockfile@v${VERSION}\n`,
     );
+  });
+});
+
+describe("the versions that the README and the action name", () => {
+  it("are all the version of the package", async () => {
+    expect.hasAssertions();
+
+    const named = await Promise.all([
+      versionsNamedIn("README.md"),
+      versionsNamedIn("action.yml"),
+    ]);
+
+    expect(new Set(named.flat())).toStrictEqual(new Set([VERSION]));
   });
 });
