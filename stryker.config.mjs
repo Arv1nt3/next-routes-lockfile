@@ -4,10 +4,11 @@ const FULL_SCORE = 100;
 const config = {
   // The report lists the mutants; the tests that ran against them add nothing.
   clearTextReporter: { logTests: false },
-  // Every folder of `src`, so a module or a folder that is added is covered
-  // from its first day. The entry files beside the folders only start things.
+  // Every folder of `src` at any depth, so a module or a folder that is added
+  // is covered from its first day. The entry files beside the folders only
+  // start things.
   mutate: [
-    "src/*/*.{ts,mts,cts}",
+    "src/*/**/*.{ts,mts,cts}",
     "!src/**/*.test.{ts,mts,cts}",
     "!src/**/*.fixtures.{ts,mts,cts}",
   ],
