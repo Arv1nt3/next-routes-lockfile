@@ -286,7 +286,9 @@ jobs:
       - name: Create the tag
         env:
           GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.guard.outputs.name }}
           TAG: v${{ needs.guard.outputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
         run: |
           if gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
             exit 0
@@ -302,13 +304,22 @@ jobs:
             fi
             exit 1
           fi
-          read -r type commit <<< "${object}"
-          # An annotated tag points at a tag object, which names the commit.
-          if [ "${type}" = "tag" ]; then
-            commit="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${commit}" --jq '.object.sha')"
+          read -r type sha <<< "${object}"
+          # An annotated tag points at a tag object, which names the commit or
+          # another tag object.
+          while [ "${type}" = "tag" ]; do
+            if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.type + " " + .object.sha')"; then
+              echo "::error::GitHub could not read the tag object ${sha} of the tag ${TAG}, so the job cannot tell which commit the tag names. Run this job again; if it fails the same way, read the error above."
+              exit 1
+            fi
+            read -r type sha <<< "${object}"
+          done
+          if [ "${type}" != "commit" ]; then
+            echo "::error::The tag ${TAG} names the ${type} ${sha} and not a commit, so it is not the release of ${GITHUB_SHA}: this run tested that commit, and npm has its package as ${NAME}@${VERSION}. Ask whoever made the tag what it is for before you change it. When it is no release, move it with git push --force origin ${GITHUB_SHA}:refs/tags/${TAG}, then run this job again."
+            exit 1
           fi
-          if [ "${commit}" != "${GITHUB_SHA}" ]; then
-            echo "::error::The tag ${TAG} names the commit ${commit}, and this run tested and published ${GITHUB_SHA}. Someone made the tag while the run waited. Remove that tag, then run this job again."
+          if [ "${sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::The tag ${TAG} names the commit ${sha}, and this run tested and published ${GITHUB_SHA}. Someone made the tag while the run waited. Remove that tag, then run this job again."
             exit 1
           fi
       # The notes are the pull requests merged since the release before,
