@@ -48,19 +48,26 @@ const STANDALONE_RELEASE: Release = { major: 16, minor: 3, patch: 5 };
 const STANDALONE_FAILURE =
   'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.';
 
-// A semver version. What follows a `+` names a build and does not count.
+// A semver version: three numbers without a leading zero, then a prerelease
+// after `-` and a build after `+`, each of words joined by dots. The build
+// does not count.
 const VERSION =
-  /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<prerelease>[^+]+))?(?:\+.*)?$/u;
+  /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?(?:\+[\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?$/u;
 
 // What Node.js says when a package is not installed where it looks.
 const MODULE_NOT_FOUND = "MODULE_NOT_FOUND";
 
 const FULL_STOP_AT_END = /\.$/u;
 
-const versionOf = (manifest: unknown): string | undefined =>
-  isRecord(manifest) && typeof manifest["version"] === "string"
-    ? manifest["version"]
+// A version that is empty or damaged would be compared as if it were older
+// than any release, and the person told to upgrade a Next.js that needs
+// installing again.
+const versionOf = (manifest: unknown): string | undefined => {
+  const version = isRecord(manifest) ? manifest["version"] : undefined;
+  return typeof version === "string" && VERSION.test(version)
+    ? version
     : undefined;
+};
 
 // Next.js is looked up the way the app itself would find it, so a copy that a
 // monorepo hoists to its root is found too.
@@ -70,7 +77,7 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
   const manifest: unknown = JSON.parse(String(await fs.readFile(manifestFile)));
   const version = versionOf(manifest);
   if (version === undefined) {
-    throw new Error(`${manifestFile} names no version`);
+    throw new Error(`${manifestFile} names no version that can be read`);
   }
   return {
     bin: path.join(path.dirname(manifestFile), "dist", "bin", "next"),
@@ -87,7 +94,8 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
  * @param projectDir - Absolute path of the app.
  * @returns The install, or undefined when the app has no Next.js.
  * @throws {Error} When its Next.js cannot be read, such as a package file
- *   that is not JSON or names no version. The message says why.
+ *   that is not JSON or names no version that can be read. The message says
+ *   why.
  */
 const locateNext = async (
   projectDir: string,

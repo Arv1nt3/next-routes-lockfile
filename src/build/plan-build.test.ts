@@ -194,7 +194,7 @@ describe("planBuild for an app whose Next.js cannot be read", () => {
         failure: {
           detail:
             "Reinstall the dependencies of the app, for example with `npm ci`, then run this again.",
-          headline: `Cannot read the Next.js that ${projectDir} uses: ${manifest} names no version.`,
+          headline: `Cannot read the Next.js that ${projectDir} uses: ${manifest} names no version that can be read.`,
         },
         ok: false,
       });

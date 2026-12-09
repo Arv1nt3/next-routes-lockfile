@@ -59,7 +59,10 @@ describe("locateNext with a broken Next.js", () => {
   it.each([
     ["has no version", '{"name":"next"}'],
     ["has a version that is not text", '{"version":16}'],
-    ["has a version that is empty", '{"version":null}'],
+    ["has a version of null", '{"version":null}'],
+    ["has a version that is empty", '{"version":""}'],
+    // A list of one version reads as that version when made into text.
+    ["has a list for a version", '{"version":["16.2.0"]}'],
   ])("says why when the package file %s", async (_case, manifest) => {
     expect.hasAssertions();
 
@@ -68,7 +71,7 @@ describe("locateNext with a broken Next.js", () => {
     const manifestFile = path.join(packageDir, "package.json");
 
     await expect(locateNext(projectDir)).rejects.toThrow(
-      `Cannot read the Next.js that ${projectDir} uses: ${manifestFile} names no version.`,
+      `Cannot read the Next.js that ${projectDir} uses: ${manifestFile} names no version that can be read.`,
     );
   });
 
@@ -100,6 +103,57 @@ describe("locateNext with a broken Next.js", () => {
     await expect(locateNext(projectDir)).rejects.toMatchObject({
       cause: { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
     });
+  });
+});
+
+// Puts a Next.js of this version into a new project and looks it up.
+const versionFound = async (version: string): Promise<string | undefined> => {
+  const projectDir = await makeTempDir();
+  await installNext(projectDir, JSON.stringify({ version }));
+  try {
+    const install = await locateNext(projectDir);
+    return install?.version;
+  } catch {
+    return undefined;
+  }
+};
+
+describe("the versions locateNext can read", () => {
+  it.each([
+    "0.0.0",
+    "16.4.6",
+    "17.0.0",
+    "16.10.20",
+    "100.0.0",
+    "16.6.0-canary.9",
+    "16.2.0-rc.1.x-y",
+    "16.2.0+build.5",
+    "16.2.0+build.5.x",
+    "16.2.0-0+20260101.sha-1",
+  ])("reads %s", async (version) => {
+    expect.hasAssertions();
+
+    await expect(versionFound(version)).resolves.toBe(version);
+  });
+
+  it.each([
+    "016.2.0",
+    "16.02.0",
+    "16.2.00",
+    "16.2.0+",
+    "16.2.0-",
+    "16.2.0-canary..1",
+    "16.2.0-canary_1",
+    "16.2.0+build..5",
+    "16.2.0+build_5",
+    "16.2",
+    "16.2.0.1",
+    "latest",
+    " 16.2.0",
+  ])("refuses %j", async (version) => {
+    expect.hasAssertions();
+
+    await expect(versionFound(version)).resolves.toBeUndefined();
   });
 });
 
