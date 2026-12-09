@@ -1,7 +1,7 @@
 import type { ParsedLockfile, Route } from "../core/lockfile.js";
 import type { Report, Subject } from "./report.js";
 import { countDifferences, diffRoutes } from "../core/diff.js";
-import { countOf, reportOf } from "./report.js";
+import { countOf, lockfileIn, reportOf } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 
 // The headline for a lockfile that had nothing to compare with: there was
@@ -25,8 +25,8 @@ const comparedReport = (
   // from what `update` writes, as with routes in another order.
   const headline =
     changes === 0
-      ? `Wrote ${subject.lockfile} again in the form that update writes (${routes}), with no route changed. Commit it.`
-      : `Updated ${subject.lockfile} with ${countOf(changes, "change")}. Commit it.`;
+      ? `Wrote ${lockfileIn(subject)} again in the form that update writes (${routes}), with no route changed. Commit it.`
+      : `Updated ${lockfileIn(subject)} with ${countOf(changes, "change")}. Commit it.`;
   return { ...reportOf(subject, "ok", headline), diff };
 };
 
@@ -41,7 +41,7 @@ const keptReport = (subject: Subject, routes: readonly Route[]): Report =>
   reportOf(
     subject,
     "ok",
-    `${subject.lockfile} is already up to date (${countOf(routes.length, "route")}).`,
+    `${lockfileIn(subject)} is already up to date (${countOf(routes.length, "route")}).`,
   );
 
 /**
@@ -65,7 +65,7 @@ const writtenReport = (
   return reportOf(
     subject,
     "ok",
-    freshHeadline(subject.lockfile, count, before?.problem.line),
+    freshHeadline(lockfileIn(subject), count, before?.problem.line),
   );
 };
 

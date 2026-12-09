@@ -2,6 +2,7 @@ import { COMMENT_TOKEN_VARIABLE, settingOf } from "../shared/environment.js";
 import type { CallGitHub } from "./github-api.js";
 import type { Environment } from "../shared/environment.js";
 import type { System } from "../cli/system.js";
+import { codeSpan } from "./quoting.js";
 import { repositoryAddressOf } from "./repository-address.js";
 import { warningOf } from "./github.js";
 
@@ -47,7 +48,7 @@ const ON_PULL_REQUEST =
 const notForPullRequest = (ref: string | undefined): string =>
   ref === undefined
     ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
-    : `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}`;
+    : `No comment was written: the job runs for ${codeSpan(ref)}, not for a pull request. ${ON_PULL_REQUEST}`;
 
 // A job that runs for a branch or a tag does nothing wrong, and one workflow
 // often runs for pushes and for pull requests alike. A plain line says why

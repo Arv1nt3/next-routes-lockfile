@@ -1,6 +1,6 @@
 import type { LockfileProblem, LockfileProblemKind } from "../core/lockfile.js";
 import type { Report, Subject } from "./report.js";
-import { reportOf } from "./report.js";
+import { lockfileIn, reportOf } from "./report.js";
 
 const UNREADABLE_DETAIL = "Fix that line, or write the file again:";
 
@@ -42,7 +42,7 @@ const unreadableReport = (
   ...reportOf(
     subject,
     "error",
-    `Cannot read ${subject.lockfile}:${String(problem.line)}: ${problem.reason}.`,
+    `Cannot read ${lockfileIn(subject)}:${String(problem.line)}: ${problem.reason}.`,
   ),
   accept: problem.kind === "content" ? subject.accept : undefined,
   detail: UNREADABLE_DETAILS[problem.kind],

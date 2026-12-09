@@ -1,11 +1,11 @@
+import { countOf, lockfileIn } from "./report.js";
+import { fenceFor, visibly } from "./quoting.js";
 import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
 import { Buffer } from "node:buffer";
 import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
-import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
 import { encodeRoute } from "../core/route-encoding.js";
-import { fenceFor } from "./quoting.js";
 import { largestPassing } from "../shared/numbers.js";
 
 const TABLE_HEAD =
@@ -39,7 +39,11 @@ const escapeMarkdown = (text: string): string =>
     (character) => `&#${String(character.codePointAt(0))};`,
   );
 
-const code = (text: string): string => `<code>${escapeMarkdown(text)}</code>`;
+// A path is written with its control characters as escapes. HTML takes the
+// reference of a character from U+0080 to U+009F for another character, as
+// `&#128;` for €, so a path would show as one that does not exist.
+const code = (text: string): string =>
+  `<code>${escapeMarkdown(visibly(text))}</code>`;
 
 const fenced = (text: string, language: string): string => {
   const fence = fenceFor(text, SHORTEST_FENCE);
@@ -135,7 +139,7 @@ interface Shown {
 const headlineIn = (report: Report, file: string): string =>
   headlineOf(
     report.status,
-    report.headline.replace(report.lockfile, () => file),
+    report.headline.replace(lockfileIn(report), () => visibly(file)),
     plainly,
   );
 

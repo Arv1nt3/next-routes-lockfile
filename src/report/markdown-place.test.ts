@@ -58,7 +58,30 @@ describe("summarize for a job that runs in a folder of its repository", () => {
       "### next-routes-lockfile: <code>apps/web/next-routes&#46;lock</code>\n\n**✓ apps/web/next-routes&#46;lock matches this build &#40;2 routes&#41;&#46;**\n\n",
     );
   });
+});
 
+describe("summarize for a path with a control character", () => {
+  // HTML reads the reference of U+0085 as the one of U+2026, `…`.
+  it("writes a control character of a path as an escape", () => {
+    expect.hasAssertions();
+
+    const summary = summarize(
+      MATCH_REPORT,
+      { file: "a\u{85}b/next-routes.lock", folder: "a\u{85}b" },
+      ROOMY,
+    );
+
+    expect(summary).toContain(
+      "### next-routes-lockfile: <code>&#34;a&#92;u0085b/next-routes&#46;lock&#34;</code>",
+    );
+    expect(summary).toContain(
+      "**✓ &#34;a&#92;u0085b/next-routes&#46;lock&#34; matches this build",
+    );
+    expect(summary).not.toContain("&#133;");
+  });
+});
+
+describe("summarize for a headline without the lockfile", () => {
   it("leaves a headline that does not name the lockfile as it is", () => {
     expect.hasAssertions();
 

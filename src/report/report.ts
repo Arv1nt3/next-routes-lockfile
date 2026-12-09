@@ -5,6 +5,7 @@ import { countDifferences } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { encodeRoute } from "../core/route-encoding.js";
 import { routeLinesOf } from "../core/lockfile-lines.js";
+import { visibly } from "./quoting.js";
 
 /**
  * How a run ended: the routes match the lockfile, they differ from it, there
@@ -106,6 +107,15 @@ const MISSING_DETAIL = `The lockfile records how every route renders, so that a 
 in review. Create it and commit it:`;
 
 /**
+ * Names the lockfile of a run in a sentence, with every character of its
+ * path showing: a folder may hold a zero-width space or a line break. The
+ * JSON report gives the path as it is.
+ * @param topic - What the run is about.
+ * @returns The path of the lockfile, quoted when it holds such a character.
+ */
+const lockfileIn = (topic: Topic): string => visibly(topic.lockfile);
+
+/**
  * Counts things in words.
  * @param count - How many there are.
  * @param noun - What one of them is called.
@@ -187,7 +197,7 @@ const matchReport = (subject: Subject, routes: number): Report =>
   reportOf(
     subject,
     "ok",
-    `${subject.lockfile} matches this build (${countOf(routes, "route")}).`,
+    `${lockfileIn(subject)} matches this build (${countOf(routes, "route")}).`,
   );
 
 /**
@@ -209,7 +219,7 @@ const driftReport = (
     ...reportOf(
       subject,
       "drift",
-      `${subject.lockfile} does not match this build: ${countOf(count, "route")} ${verb}.`,
+      `${lockfileIn(subject)} does not match this build: ${countOf(count, "route")} ${verb}.`,
     ),
     accept: subject.accept,
     agentNote: AGENT_NOTE,
@@ -225,7 +235,7 @@ const driftReport = (
  * @returns The report.
  */
 const missingReport = (subject: Subject): Report => ({
-  ...reportOf(subject, "missing", `${subject.lockfile} does not exist yet.`),
+  ...reportOf(subject, "missing", `${lockfileIn(subject)} does not exist yet.`),
   accept: subject.accept,
   detail: MISSING_DETAIL,
 });
@@ -255,6 +265,7 @@ export {
   driftReport,
   exitCodeOf,
   failureReport,
+  lockfileIn,
   matchReport,
   missingReport,
   reportOf,

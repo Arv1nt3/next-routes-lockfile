@@ -8,6 +8,7 @@ vi.setConfig({ testTimeout: 1000 });
 
 const ON_PULL_REQUEST =
   "A comment is written in a job of a workflow that runs on `pull_request`.";
+const BACKSLASH = "\\";
 
 describe("commentOnPullRequest outside a pull request", () => {
   it.each([
@@ -28,6 +29,20 @@ describe("commentOnPullRequest outside a pull request", () => {
     expect(github.calls).toHaveLength(0);
     expect(recorded.errors()).toBe(
       `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
+    );
+  });
+
+  it("shows a character of the ref that does not show as itself", async () => {
+    expect.hasAssertions();
+
+    const github = fakeGitHub();
+    const recorded = await commentThrough(DRIFT_REPORT, github.call, {
+      ...PULL_REQUEST,
+      GITHUB_REF: "refs/heads/a\u{200B}b",
+    });
+
+    expect(recorded.errors()).toBe(
+      `No comment was written: the job runs for \`"refs/heads/a${BACKSLASH}u200bb"\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
     );
   });
 

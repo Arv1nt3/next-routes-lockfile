@@ -37,6 +37,7 @@ const THREE_PATHS = 3;
 const SECOND_LINE = 2;
 const THIRD_LINE = 3;
 const NO_DIFF: RouteDiff = { added: [], changed: [], removed: [] };
+const BACKSLASH = "\\";
 
 describe(matchReport, () => {
   it("says that the lockfile matches and how many routes it has", () => {
@@ -65,6 +66,19 @@ describe(matchReport, () => {
     expect(matchReport(SUBJECT, ONE_ROUTE).headline).toBe(
       "next-routes.lock matches this build (1 route).",
     );
+  });
+
+  // The JSON report gives the path as it is, for a tool to open.
+  it("shows a character of the path that does not show as itself", () => {
+    expect.hasAssertions();
+
+    const lockfile = "a\u{200B}b/next-routes.lock";
+    const report = matchReport({ ...SUBJECT, lockfile }, ONE_ROUTE);
+
+    expect(report).toMatchObject({
+      headline: `"a${BACKSLASH}u200bb/next-routes.lock" matches this build (1 route).`,
+      lockfile,
+    });
   });
 });
 

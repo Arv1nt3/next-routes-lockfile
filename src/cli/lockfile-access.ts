@@ -6,6 +6,7 @@ import type { LockfileProblem } from "../core/lockfile.js";
 import { NOT_UTF8 } from "../core/lockfile-text.js";
 import type { Target } from "./target.js";
 import { isRecord } from "../shared/guards.js";
+import { lockfileIn } from "../report/report.js";
 import { messageOf } from "../shared/errors.js";
 
 // What Node.js says about bytes that are not text of the encoding asked for.
@@ -37,7 +38,7 @@ const readLockfile = async (
       return succeeded(NOT_UTF8);
     }
     return failed(
-      `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
+      `Cannot read ${lockfileIn(target.subject)}: ${messageOf(error)}.`,
       READ_DETAIL,
     );
   }
@@ -58,7 +59,7 @@ const writeLockfile = async (
   } catch (error) {
     return {
       detail: WRITE_DETAIL,
-      headline: `Cannot write ${target.subject.lockfile}: ${messageOf(error)}.`,
+      headline: `Cannot write ${lockfileIn(target.subject)}: ${messageOf(error)}.`,
     };
   }
   return undefined;
