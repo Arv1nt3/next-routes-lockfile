@@ -1,9 +1,10 @@
 name: Release
 
 # Started by hand, by someone who can write to this repository. It publishes
-# the version in package.json to npm, after everything that CI runs has passed
-# on this commit, and then creates the tag and the GitHub release. The version
-# itself is raised before that, in a pull request like any other change.
+# the version in package.json to npm, after the required jobs of CI have
+# passed on this commit, and then creates the tag and the GitHub release. The
+# version itself is raised before that, in a pull request like any other
+# change.
 on:
   workflow_dispatch:
 
@@ -105,8 +106,8 @@ jobs:
             echo "::error::GitHub could not say whether the tag v${VERSION} exists, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
             exit 1
           fi
-      # The tag is created last, so a version can be on npm without one: the
-      # run that published it stopped before the release.
+      # The tag is created after the publish, so a version can be on npm
+      # without one: the run that published it stopped before the tag.
       - name: Refuse a version that npm already has
         # Outside the checkout: there, package.json lets only its own npm
         # version run, and this job uses the npm that comes with Node.js.
@@ -130,8 +131,8 @@ jobs:
           fi
 
   ci:
-    # Every job of CI on this commit: each Node.js line, Windows, the action,
-    # and every release of Next.js since the oldest supported one.
+    # The jobs of ci.yml, on this commit. The release goes on only when their
+    # run passes: ci.yml lists the jobs, and which of them may fail.
     name: CI
     needs: guard
     permissions:
