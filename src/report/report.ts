@@ -1,8 +1,8 @@
 import type { LockfileProblem, Route } from "../core/lockfile.js";
 import type { RouteChange, RouteDiff } from "../core/diff.js";
+import { describeRendering, routeLinesOf } from "../core/lockfile.js";
 import type { Command } from "../cli/args.js";
 import { countDifferences } from "../core/diff.js";
-import { describeRendering } from "../core/lockfile.js";
 
 /**
  * How a run ended: the routes match the lockfile, they differ from it, there
@@ -60,8 +60,6 @@ const EXIT_CODES: Readonly<Record<Status, number>> = {
 };
 const NO_DIFF: RouteDiff = { added: [], changed: [], removed: [] };
 const SINGLE = 1;
-const FIRST_LINE = 1;
-const LINE_BREAK = /\r?\n/u;
 
 const PARAGRAPH_BREAK = "\n\n";
 
@@ -137,18 +135,12 @@ const reportOf = (
   status,
 });
 
-// Finds the line of the lockfile that records a route.
-const lineOf = (lockedText: string, route: string): number =>
-  lockedText
-    .split(LINE_BREAK)
-    .findIndex((line) => line.startsWith(`${route} `)) + FIRST_LINE;
-
 const findingsOf = (
   diff: RouteDiff,
-  lockedText: string,
+  lineOf: (route: string) => number | undefined,
 ): readonly Finding[] => [
   ...diff.changed.map(({ now, was }) => ({
-    line: lineOf(lockedText, was.route),
+    line: lineOf(was.route),
     message: `${was.route} is recorded as "${describeRendering(was)}" and now renders as "${describeRendering(now)}".`,
     title: "Route renders differently",
   })),
@@ -158,7 +150,7 @@ const findingsOf = (
     title: "Route added",
   })),
   ...diff.removed.map((route) => ({
-    line: lineOf(lockedText, route.route),
+    line: lineOf(route.route),
     message: `${route.route} is recorded as "${describeRendering(route)}", but the build no longer has it.`,
     title: "Route removed",
   })),
@@ -207,6 +199,7 @@ const driftReport = (
   lockedText: string,
 ): Report => {
   const count = countDifferences(diff);
+  const lines = routeLinesOf(lockedText);
   const verb = count === SINGLE ? "differs" : "differ";
   return {
     ...reportOf(
@@ -218,7 +211,7 @@ const driftReport = (
     agentNote: AGENT_NOTE,
     detail: driftDetailOf(diff),
     diff,
-    findings: findingsOf(diff, lockedText),
+    findings: findingsOf(diff, (route) => lines.get(route)),
   };
 };
 

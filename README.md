@@ -47,7 +47,7 @@ npx next-routes-lockfile check
 /products/[id] isr revalidate=60 paths=3
 ```
 
-One line per route, sorted, with nothing in it that differs from one build to the next. The same code and the same content give the same bytes on every machine.
+One line per route, sorted, with nothing in it that differs from one build to the next. The same code and the same content give the same bytes on every machine. A line separates its fields with spaces, so a route is written with its white space and its `%` percent-encoded: a page at `/my page` is `/my%20page`, and one named `/50%` is `/50%25`.
 
 The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line is refused, because `update` writes every line from the build and would drop the comment without a word.
 

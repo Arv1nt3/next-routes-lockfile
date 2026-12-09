@@ -1,4 +1,5 @@
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
+import { decodeRoute, encodeRoute } from "./route-encoding.js";
 import { isUtf8Text, linesOf } from "./lockfile-text.js";
 import type { LockfileProblem } from "./lockfile-header.js";
 
@@ -52,7 +53,8 @@ const NO_COMMENTS =
 const NOT_UTF8 =
   "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
 const PATH_COUNT_EXPECTED = `expected a number of paths up to ${String(Number.MAX_SAFE_INTEGER)}, or *`;
-const WHITESPACE = /\s/gu;
+const ESCAPE_EXPECTED =
+  'expected every "%" in a route to start an escape, such as %20 for a space or %25 for "%" itself';
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
 // Seconds are a number as JavaScript writes it, such as `300`, `0.5` or
@@ -91,18 +93,13 @@ const describeRendering = (route: Route): string => {
   return parts.join(" ");
 };
 
-// A line separates its fields with spaces, so a route cannot hold any. It is
-// written, and later read back, with its white space percent-encoded.
-const encodeRoute = (route: string): string =>
-  route.replaceAll(WHITESPACE, (space) => encodeURIComponent(space));
-
 const serializeRoute = (route: Route): string =>
   `${encodeRoute(route.route)} ${describeRendering(route)}`;
 
 /**
  * Renders routes as lockfile text. Lines are sorted, so the same routes always
- * give the same bytes. White space in the name of a route is percent-encoded,
- * and the route is read back in that form.
+ * give the same bytes. `%` and white space in the name of a route are
+ * percent-encoded, and {@link parseLockfile} reads the name back as it was.
  * @param routes - The routes of one build, in any order.
  * @returns The lockfile text, ending in a newline.
  */
@@ -197,8 +194,20 @@ const readRouteLine = (line: string): LineReading => {
   if (route === undefined) {
     return rejected(`expected "${ROUTE_LINE_SHAPE}"`);
   }
+  const name = decodeRoute(route.route);
+  if (name === undefined) {
+    return rejected(ESCAPE_EXPECTED);
+  }
   const refusal = refusalOf(route);
-  return refusal === undefined ? { ok: true, route } : rejected(refusal);
+  return refusal === undefined
+    ? { ok: true, route: { ...route, route: name } }
+    : rejected(refusal);
+};
+
+// The route a line records, or undefined for a line that records none.
+const routeOfLine = (line: string): Route | undefined => {
+  const reading = readRouteLine(line);
+  return reading.ok ? reading.route : undefined;
 };
 
 const listedTwice = (route: Route): string =>
@@ -257,14 +266,32 @@ const leavesPathsOpen = (route: Route | undefined): route is Route =>
  */
 const openRoutesOf = (text: string): readonly Route[] =>
   linesOf(text)
-    .map((line) => parseRouteLine(line))
+    .map((line) => routeOfLine(line))
     .filter((route) => leavesPathsOpen(route));
+
+/**
+ * Finds the line of a lockfile that records each route, splitting the text
+ * into lines the way {@link parseLockfile} does.
+ * @param text - The content of a lockfile.
+ * @returns The line of each route, counted from 1 as editors count lines.
+ */
+const routeLinesOf = (text: string): ReadonlyMap<string, number> => {
+  const lines = new Map<string, number>();
+  for (const [index, line] of linesOf(text).entries()) {
+    const route = routeOfLine(line);
+    if (route !== undefined && !lines.has(route.route)) {
+      lines.set(route.route, index + FIRST_LINE);
+    }
+  }
+  return lines;
+};
 
 export {
   ANY_PATHS,
   describeRendering,
   openRoutesOf,
   parseLockfile,
+  routeLinesOf,
   serializeLockfile,
 };
 export type { ParsedLockfile, PathCount, Revalidate, Route, RouteMode };
