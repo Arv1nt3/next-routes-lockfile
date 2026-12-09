@@ -68,8 +68,10 @@ const QUOTE = "[\"'`]";
 const MEMBER_START = String.raw`(?<=(?:[{,]|^)\s*)`;
 
 // The comments in which a word can stand: one that runs to the end of its
-// line, or one of code or of HTML that has not ended yet.
-const LINE_COMMENT = String.raw`\/\/[^\n]*`;
+// line, or one of code or of HTML that has not ended yet. Slashes after a
+// colon start no comment: they are part of an address such as `https://` or
+// `file:///`.
+const LINE_COMMENT = String.raw`(?<![:/])\/\/[^\n]*`;
 const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*`;
 const HTML_COMMENT = String.raw`<!--(?:(?!-->)[\s\S])*`;
 const HASH_COMMENT = String.raw`#[^\n]*`;

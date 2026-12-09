@@ -122,14 +122,17 @@ const IN_TEST_FILES: readonly Case[] = [
   ...OPTIONS,
 ];
 
+const PRETTIER = dashed(["prettier", "ignore"]);
+
 /** Every comment that switches a check off, on one line each. */
 const IN_EVERY_FILE: readonly Case[] = [
   ...COMMENTS,
   ...CAPITALS,
   ...COVERAGE_COMMENTS,
+  // An address in a comment leaves it a comment.
+  { marker: PRETTIER, text: `// https://example.test/ ${PRETTIER}` },
 ];
 
-const PRETTIER = dashed(["prettier", "ignore"]);
 const ESLINT = dashed(["eslint", "disable"]);
 
 /** Comments in the syntax of other kinds of files. */
@@ -204,6 +207,13 @@ const HARMLESS_ELSEWHERE: readonly Placed[] = [
   { file: "README.md", text: `## Why not ${PRETTIER}` },
   { file: "README.md", text: `${spaced(["v8", "ignore"])} is refused.` },
   { file: "src/a.ts", text: `const word = "${ESLINT}";` },
+  {
+    file: "src/a.ts",
+    text: `const link = "https://example.test/${PRETTIER}";`,
+  },
+  { file: "README.md", text: `See <file:///srv/${PRETTIER}>.` },
+  { file: ".github/workflows/ci.yml", text: `      - run: echo ${PRETTIER}` },
+  { file: "docs/a.yml.md", text: `# ${PRETTIER}` },
   { file: "src/a.ts", text: `/* a comment */ const word = "${ESLINT}";` },
   { file: "CONTRIBUTING.md", text: `<!-- a comment --> ${PRETTIER}` },
 ];
