@@ -269,6 +269,8 @@ npx next-routes-lockfile check -- npm run build
 npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 ```
 
+An app that builds with webpack instead of Turbopack is checked the same way, with the same lockfile: `npx next-routes-lockfile check -- next build --webpack`.
+
 Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too. Only a build program that is itself named `check` or `update` needs the `--`, written `'--'` in PowerShell: without it the word is taken for a second command and refused.
 
 A build command of several words is a program and its arguments, and each word reaches the program as you wrote it. For a line of shell, give the whole line as one word:
