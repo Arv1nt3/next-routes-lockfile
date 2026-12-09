@@ -89,7 +89,10 @@
     // Cannot apply to TypeScript: the signature already has the type.
     "jsdoc/require-param-type": "off",
     // Cannot apply to TypeScript: the signature already has the type.
-    "jsdoc/require-returns-type": "off"
+    "jsdoc/require-returns-type": "off",
+    // Conflicts with Prettier, which writes the digits of a hexadecimal number
+    // in lowercase and so keeps them in one form already.
+    "unicorn/number-literal-case": "off"
   },
   "overrides": [
     {
