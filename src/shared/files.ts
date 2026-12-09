@@ -12,6 +12,9 @@ const NOT_A_FOLDER = "ENOTDIR";
 const NO_BYTES = 0;
 // The number of names of a file that no hard link shares.
 const ONE_NAME = 1;
+// The mode Node.js gives a new file, before the umask of the process takes
+// permissions away from it.
+const NEW_FILE_MODE = 0o666;
 // Throws for bytes that are not UTF-8. A byte order mark stays in the text, as
 // when Node.js reads a file as UTF-8.
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -96,7 +99,14 @@ const replaceFile = async (
   // file in one step only within one file system.
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(temporary, text);
+    // The new file is never one that was there already, and it has the
+    // permissions of the old one from the start: text that only its owner
+    // may read is never in a file that others may read, not even for a
+    // moment. The umask can only take more permissions away.
+    await fs.writeFile(temporary, text, {
+      flag: "wx",
+      mode: mode ?? NEW_FILE_MODE,
+    });
     if (mode !== undefined) {
       await fs.chmod(temporary, mode);
     }
@@ -109,16 +119,31 @@ const replaceFile = async (
   }
 };
 
+// Where a symbolic link leads, also when nothing is there yet, or undefined
+// for a path that leads to nothing at all. A relative target starts from the
+// folder that really holds the link, as the system reads it.
+const linkTargetOf = async (file: string): Promise<string | undefined> => {
+  try {
+    const target = await fs.readlink(file);
+    return path.resolve(await fs.realpath(path.dirname(file)), target);
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /**
  * Writes a file in one step. The text goes to a new file beside it, which then
  * takes its place with the permissions of the old one, so a write that fails
  * or is cut off, as on a full disk, leaves the file as it was rather than half
  * written.
  *
- * A symbolic link keeps leading to its file, which is the one replaced. A file
- * with several names, from hard links, is written where it is instead: a new
- * file would take only one of the names, and the others would keep the old
- * text.
+ * A symbolic link keeps leading to its file, which is the one replaced, or
+ * made when it is not there yet. A file with several names, from hard links,
+ * is written where it is instead: a new file would take only one of the
+ * names, and the others would keep the old text.
  * @param file - Path of the file.
  * @param text - Its new content.
  */
@@ -128,7 +153,10 @@ const writeFileAtomically = async (
 ): Promise<void> => {
   const stats = await statsIfPresent(file);
   if (stats === undefined) {
-    await replaceFile(file, text);
+    const target = await linkTargetOf(file);
+    await (target === undefined
+      ? replaceFile(file, text)
+      : writeFileAtomically(target, text));
   } else if (stats.nlink > ONE_NAME) {
     await fs.writeFile(file, text);
   } else {

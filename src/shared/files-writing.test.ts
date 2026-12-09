@@ -6,15 +6,42 @@ import { writeFileAtomically } from "./files.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
+// What the system was asked to do while a file was written.
+interface Calls {
+  readonly modes: readonly (readonly unknown[])[];
+  readonly writes: readonly (readonly unknown[])[];
+}
+
 // Read and write for the owner alone, which no new file gets by default.
 const OWNER_ONLY = 0o600;
+// The mode Node.js gives a new file before the umask.
+const NEW_FILE_MODE = 0o666;
 const TWO_NAMES = 2;
+// The new file that is written beside `note.txt` and then takes its place.
+const TEMPORARY_FILE: unknown = expect.stringMatching(
+  /note\.txt\.[\da-f-]+\.tmp$/u,
+);
 
 // A file in a folder of its own, holding "old\n".
 const makeOldFile = async (): Promise<string> => {
   const file = path.join(await makeTempDir(), "note.txt");
   await fs.writeFile(file, "old\n");
   return file;
+};
+
+// Writes "new\n" to the file and tells which files the system was asked to
+// write and to give a mode.
+const watchedWrite = async (file: string): Promise<Calls> => {
+  const modes = vi.spyOn(fs, "chmod");
+  const writes = vi.spyOn(fs, "writeFile");
+  await writeFileAtomically(file, "new\n");
+  const calls = {
+    modes: [...modes.mock.calls],
+    writes: [...writes.mock.calls],
+  };
+  modes.mockRestore();
+  writes.mockRestore();
+  return calls;
 };
 
 describe(writeFileAtomically, () => {
@@ -45,13 +72,13 @@ describe(writeFileAtomically, () => {
     expect.hasAssertions();
 
     const file = path.join(await makeTempDir(), "note.txt");
-    const changed = vi.spyOn(fs, "chmod");
-    await writeFileAtomically(file, "new\n");
-    const calls = [...changed.mock.calls];
-    changed.mockRestore();
+    const calls = await watchedWrite(file);
 
     await expect(fs.readFile(file, "utf8")).resolves.toBe("new\n");
-    expect(calls).toStrictEqual([]);
+    expect(calls).toStrictEqual({
+      modes: [],
+      writes: [[TEMPORARY_FILE, "new\n", { flag: "wx", mode: NEW_FILE_MODE }]],
+    });
   });
 
   it("leaves what was there when the new file cannot take its place", async () => {
@@ -73,20 +100,20 @@ describe(writeFileAtomically, () => {
 });
 
 describe("writeFileAtomically and what the old file was", () => {
-  it("keeps the permissions of the file it replaces", async () => {
+  it("gives the new file the permissions of the old one from the start", async () => {
     expect.hasAssertions();
 
     const file = await makeOldFile();
     await fs.chmod(file, OWNER_ONLY);
     const before = await fs.stat(file);
-    const changed = vi.spyOn(fs, "chmod");
-    await writeFileAtomically(file, "new\n");
-    const calls = [...changed.mock.calls];
-    changed.mockRestore();
+    const calls = await watchedWrite(file);
 
-    expect(calls).toStrictEqual([
-      [expect.stringMatching(/note\.txt\.[\da-f-]+\.tmp$/u), before.mode],
-    ]);
+    // The mode is given again once the file is written, as the umask may
+    // have taken permissions away when the file was made.
+    expect(calls).toStrictEqual({
+      modes: [[TEMPORARY_FILE, before.mode]],
+      writes: [[TEMPORARY_FILE, "new\n", { flag: "wx", mode: before.mode }]],
+    });
     await expect(fs.stat(file)).resolves.toMatchObject({ mode: before.mode });
   });
 
@@ -100,22 +127,5 @@ describe("writeFileAtomically and what the old file was", () => {
 
     await expect(fs.readFile(other, "utf8")).resolves.toBe("new\n");
     await expect(fs.stat(file)).resolves.toMatchObject({ nlink: TWO_NAMES });
-  });
-
-  it("replaces the file that a symbolic link leads to, and keeps the link", async () => {
-    expect.hasAssertions();
-
-    // Windows lets few users make a symbolic link, so the system is told
-    // that the path leads to another file, as it says for a link.
-    const link = await makeOldFile();
-    const real = await makeOldFile();
-    const resolved = vi.spyOn(fs, "realpath").mockResolvedValueOnce(real);
-    await writeFileAtomically(link, "new\n");
-    const calls = [...resolved.mock.calls];
-    resolved.mockRestore();
-
-    await expect(fs.readFile(real, "utf8")).resolves.toBe("new\n");
-    await expect(fs.readFile(link, "utf8")).resolves.toBe("old\n");
-    expect(calls).toStrictEqual([[link]]);
   });
 });

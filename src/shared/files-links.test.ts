@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import { makeTempDir } from "./temp-dir.fixtures.js";
+import path from "node:path";
+import { writeFileAtomically } from "./files.js";
+
+vi.setConfig({ testTimeout: 5000 });
+
+// Windows lets few users make a symbolic link, so these tests have the system
+// say that a path is a link, and where it leads. A junction, which any user
+// may make, stands in for a folder reached through a link.
+
+// A file in a folder of its own, holding "old\n".
+const makeOldFile = async (): Promise<string> => {
+  const file = path.join(await makeTempDir(), "note.txt");
+  await fs.writeFile(file, "old\n");
+  return file;
+};
+
+// Has the system say once that `file` is a link that leads to `leadsTo`,
+// writes "new\n" through it, and tells which paths were read as links.
+const writeThroughLink = async (
+  file: string,
+  leadsTo: string,
+): Promise<readonly (readonly unknown[])[]> => {
+  const followed = vi.spyOn(fs, "readlink").mockResolvedValueOnce(leadsTo);
+  await writeFileAtomically(file, "new\n");
+  const calls = [...followed.mock.calls];
+  followed.mockRestore();
+  return calls;
+};
+
+describe("writeFileAtomically and symbolic links", () => {
+  it("replaces the file that a symbolic link leads to, and keeps the link", async () => {
+    expect.hasAssertions();
+
+    const link = await makeOldFile();
+    const real = await makeOldFile();
+    const resolved = vi.spyOn(fs, "realpath").mockResolvedValueOnce(real);
+    const renamed = vi.spyOn(fs, "rename");
+    await writeFileAtomically(link, "new\n");
+    const calls = {
+      renames: [...renamed.mock.calls],
+      resolved: [...resolved.mock.calls],
+    };
+    vi.restoreAllMocks();
+
+    await expect(fs.readFile(real, "utf8")).resolves.toBe("new\n");
+    // Only the file it leads to is replaced, not the link.
+    expect(calls).toStrictEqual({
+      renames: [[expect.any(String), real]],
+      resolved: [[link]],
+    });
+  });
+});
+
+describe("writeFileAtomically and a link to a file that is not there yet", () => {
+  it("makes the file that the link leads to", async () => {
+    expect.hasAssertions();
+
+    const directory = await makeTempDir();
+    const link = path.join(directory, "note.txt");
+    const target = path.join(await fs.realpath(directory), "target.txt");
+    const calls = await writeThroughLink(link, "target.txt");
+
+    await expect(fs.readFile(target, "utf8")).resolves.toBe("new\n");
+    await expect(fs.readdir(directory)).resolves.toStrictEqual(["target.txt"]);
+    expect(calls).toStrictEqual([[link], [target]]);
+  });
+
+  it("follows a relative link from the folder that really holds it", async () => {
+    expect.hasAssertions();
+
+    const directory = await fs.realpath(await makeTempDir());
+    await fs.mkdir(path.join(directory, "real"));
+    await fs.mkdir(path.join(directory, "deep"));
+    const alias = path.join(directory, "deep", "alias");
+    await fs.symlink(path.join(directory, "real"), alias, "junction");
+    await writeThroughLink(path.join(alias, "note.txt"), "../target.txt");
+
+    await expect(
+      fs.readFile(path.join(directory, "target.txt"), "utf8"),
+    ).resolves.toBe("new\n");
+  });
+
+  it("writes nothing when it cannot tell whether the path is a link", async () => {
+    expect.hasAssertions();
+
+    const directory = await makeTempDir();
+    const refusal = Object.assign(new Error("EACCES: permission denied"), {
+      code: "EACCES",
+    });
+    const followed = vi.spyOn(fs, "readlink").mockRejectedValueOnce(refusal);
+
+    await expect(
+      writeFileAtomically(path.join(directory, "note.txt"), ""),
+    ).rejects.toBe(refusal);
+
+    followed.mockRestore();
+
+    await expect(fs.readdir(directory)).resolves.toStrictEqual([]);
+  });
+});
