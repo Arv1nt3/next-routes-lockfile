@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isList, isRecord } from "./guards.js";
+import { isList, isMapping, isRecord, isRouteName } from "./guards.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -43,6 +43,42 @@ describe(isList, () => {
       expect.hasAssertions();
 
       expect(isList(value)).toBe(false);
+    },
+  );
+});
+
+describe(isMapping, () => {
+  it("accepts an object that is not a list", () => {
+    expect.hasAssertions();
+
+    expect(isMapping({ "/a": 1 })).toBe(true);
+  });
+
+  it.each<Case>([
+    { value: [] },
+    { value: ["/a"] },
+    { value: JSON.parse("null") },
+    { value: "text" },
+  ])("rejects $value", ({ value }) => {
+    expect.hasAssertions();
+
+    expect(isMapping(value)).toBe(false);
+  });
+});
+
+describe(isRouteName, () => {
+  it.each(["/", "/blog/[slug]"])("accepts %j", (name) => {
+    expect.hasAssertions();
+
+    expect(isRouteName(name)).toBe(true);
+  });
+
+  it.each<Case>([{ value: "0" }, { value: "" }, { value: "a/" }, { value: 1 }])(
+    "rejects $value",
+    ({ value }) => {
+      expect.hasAssertions();
+
+      expect(isRouteName(value)).toBe(false);
     },
   );
 });

@@ -1,4 +1,4 @@
-import { isList, isRecord } from "../shared/guards.js";
+import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
 import type { EdgeRoutes } from "../core/build-result.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
@@ -35,21 +35,22 @@ const edgeRouteOf = ([route, entry]: readonly [
   unknown,
 ]): readonly (readonly [string, string])[] => {
   const name = isRecord(entry) ? entry["name"] : undefined;
-  return typeof name === "string" && name.startsWith(PAGES_ROUTER_ENTRY)
-    ? [[name, route]]
-    : [];
+  const isPagesRouterEntry =
+    typeof name === "string" && name.startsWith(PAGES_ROUTER_ENTRY);
+  return isPagesRouterEntry && isRouteName(route) ? [[name, route]] : [];
 };
 
 /**
  * Picks the routes of the edge functions of the Pages Router out of a
  * middleware manifest. Next.js writes the manifest, so nothing in it is taken
- * for granted: whatever does not look as expected is left out.
+ * for granted: whatever does not look as expected is left out, such as a list
+ * where a mapping of routes belongs, or a name that is not a route.
  * @param manifest - The parsed `middleware-manifest.json` of a build.
  * @returns The route of each of those functions, by the id of its output.
  */
 const edgeRoutesOf = (manifest: unknown): EdgeRoutes => {
   const functions = isRecord(manifest) ? manifest["functions"] : undefined;
-  if (!isRecord(functions)) {
+  if (!isMapping(functions)) {
     return NO_EDGE_ROUTES;
   }
   const routes = Object.entries(functions).flatMap(
@@ -69,19 +70,20 @@ interface AppRoutes {
 /**
  * Picks the routes out of the routes manifest of the App Router, which gives
  * the route of every file under `app` that is a page or a route handler.
+ * Whatever does not look as expected is left out.
  * @param manifest - The parsed `app-path-routes-manifest.json` of a build.
  * @returns Every route, and the routes of the route handlers among them.
  */
 const appRoutesOf = (manifest: unknown): AppRoutes => {
   const handlers: string[] = [];
   const routes: string[] = [];
-  const entries =
-    isRecord(manifest) && !isList(manifest) ? Object.entries(manifest) : [];
-  for (const [file, route] of entries) {
-    if (typeof route === "string") {
+  for (const [file, route] of Object.entries(
+    isMapping(manifest) ? manifest : {},
+  )) {
+    if (isRouteName(route)) {
       routes.push(route);
     }
-    if (typeof route === "string" && file.endsWith(HANDLER_FILE)) {
+    if (isRouteName(route) && file.endsWith(HANDLER_FILE)) {
       handlers.push(route);
     }
   }

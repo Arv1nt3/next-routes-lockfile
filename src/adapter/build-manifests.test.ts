@@ -66,7 +66,18 @@ describe(edgeRoutesOf, () => {
     { manifest: JSON.parse("null"), what: "an empty document" },
     { manifest: "text", what: "a text" },
     { manifest: {}, what: "a manifest without functions" },
-    { manifest: { functions: "none" }, what: "functions that are not a list" },
+    {
+      manifest: { functions: "none" },
+      what: "functions that are not a mapping",
+    },
+    {
+      manifest: { functions: [{ name: "pages/x" }] },
+      what: "functions in a list",
+    },
+    {
+      manifest: { functions: { other: { name: "pages/other" } } },
+      what: "a function under a name that is not a route",
+    },
     {
       manifest: { functions: { "/a": "x" } },
       what: "a function without details",
@@ -97,6 +108,7 @@ describe(appRoutesOf, () => {
     { manifest: JSON.parse("null"), what: "an empty document" },
     { manifest: ["/api/route"], what: "a list" },
     { manifest: { "/api/route": 1 }, what: "a route that is not a text" },
+    { manifest: { "/api/route": "api" }, what: "a route without a slash" },
   ])("finds no routes in $what", ({ manifest }) => {
     expect.hasAssertions();
 

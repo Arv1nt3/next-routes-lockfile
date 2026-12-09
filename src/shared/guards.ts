@@ -15,4 +15,24 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const isList = (value: unknown): value is readonly unknown[] =>
   Array.isArray(value);
 
-export { isList, isRecord };
+/**
+ * Tells whether a value maps names to values, as `{ … }` does in JSON. A list
+ * is an object too, but its names are only its positions.
+ * @param value - Anything.
+ * @returns Whether the value is a non-null object that is not an array.
+ */
+const isMapping = (
+  value: unknown,
+): value is Readonly<Record<string, unknown>> =>
+  isRecord(value) && !isList(value);
+
+/**
+ * Tells whether a value is the name of a route or of a path, which starts
+ * with `/` wherever Next.js writes one.
+ * @param value - Anything.
+ * @returns Whether the value is a text that starts with `/`.
+ */
+const isRouteName = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("/");
+
+export { isList, isMapping, isRecord, isRouteName };

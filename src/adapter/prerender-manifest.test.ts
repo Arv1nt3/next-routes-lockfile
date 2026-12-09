@@ -48,19 +48,39 @@ describe(prerenderedOf, () => {
     { manifest: JSON.parse("null"), what: "an empty document" },
     { manifest: "text", what: "a text" },
     { manifest: {}, what: "a manifest without routes" },
-    { manifest: { routes: "none" }, what: "routes that are not a list" },
+    { manifest: { routes: "none" }, what: "routes that are not a mapping" },
+    {
+      manifest: { routes: [{ initialRevalidateSeconds: ONE_HOUR }] },
+      what: "routes in a list",
+    },
+    {
+      manifest: { routes: { "0": {}, about: {} } },
+      what: "names that are not paths",
+    },
   ])("finds nothing in $what", ({ manifest }) => {
     expect.hasAssertions();
 
     expect(prerenderedOf(manifest)).toStrictEqual(NOTHING);
   });
+});
 
+describe("prerenderedOf with times it cannot take", () => {
   it.each<Case>([
     { manifest: { routes: { "/a": "soon" } }, what: "a route without details" },
     { manifest: { routes: { "/a": {} } }, what: "a route without a time" },
     {
       manifest: { routes: { "/a": { initialRevalidateSeconds: "60" } } },
       what: "a time that is not a number",
+    },
+    {
+      manifest: { routes: { "/a": { initialRevalidateSeconds: -1 } } },
+      what: "a time below zero",
+    },
+    {
+      manifest: JSON.parse(
+        '{"routes":{"/a":{"initialRevalidateSeconds":1e999}}}',
+      ),
+      what: "a time too large to be a number",
     },
   ])("finds a path without a time in $what", ({ manifest }) => {
     expect.hasAssertions();
@@ -69,6 +89,14 @@ describe(prerenderedOf, () => {
       paths: ["/a"],
       revalidateTimes: {},
     });
+  });
+
+  it("keeps a time of zero seconds, which a lockfile can hold", () => {
+    expect.hasAssertions();
+
+    expect(
+      prerenderedOf({ routes: { "/a": { initialRevalidateSeconds: 0 } } }),
+    ).toStrictEqual({ paths: ["/a"], revalidateTimes: { "/a": 0 } });
   });
 });
 

@@ -1,5 +1,5 @@
+import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
 import type { RevalidateTimes } from "../core/build-result.js";
-import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
 
@@ -18,18 +18,30 @@ interface Prerendered {
 const NOTHING_PRERENDERED: Prerendered = { paths: [], revalidateTimes: {} };
 
 // The manifest holds a number of seconds for a route that revalidates and
-// `false` for one that never does.
+// `false` for one that never does. A time below zero, or one so large that it
+// reads as infinity, is no time that a lockfile can hold.
 const secondsOf = (entry: unknown): number | undefined => {
   const seconds = isRecord(entry)
     ? entry["initialRevalidateSeconds"]
     : undefined;
-  return typeof seconds === "number" ? seconds : undefined;
+  const isTime =
+    typeof seconds === "number" &&
+    seconds >= 0 &&
+    seconds < Number.POSITIVE_INFINITY;
+  return isTime ? seconds : undefined;
 };
 
-const timeOf = ([route, entry]: readonly [
+// One entry of the `routes` of the manifest: a path and what is said of it.
+type Entry = readonly [string, unknown];
+
+const nameOf = ([name]: Entry): string => name;
+
+const isPathEntry = ([name]: Entry): boolean => isRouteName(name);
+
+const timeOf = ([route, entry]: Entry): readonly (readonly [
   string,
-  unknown,
-]): readonly (readonly [string, number])[] => {
+  number,
+])[] => {
   const seconds = secondsOf(entry);
   return seconds === undefined ? [] : [[route, seconds]];
 };
@@ -38,22 +50,25 @@ const timeOf = ([route, entry]: readonly [
  * Picks the rendered paths and their revalidation times out of a prerender
  * manifest. The manifest is written by Next.js, not by this package, so
  * nothing in it is taken for granted: whatever does not look as expected is
- * left out. Its `routes` hold the paths; the shells of routes with dynamic
+ * left out, such as a list where a mapping of paths belongs, or a name that is
+ * not a path. Its `routes` hold the paths; the shells of routes with dynamic
  * segments are elsewhere in it.
  * @param manifest - The parsed `prerender-manifest.json` of a build.
  * @returns The paths, and the seconds between revalidations by path.
  */
 const prerenderedOf = (manifest: unknown): Prerendered => {
   const routes = isRecord(manifest) ? manifest["routes"] : undefined;
-  if (!isRecord(routes)) {
+  if (!isMapping(routes)) {
     return NOTHING_PRERENDERED;
   }
-  const times = Object.entries(routes).flatMap(
-    (entry: readonly [string, unknown]) => timeOf(entry),
+  const entries = Object.entries(routes).filter((entry: Entry) =>
+    isPathEntry(entry),
   );
   return {
-    paths: Object.keys(routes),
-    revalidateTimes: Object.fromEntries(times),
+    paths: entries.map((entry: Entry) => nameOf(entry)),
+    revalidateTimes: Object.fromEntries(
+      entries.flatMap((entry: Entry) => timeOf(entry)),
+    ),
   };
 };
 
