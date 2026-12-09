@@ -17,9 +17,12 @@ const OWNER_ONLY = 0o600;
 // The mode Node.js gives a new file before the umask.
 const NEW_FILE_MODE = 0o666;
 const TWO_NAMES = 2;
-// The new file that is written beside `note.txt` and then takes its place.
+// As long as a name of a file can be on the file systems of Linux, macOS and
+// Windows, less one for room to spare.
+const LONGEST_NAME = 250;
+// The new file that is written beside the file and then takes its place.
 const TEMPORARY_FILE: unknown = expect.stringMatching(
-  /note\.txt\.[\da-f-]+\.tmp$/u,
+  /[/\\]\.next-routes-lockfile-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.tmp$/u,
 );
 
 // A file in a folder of its own, holding "old\n".
@@ -96,6 +99,37 @@ describe(writeFileAtomically, () => {
     );
     await expect(fs.readdir(directory)).resolves.toStrictEqual(["note.txt"]);
     await expect(fs.readdir(folder)).resolves.toStrictEqual(["kept.txt"]);
+  });
+});
+
+describe("writeFileAtomically and the name of the new file", () => {
+  it("writes a file whose name is as long as a name can be", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "a".repeat(LONGEST_NAME));
+    await fs.writeFile(file, "old\n");
+    await writeFileAtomically(file, "new\n");
+
+    await expect(fs.readFile(file, "utf8")).resolves.toBe("new\n");
+  });
+
+  it("leaves alone a file that was there already under the name it picked", async () => {
+    expect.hasAssertions();
+
+    const taken = Object.assign(new Error("EEXIST: file already exists"), {
+      code: "EEXIST",
+    });
+    const file = await makeOldFile();
+    const writes = vi.spyOn(fs, "writeFile").mockRejectedValueOnce(taken);
+    const removals = vi.spyOn(fs, "rm");
+
+    await expect(writeFileAtomically(file, "new\n")).rejects.toBe(taken);
+
+    const removed = [...removals.mock.calls];
+    writes.mockRestore();
+    removals.mockRestore();
+
+    expect(removed).toStrictEqual([]);
   });
 });
 

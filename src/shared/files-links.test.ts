@@ -101,3 +101,31 @@ describe("writeFileAtomically and a link to a file that is not there yet", () =>
     await expect(fs.readdir(directory)).resolves.toStrictEqual([]);
   });
 });
+
+describe("writeFileAtomically and a link whose target goes past a link to a folder", () => {
+  it("has the system find the folder of the target", async () => {
+    expect.hasAssertions();
+
+    const directory = await fs.realpath(await makeTempDir());
+    const elsewhere = await fs.realpath(await makeTempDir());
+    // Joined by hand: `path.join` would take `sub/..` away before the system
+    // could follow `sub`.
+    const sub = [directory, "sub", ".."].join(path.sep);
+    // The system finds the folder of `sub/..` where the link `sub` leads.
+    const resolved = vi
+      .spyOn(fs, "realpath")
+      .mockResolvedValueOnce(directory)
+      .mockResolvedValueOnce(elsewhere);
+    await writeThroughLink(
+      path.join(directory, "note.txt"),
+      ["sub", "..", "target.txt"].join(path.sep),
+    );
+    const calls = [...resolved.mock.calls];
+    resolved.mockRestore();
+
+    await expect(
+      fs.readFile(path.join(elsewhere, "target.txt"), "utf8"),
+    ).resolves.toBe("new\n");
+    expect(calls).toStrictEqual([[directory], [sub]]);
+  });
+});

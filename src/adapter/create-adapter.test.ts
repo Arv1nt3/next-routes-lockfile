@@ -200,6 +200,25 @@ describe("loadAdapter in a build of several apps", () => {
     );
   });
 
+  it("takes a folder whose name differs only in case for another app", async () => {
+    expect.hasAssertions();
+
+    const run = await startRun();
+    // Two folders that a folder telling case apart may hold side by side.
+    const resolved = vi
+      .spyOn(fs, "realpath")
+      .mockResolvedValueOnce(path.join(run.projectDir, "Web"))
+      .mockResolvedValueOnce(path.join(run.projectDir, "web"));
+    const adapter = await load(run.environment);
+    await adapter.onBuildComplete(run.context);
+    resolved.mockRestore();
+
+    await expect(
+      fs.access(otherBuildsFileOf(run.snapshotFile)),
+    ).resolves.toBeUndefined();
+    await expect(fs.access(run.snapshotFile)).rejects.toThrow("ENOENT");
+  });
+
   it("writes no snapshot for another app, and notes each one that is built", async () => {
     expect.hasAssertions();
 

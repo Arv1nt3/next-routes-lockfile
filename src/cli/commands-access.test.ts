@@ -10,6 +10,7 @@ vi.setConfig({ testTimeout: 5000 });
 
 const READ_DETAIL =
   "Check that it is a file that this command may read, then run this again.";
+const NOT_A_FILE = "Cannot read next-routes.lock: it is not a file.";
 const WRITE_DETAIL =
   "Check that this command may write the file and the folder it is in, then run this again.";
 
@@ -21,9 +22,7 @@ describe("check of a lockfile it cannot open", () => {
     const report = await check(target, recordingOf([PRICING]));
 
     expect(report).toMatchObject({ detail: READ_DETAIL, status: "error" });
-    expect(report.headline).toMatch(
-      /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
-    );
+    expect(report.headline).toBe(NOT_A_FILE);
   });
 });
 
@@ -35,9 +34,7 @@ describe("update of a lockfile it cannot open", () => {
     const report = await update(target, recordingOf([PRICING]));
 
     expect(report).toMatchObject({ detail: READ_DETAIL, status: "error" });
-    expect(report.headline).toMatch(
-      /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
-    );
+    expect(report.headline).toBe(NOT_A_FILE);
   });
 
   it("says why when the lockfile cannot be written", async () => {

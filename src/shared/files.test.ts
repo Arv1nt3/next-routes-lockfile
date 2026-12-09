@@ -74,7 +74,7 @@ describe(readUtf8IfPresent, () => {
     await expect(
       readUtf8IfPresent(path.join(folder, "missing.txt")),
     ).resolves.toBeUndefined();
-    await expect(readUtf8IfPresent(folder)).rejects.toThrow("EISDIR");
+    await expect(readUtf8IfPresent(folder)).rejects.toThrow("it is not a file");
   });
 });
 

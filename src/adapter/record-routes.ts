@@ -10,7 +10,6 @@ import { failureOf } from "../shared/errors.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
 import { partialBuildOf } from "./build-scope.js";
-import path from "node:path";
 import { readBuild } from "./read-build.js";
 import { serializeLockfile } from "../core/lockfile.js";
 
@@ -53,7 +52,9 @@ const writeOutcome = async (
 };
 
 // Compares real paths, so a symlink or a different spelling of the same
-// folder still counts as that folder.
+// folder still counts as that folder. The system spells a real path as the
+// folder is named, so two folders whose names differ only in case, as a folder
+// of Windows that tells case apart may hold, stay two.
 const isSameDirectory = async (
   one: string,
   other: string,
@@ -62,7 +63,7 @@ const isSameDirectory = async (
     fs.realpath(one),
     fs.realpath(other),
   ]);
-  return path.relative(first, second) === "";
+  return first === second;
 };
 
 // A static export lists its pages as files of its own folder, and no route

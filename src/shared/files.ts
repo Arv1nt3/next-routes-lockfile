@@ -9,6 +9,8 @@ import { randomUUID } from "node:crypto";
 // about one that goes on below a file as if the file were a folder.
 const NOT_FOUND = "ENOENT";
 const NOT_A_FOLDER = "ENOTDIR";
+// The code of an error about a file that is there already.
+const ALREADY_THERE = "EEXIST";
 const NO_BYTES = 0;
 // The number of names of a file that no hard link shares.
 const ONE_NAME = 1;
@@ -44,27 +46,6 @@ const readTextIfPresent = async (file: string): Promise<string | undefined> => {
   }
 };
 
-/**
- * Reads a file that may not be there and must be UTF-8 text, as
- * {@link readTextIfPresent} does, but refuses a byte that is not UTF-8
- * instead of reading a replacement character for it. A file can hold that
- * character too, so only the bytes tell the two apart.
- * @param file - Path of the file.
- * @returns Its text, or undefined when there is no such file.
- * @throws {TypeError} With the code `ERR_ENCODING_INVALID_ENCODED_DATA` when a
- *   byte of the file is not UTF-8.
- */
-const readUtf8IfPresent = async (file: string): Promise<string | undefined> => {
-  try {
-    return UTF8.decode(await fs.readFile(file));
-  } catch (error) {
-    if (isNotFound(error)) {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
 // What the system says about a file that may not be there.
 const statsIfPresent = async (file: string): Promise<Stats | undefined> => {
   try {
@@ -75,6 +56,33 @@ const statsIfPresent = async (file: string): Promise<Stats | undefined> => {
     }
     throw error;
   }
+};
+
+/**
+ * Reads a file that may not be there and must be UTF-8 text, as
+ * {@link readTextIfPresent} does, but refuses a byte that is not UTF-8
+ * instead of reading a replacement character for it. A file can hold that
+ * character too, so only the bytes tell the two apart.
+ *
+ * Only a regular file is read, through a symbolic link too. A named pipe or a
+ * device at that path could keep the read waiting for an end that never
+ * comes.
+ * @param file - Path of the file.
+ * @returns Its text, or undefined when there is no such file.
+ * @throws {TypeError} With the code `ERR_ENCODING_INVALID_ENCODED_DATA` when a
+ *   byte of the file is not UTF-8.
+ * @throws {Error} When the path leads to something other than a file, such as
+ *   a folder.
+ */
+const readUtf8IfPresent = async (file: string): Promise<string | undefined> => {
+  const stats = await statsIfPresent(file);
+  if (stats === undefined) {
+    return undefined;
+  }
+  if (!stats.isFile()) {
+    throw new Error("it is not a file");
+  }
+  return UTF8.decode(await fs.readFile(file));
 };
 
 /**
@@ -96,8 +104,12 @@ const replaceFile = async (
   mode?: number,
 ): Promise<void> => {
   // A name that nothing else uses, in the same folder: a rename replaces a
-  // file in one step only within one file system.
-  const temporary = `${file}.${randomUUID()}.tmp`;
+  // file in one step only within one file system. It is as long whatever the
+  // name of the file, which may already be as long as a name can be.
+  const temporary = path.join(
+    path.dirname(file),
+    `.next-routes-lockfile-${randomUUID()}.tmp`,
+  );
   try {
     // The new file is never one that was there already, and it has the
     // permissions of the old one from the start: text that only its owner
@@ -112,26 +124,44 @@ const replaceFile = async (
     }
     await fs.rename(temporary, file);
   } catch (error) {
-    await failureOf(async () => {
-      await fs.rm(temporary);
-    });
+    // A file that was there already under that name is someone else's.
+    if (!hasCode(error, ALREADY_THERE)) {
+      await failureOf(async () => {
+        await fs.rm(temporary);
+      });
+    }
     throw error;
   }
 };
 
-// Where a symbolic link leads, also when nothing is there yet, or undefined
-// for a path that leads to nothing at all. A relative target starts from the
-// folder that really holds the link, as the system reads it.
-const linkTargetOf = async (file: string): Promise<string | undefined> => {
+// What a symbolic link holds, or undefined for a path that leads to nothing.
+const linkIfPresent = async (file: string): Promise<string | undefined> => {
   try {
-    const target = await fs.readlink(file);
-    return path.resolve(await fs.realpath(path.dirname(file)), target);
+    return await fs.readlink(file);
   } catch (error) {
     if (isNotFound(error)) {
       return undefined;
     }
     throw error;
   }
+};
+
+// Where a symbolic link leads, also when nothing is there yet, or undefined
+// for a path that leads to nothing at all. A relative target starts from the
+// folder that really holds the link. The system then finds the folder of the
+// target as it does when it follows the link, so the path goes to it as it
+// is: on Linux and macOS, `..` after a link to a folder goes up from where
+// that link leads, not back to where it is.
+const linkTargetOf = async (file: string): Promise<string | undefined> => {
+  const target = await linkIfPresent(file);
+  if (target === undefined) {
+    return undefined;
+  }
+  const route = path.isAbsolute(target)
+    ? target
+    : `${await fs.realpath(path.dirname(file))}${path.sep}${target}`;
+  const folder = await fs.realpath(path.dirname(route));
+  return path.join(folder, path.basename(route));
 };
 
 /**
