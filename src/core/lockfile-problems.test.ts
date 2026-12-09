@@ -6,6 +6,7 @@ vi.setConfig({ testTimeout: 1000 });
 
 const HEADER = "# next-routes-lockfile format 1";
 const FIVE_MINUTES = 300;
+const THIRD_LINE = 3;
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
 
@@ -148,6 +149,33 @@ describe("parseLockfile routes that are listed twice", () => {
 
     expect(parseLockfile(`${HEADER}\n${line}\n${line}\n`)).toMatchObject({
       problem: { reason: "route /a%1B[2J is listed more than once" },
+    });
+  });
+});
+
+// A search of the lockfile for the name in the problem finds the line, also
+// when the line spells the name in a way that `update` does not.
+describe("parseLockfile names a route listed twice as the line spells it", () => {
+  it("keeps an escape that stands for a character that needs none", () => {
+    expect.hasAssertions();
+
+    const text = `${HEADER}\n/abc static\n/%61bc static\n`;
+
+    expect(parseLockfile(text)).toMatchObject({
+      problem: {
+        line: THIRD_LINE,
+        reason: "route /%61bc is listed more than once",
+      },
+    });
+  });
+
+  it("encodes a format character in the name of a route", () => {
+    expect.hasAssertions();
+
+    const line = "/a\u{200B}b static";
+
+    expect(parseLockfile(`${HEADER}\n${line}\n${line}\n`)).toMatchObject({
+      problem: { reason: "route /a%E2%80%8Bb is listed more than once" },
     });
   });
 });

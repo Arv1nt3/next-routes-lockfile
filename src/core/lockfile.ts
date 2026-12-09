@@ -1,45 +1,13 @@
+import { ANY_PATHS, isSameRoute } from "./route.js";
 import type {
   LockfileProblem,
   LockfileProblemKind,
 } from "./lockfile-header.js";
+import type { PathCount, Revalidate, Route, RouteMode } from "./route.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
-import { decodeRoute, encodeRoute } from "./route-encoding.js";
+import { decodeRoute, encodeRoute, spellRoute } from "./route-encoding.js";
 import { findNul, linesOf } from "./lockfile-text.js";
 import { quoted } from "../shared/quoted.js";
-
-/** How a route is rendered. */
-type RouteMode = "dynamic" | "isr" | "ppr" | "static";
-
-/**
- * Revalidation interval in seconds. `min` and `max` differ only when the
- * prerendered paths of one route do not agree.
- */
-interface Revalidate {
-  readonly max: number;
-  readonly min: number;
-}
-
-/**
- * Stands for any number of paths. A person writes it in a lockfile, as
- * `paths=*`, for a route whose paths come from content and not from code.
- */
-const ANY_PATHS = "*";
-
-/** How many paths of a route are prerendered: a number, or any number. */
-type PathCount = number | typeof ANY_PATHS;
-
-/** One route and how the build renders it. */
-interface Route {
-  readonly mode: RouteMode;
-  /**
-   * Paths prerendered at build time. Only set for routes with dynamic
-   * segments. A build always gives a number.
-   */
-  readonly paths: PathCount | undefined;
-  readonly revalidate: Revalidate | undefined;
-  /** The route as Next.js names it, for example `/blog/[slug]`. */
-  readonly route: string;
-}
 
 type ParsedLockfile =
   | { readonly ok: false; readonly problem: LockfileProblem }
@@ -151,7 +119,7 @@ const fail = (
 // What one line of a lockfile gives: its route, or why it has none.
 type LineReading =
   | { readonly ok: false; readonly reason: string }
-  | { readonly ok: true; readonly route: Route };
+  | { readonly ok: true; readonly route: Route; readonly written: string };
 
 const rejected = (reason: string): LineReading => ({ ok: false, reason });
 
@@ -194,7 +162,7 @@ const readRouteLine = (line: string): LineReading => {
   }
   const refusal = refusalOf(route);
   return refusal === undefined
-    ? { ok: true, route: { ...route, route: name } }
+    ? { ok: true, route: { ...route, route: name }, written: route.route }
     : rejected(refusal);
 };
 
@@ -204,10 +172,10 @@ const routeOfLine = (line: string): Route | undefined => {
   return reading.ok ? reading.route : undefined;
 };
 
-// The route is named as the lockfile spells it, so that a search finds it,
-// and with any control character in it encoded.
-const listedTwice = (route: Route): string =>
-  `route ${encodeRoute(route.route)} is listed more than once`;
+// The route is named as the line spells it, so that a search finds it: the
+// same name may be spelled in more than one way, as `/abc` or `/%61bc`.
+const listedTwice = (written: string): string =>
+  `route ${spellRoute(written)} is listed more than once`;
 
 // Reads the lines below the header. An empty line holds nothing, so it does
 // no harm anywhere, and editors add one at the end of a file.
@@ -220,7 +188,7 @@ const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
         return fail(index + FIRST_ROUTE_LINE, reading.reason);
       }
       if (routes.has(reading.route.route)) {
-        return fail(index + FIRST_ROUTE_LINE, listedTwice(reading.route));
+        return fail(index + FIRST_ROUTE_LINE, listedTwice(reading.written));
       }
       routes.set(reading.route.route, reading.route);
     }
@@ -246,6 +214,42 @@ const parseLockfile = (text: string): ParsedLockfile => {
     : { ok: false, problem };
 };
 
+const OTHER_ROUTE =
+  "it would read back as another route, as a field holds a value that the line cannot spell";
+const HALF_PAIR =
+  "the name holds half of a surrogate pair, which UTF-8 text cannot hold";
+
+const cannotWrite = (line: string, reason: string): RangeError =>
+  new RangeError(
+    `Cannot write the line ${quoted(line)} in a lockfile: ${reason}.`,
+  );
+
+// Why a route whose line is of the right shape cannot be written all the
+// same. Code in JavaScript may pass a mode of `isr revalidate=15`, which reads
+// back as `isr` with a time. A string of JavaScript may also hold half of a
+// surrogate pair, which a file of UTF-8 text turns into U+FFFD.
+const flawOf = (route: Route, back: Route | undefined): string | undefined => {
+  if (!isSameRoute(route, back)) {
+    return OTHER_ROUTE;
+  }
+  return route.route.isWellFormed() ? undefined : HALF_PAIR;
+};
+
+// Throws for the first route that would not read back from the file as it
+// is. `back` holds the routes that the lines of the routes read back as.
+const checkReadBack = (
+  routes: readonly Route[],
+  back: readonly Route[],
+): void => {
+  const backByName = new Map(back.map((route) => [route.route, route]));
+  for (const route of routes) {
+    const flaw = flawOf(route, backByName.get(route.route));
+    if (flaw !== undefined) {
+      throw cannotWrite(serializeRoute(route), flaw);
+    }
+  }
+};
+
 /**
  * Renders routes as lockfile text. Lines are sorted, so the same routes always
  * give the same bytes. `%`, white space, control characters and format
@@ -253,10 +257,11 @@ const parseLockfile = (text: string): ParsedLockfile => {
  * {@link parseLockfile} reads the name back as it was.
  * @param routes - The routes of one build, in any order.
  * @returns The lockfile text, ending in a newline.
- * @throws {RangeError} When a route would not read back as it is: a name that
- * does not start with `/`, a mode that is none of the four, a time that is
- * negative or not finite, a count that is not a whole number, or a route
- * given twice.
+ * @throws {RangeError} When a route would not read back from the file as it
+ * is: a name that does not start with `/` or that holds half of a surrogate
+ * pair, a mode that is none of the four, a time that is negative or not
+ * finite, a count that is not a whole number, a field of another type, or a
+ * route given twice.
  */
 const serializeLockfile = (routes: readonly Route[]): string => {
   const text = withHeader(
@@ -265,21 +270,16 @@ const serializeLockfile = (routes: readonly Route[]): string => {
   const read = parseLockfile(text);
   if (!read.ok) {
     const line = textAt(linesOf(text), read.problem.line - FIRST_LINE);
-    throw new RangeError(
-      `Cannot write the line ${quoted(line)} in a lockfile: ${read.problem.reason}.`,
-    );
+    throw cannotWrite(line, read.problem.reason);
   }
+  checkReadBack(routes, read.routes);
   return text;
 };
 
-export {
-  ANY_PATHS,
-  describeRendering,
-  parseLockfile,
-  routeOfLine,
-  serializeLockfile,
-};
-export type { ParsedLockfile, PathCount, Revalidate, Route, RouteMode };
+export { describeRendering, parseLockfile, routeOfLine, serializeLockfile };
+export type { ParsedLockfile };
+export { ANY_PATHS } from "./route.js";
+export type { PathCount, Revalidate, Route, RouteMode } from "./route.js";
 export type {
   LockfileProblem,
   LockfileProblemKind,

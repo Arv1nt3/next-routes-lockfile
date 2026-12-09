@@ -370,7 +370,7 @@ import {
 } from "next-routes-lockfile";
 ```
 
-`serializeLockfile` throws a `RangeError` for a route that `parseLockfile` would not read back as it is, such as one whose name does not start with `/` or whose revalidation time is negative.
+`serializeLockfile` throws a `RangeError` for a route that would not read back from the file as it is, such as one whose name does not start with `/`, whose revalidation time is negative, or whose mode is text that is none of the four.
 
 `next-routes-lockfile/adapter` is the adapter that a run attaches to the build. It is exported because Next.js loads an adapter by its path. In a build that `check` or `update` did not start it records nothing, and hands every hook on to the adapter of the project, if there is one.
 
