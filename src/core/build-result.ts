@@ -29,8 +29,8 @@ interface FunctionOutput {
  * prerendered route, or the fallback page of the Pages Router.
  */
 interface PrerenderFallback {
-  /** Absolute path of the file with what is served. */
-  readonly filePath?: string;
+  /** Absolute path of the file with what is served, when there is one. */
+  readonly filePath?: string | undefined;
   /** Seconds between revalidations, or `false` for a page that never revalidates. */
   readonly initialRevalidate?: number | false;
   /** Set when part of the page is left to render on request. */

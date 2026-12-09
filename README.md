@@ -316,7 +316,7 @@ export default withRoutesLockfile({
 });
 ```
 
-`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it. A config that is a function, plain or `async`, is wrapped the same way: `withRoutesLockfile(async (phase) => ({ … }))`. So is a config that is a promise, and one that still names its adapter in `experimental.adapterPath`, where Next.js had the option at first.
+`withRoutesLockfile` returns the config untouched in every build that `next-routes-lockfile` did not start. During `check` and `update` your adapter still runs: every hook is passed on to it. A config that is a function, plain or `async`, is wrapped the same way: `withRoutesLockfile(async (phase) => ({ … }))`. So is a config that is a promise, and one that still names its adapter in `experimental.adapterPath`, where Next.js had the option at first. In a `next.config.ts`, the wrapped config keeps the type you gave it, such as `NextConfig`.
 
 ### JSON output
 

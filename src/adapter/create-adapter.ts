@@ -19,6 +19,8 @@ import { recordRoutes } from "./record-routes.js";
  */
 interface Adapter {
   readonly [member: string]: unknown;
+  /** The name of the adapter it wraps, or its own when it wraps none. */
+  readonly name: string;
   readonly onBuildComplete: (context: BuildContext) => Promise<void>;
 }
 
@@ -123,7 +125,7 @@ const wrap = (inner: object, recording: Recording | undefined): Adapter => {
         return target.onBuildComplete;
       }
       const member = memberOf(inner, name);
-      return name === "name" ? (member ?? target["name"]) : member;
+      return name === "name" ? (member ?? target.name) : member;
     },
   });
 };

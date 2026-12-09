@@ -49,7 +49,7 @@ A rule can be switched off only in the configuration, with a comment that gives 
 
 - **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
 - To run some of the unit tests, name their file: `npx vitest run src/core/lockfile.test.ts`. A filter by the name of a test (`-t`) leaves the other tests of the file skipped, and a run with a skipped test fails.
-- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it. The one exception is `fixtures/static-export`: a static export has no routes to record, and its test is that the command says so.
+- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it. The one exception is `fixtures/static-export`: a static export has no routes to record, and its test is that the command says so. `fixtures/typescript` is not an app. It types a config and an adapter with the types of the installed Next.js, and the test is that TypeScript accepts them.
 
 To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
 

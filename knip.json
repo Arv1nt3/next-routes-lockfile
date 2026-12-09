@@ -3,6 +3,7 @@
   "entry": [
     "fixtures/**/next.config.mjs",
     "fixtures/**/adapter.mjs",
-    "fixtures/**/{app,pages}/**/*.{js,jsx}"
+    "fixtures/**/{app,pages}/**/*.{js,jsx}",
+    "fixtures/typescript/*.ts"
   ]
 }

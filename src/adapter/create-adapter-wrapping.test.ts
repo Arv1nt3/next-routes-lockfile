@@ -83,7 +83,7 @@ describe("loadAdapter around another adapter", () => {
 
     const { adapter } = await wrapProject(moduleOf(COPYING_ADAPTER));
 
-    expect(adapter["name"]).toBe("copying-adapter");
+    expect(adapter.name).toBe("copying-adapter");
     expect(adapter["modifyConfig"]).toBeTypeOf("function");
   });
 
@@ -133,7 +133,7 @@ describe("loadAdapter around an adapter that is more than a plain object", () =>
     const modified: unknown = Reflect.apply(modifyConfig, adapter, [config]);
     await adapter.onBuildComplete(context);
 
-    expect(adapter["name"]).toBe("class-adapter");
+    expect(adapter.name).toBe("class-adapter");
     expect(modified).toBe(config);
     await expect(
       fs.readFile(path.join(projectDir, "calls"), "utf8"),
@@ -145,7 +145,7 @@ describe("loadAdapter around an adapter that is more than a plain object", () =>
 
     const { adapter, context } = await wrapProject(moduleOf(FROZEN_ADAPTER));
 
-    expect(adapter["name"]).toBe("frozen-adapter");
+    expect(adapter.name).toBe("frozen-adapter");
     await expect(adapter.onBuildComplete(context)).rejects.toThrow(
       "the frozen hook ran",
     );
@@ -177,7 +177,7 @@ describe("loadAdapter module formats", () => {
 
     const { adapter } = await wrapProject(inner);
 
-    expect(adapter["name"]).toBe("inner");
+    expect(adapter.name).toBe("inner");
   });
 
   it("ignores a module that exports no adapter", async () => {
@@ -185,6 +185,6 @@ describe("loadAdapter module formats", () => {
 
     const { adapter } = await wrapProject(moduleOf("export default 42;"));
 
-    expect(adapter["name"]).toBe("next-routes-lockfile");
+    expect(adapter.name).toBe("next-routes-lockfile");
   });
 });

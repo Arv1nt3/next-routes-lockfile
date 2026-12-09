@@ -29,7 +29,7 @@ Write a `for` loop instead of `reduce`, `undefined` instead of `null`, names of 
 - Everything is async: `node:fs/promises`, no `*Sync` calls.
 - Use only build data that exists since Next.js 16.2.0, so a lockfile does not depend on the Next.js version: the adapter outputs, and the manifests in the build directory for what they leave out.
 - A user-facing message says what happened, why it matters and the exact command to run next.
-- Each fixture has a committed `next-routes.lock`, except `fixtures/static-export`, which has no routes. Read a lockfile before committing it. `fixtures/drift` is out of date on purpose.
+- Each fixture app has a committed `next-routes.lock`, except `fixtures/static-export`, which has no routes. `fixtures/typescript` is no app: it type-checks the package against the types of Next.js. Read a lockfile before committing it. `fixtures/drift` is out of date on purpose.
 - Comments explain why. No commented-out code and no placeholder text.
 - Conventional Commits, small commits, each passing `npm run check`. A pull request title has the same form: it becomes a line in the release notes, and there is no changelog file.
 - Keep notes, plans and logs out of the repository.

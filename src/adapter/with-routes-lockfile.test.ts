@@ -62,6 +62,16 @@ describe(withRoutesLockfile, () => {
     expect(env[INNER_ADAPTER_VARIABLE]).toBeUndefined();
   });
 
+  it("leaves an adapter that is not a path to Next.js, which refuses it", () => {
+    expect.hasAssertions();
+
+    startRun();
+    const config = { adapterPath: true, reactStrictMode: true };
+
+    expect(withRoutesLockfile(config)).toBe(config);
+    expect(env[INNER_ADAPTER_VARIABLE]).toBe("");
+  });
+
   it("puts its adapter in front of the config's adapter during a run", () => {
     expect.hasAssertions();
 

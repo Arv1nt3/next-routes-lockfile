@@ -62,7 +62,7 @@ describe("loadAdapter outside a run", () => {
     const adapter = await load({});
     const context = contextOf(await makeTempDir());
 
-    expect(adapter["name"]).toBe("next-routes-lockfile");
+    expect(adapter.name).toBe("next-routes-lockfile");
     expect(adapter["modifyConfig"]).toBeUndefined();
     await expect(adapter.onBuildComplete(context)).resolves.toBeUndefined();
   });

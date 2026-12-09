@@ -73,7 +73,7 @@ describe("loadAdapter around an adapter that is a function", () => {
     const modified: unknown = Reflect.apply(modifyConfig, adapter, [config]);
     await adapter.onBuildComplete(context);
 
-    expect(adapter["name"]).toBe("Deploy");
+    expect(adapter.name).toBe("Deploy");
     expect(modified).toBe(config);
     await expect(
       fs.readFile(path.join(projectDir, "calls"), "utf8"),
@@ -87,7 +87,7 @@ describe("loadAdapter and the default export of a module", () => {
 
     const { adapter } = await wrapProject(moduleOf(MODULE_ADAPTER));
 
-    expect(adapter["name"]).toBe("the-module-itself");
+    expect(adapter.name).toBe("the-module-itself");
   });
 });
 
@@ -110,7 +110,7 @@ describe("loadAdapter told to wrap itself", () => {
       self,
     });
 
-    expect(adapter["name"]).toBe("next-routes-lockfile");
+    expect(adapter.name).toBe("next-routes-lockfile");
   });
 });
 
@@ -125,7 +125,7 @@ describe("loadAdapter in the build of another app of the same run", () => {
       cwd: other,
     });
 
-    expect(adapter["name"]).toBe("marking-adapter");
+    expect(adapter.name).toBe("marking-adapter");
   });
 });
 
@@ -140,7 +140,7 @@ describe("loadAdapter outside a run, told to wrap an adapter", () => {
     );
     await adapter.onBuildComplete(contextOf(projectDir));
 
-    expect(adapter["name"]).toBe("marking-adapter");
+    expect(adapter.name).toBe("marking-adapter");
     await expect(fs.readdir(projectDir)).resolves.toStrictEqual([
       "adapter.mjs",
       "ran",
