@@ -27,7 +27,7 @@ Write a `for` loop instead of `reduce`, `undefined` instead of `null`, names of 
 - `src/bin.ts`, `src/adapter.ts` and `src/index.ts` are thin entry points. Logic goes in modules with unit tests next to them (`*.test.ts`, helpers in `*.fixtures.ts`).
 - No runtime dependencies. Every dependency is pinned to an exact version.
 - Code in `src`, `scripts` and `integration` is async: `node:fs/promises`, no `*Sync` calls.
-- Use only build data that exists since Next.js 16.2.0, so a lockfile does not depend on the Next.js version: the adapter outputs, and the manifests in the build directory for what they leave out.
+- Use only build data that exists since Next.js 16.2.0, so a route that renders the same way gets the same line on every Next.js version: the adapter outputs, and the manifests in the build directory for what they leave out.
 - A user-facing message says what happened, why it matters and the exact command to run next.
 - Each fixture app has a committed `next-routes.lock`, except `fixtures/static-export`: a static export reports no routes that a lockfile can hold. `fixtures/typescript` is no app: it type-checks the package against the types of Next.js. Read a lockfile before committing it. `fixtures/drift` is out of date on purpose.
 - Comments explain why. No commented-out code and no placeholder text.

@@ -121,8 +121,8 @@ const evidenceOf = (
 /**
  * Works out how every route of a build renders.
  *
- * Reads only what Next.js has reported since 16.2.0, so the same app gives the
- * same routes on every supported version.
+ * Reads only what Next.js has reported since 16.2.0, so a route that Next.js
+ * renders the same way gets the same line on every supported version.
  * @param build - The outputs of one build.
  * @returns One entry per route, sorted by route.
  */

@@ -6,7 +6,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
-You need the Node.js version in [`.node-version`](.node-version) and the npm version in the `packageManager` field of `package.json`. Another npm version refuses every command in this folder, not only the install, so set it up first:
+You need the Node.js version in [`.node-version`](.node-version) and the npm version in the `packageManager` field of `package.json`. Another npm version refuses to work on the project, in `npm run` and `npx` as well as in the install, so set it up first:
 
 ```sh
 npm install --global npm@12.2.3
@@ -49,7 +49,7 @@ A rule can be switched off only in the configuration, with a comment that gives 
 
 - **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
 - To run some of the unit tests, name their file: `npx vitest run src/core/lockfile.test.ts`. A filter by the name of a test (`-t`) leaves the other tests of the file skipped, and a run with a skipped test fails.
-- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each fixture has a committed `next-routes.lock`, and the test is `check` against it. The one exception is `fixtures/static-export`: a static export has no routes to record, and its test is that the command says so. `fixtures/typescript` is not an app. It types a config and an adapter with the types of the installed Next.js, and the test is that TypeScript accepts them.
+- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each app has a committed `next-routes.lock`, and every app is checked against it, with Turbopack and some with webpack too. Other tests run `update`, a drift with its annotations, job summary and comment, adapters, a monorepo and builds that fail, and load the built package. `fixtures/static-export` has pages but no lockfile: its export reports no routes that a lockfile can hold, and its test is that the command says so. `fixtures/typescript` is not an app. It types a config and an adapter with the types of the installed Next.js, and the test is that TypeScript accepts them.
 
 To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
 
@@ -69,7 +69,7 @@ npm run test:integration
 npm ci
 ```
 
-A lockfile must not depend on the version of Next.js. If a fixture gives a different lockfile on a supported version, that is a bug in the classification.
+A route that Next.js renders the same way must get the same line on every supported version. If a fixture gives a different lockfile on a supported version while the route table of `next build` stays the same, that is a bug in the classification.
 
 ## Code
 
@@ -94,7 +94,7 @@ A lockfile must not depend on the version of Next.js. If a fixture gives a diffe
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert` and `test`, and a scope, if any, is written in lower-case letters, digits and hyphens.
 - Keep a commit small, and make sure `npm run check` passes on it.
 - Give the pull request a title in the same form, written for someone who uses the tool. The check **Pull request title** fails while it is not, and runs again when you edit the title. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release. The title that GitHub gives a pull request that reverts another one is accepted as it is.
 

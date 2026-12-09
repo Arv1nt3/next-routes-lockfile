@@ -24,8 +24,8 @@ const LOCKFILE_NAME = "next-routes.lock";
  * @param request - What the command line asked for.
  * @param place - The folder the command line was run in, its environment and
  *   its platform.
- * @returns The target. Its lockfile lives in the folder of the app, next to
- *   the package.json.
+ * @returns The target. Its lockfile lives in the folder of the app: the
+ *   current folder, or the one the command line names.
  */
 const targetOf = (request: RunRequest, place: Place): Target => {
   const { cwd } = place;

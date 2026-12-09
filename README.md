@@ -29,11 +29,11 @@ npx next-routes-lockfile update
 npx next-routes-lockfile check
 ```
 
-`update` builds the app and writes `next-routes.lock`. `check` builds the app and fails if a route renders differently from what that file says. Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure and nothing to add to `next.config`.
+`update` builds the app and writes `next-routes.lock`. `check` builds the app and fails if a route renders differently from what that file says. Commit `next-routes.lock`, and run `check` in CI. There is nothing to configure: only an app that sets `adapterPath` in its `next.config` needs [one line there](#apps-that-already-use-an-adapter).
 
 ## The lockfile
 
-`update` writes `next-routes.lock` next to the `package.json` of the app:
+`update` writes `next-routes.lock` into the folder of the app: the current folder, or the one given with [`--dir`](#monorepos).
 
 ```
 # next-routes-lockfile format 1
@@ -49,7 +49,7 @@ npx next-routes-lockfile check
 
 One line per route, sorted, with nothing in it that differs from one build to the next. The same code and the same content give the same bytes on every machine. A line separates its fields with spaces, so a route is written with its white space and its `%` percent-encoded: a page at `/my page` is `/my%20page`, and one named `/50%` is `/50%25`.
 
-The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line is refused, because `update` writes every line from the build and would drop the comment without a word. A file in another encoding, such as UTF-16, is never written over: `check` and `update` stop and ask you to save it as UTF-8.
+The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line stops `check` with an error, because `update` writes every line from the build and cannot keep it: `update` writes the file again without the comment, and says so. A file in another encoding, such as UTF-16, is never written over: `check` and `update` stop and ask you to save it as UTF-8.
 
 When two branches change the file and Git cannot merge it, run `update` on the merged code. It writes the file again from the build, and keeps every `paths=*` that it can still read on either side of the conflict. A `paths=*` that only the merge base still has, between the `|||||||` and `=======` lines that Git writes with `merge.conflictStyle` set to `diff3`, is not kept: both branches took it out.
 
@@ -76,11 +76,13 @@ That line holds for any number of paths. The mode and the revalidation time of t
 
 Pages, route handlers, metadata routes such as `sitemap.xml`, and API routes of the Pages Router are all routes. Assets, internal routes such as `/_not-found`, and the proxy (`proxy.js`, called middleware before Next.js 16) are not recorded. An app with `i18n` in its config has one line per route, not one per locale, and an app with a `basePath` has its routes without it, as the `app` and `pages` folders name them.
 
-The lockfile says what the route table of `next build` says, in a form that can be compared. It differs from the table in three places:
+The lockfile says what the route table of `next build` says, in a form that can be compared. It differs from the table in these places:
 
 - A page that the table marks `○` with a time in its Revalidate column is `isr`, because it is rendered again.
 - Metadata files are routes, so `/favicon.ico` has a line. The table leaves that one out.
 - A metadata file in a folder below a dynamic segment has the name Next.js serves it under, with a dash for the segment: `/shop/-/icon.png` for `app/shop/[id]/icon.png`.
+- With Cache Components, a route with dynamic segments whose only prerendered shell is empty is `dynamic`. The table marks it `◐`, but the build has nothing of it to serve, so every request renders all of it.
+- In an app with its own `pageExtensions`, Turbopack lists a metadata route that a file generates under the name of that file: `app/robots.pg.js` gives `/robots.pg`, where webpack gives `/robots.txt`. The table leaves the route out. The lockfile has the name that the build reports, so such an app has other lines with each bundler.
 
 A few lines change with the upgrade from Next.js 16.2 to 16.3 or newer, because 16.3 prerenders what 16.2 renders on request, and the table of each version says so too:
 
@@ -123,7 +125,7 @@ On a terminal the result is in colour. In a pipe, a file or a CI log it is the s
 
 In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary, under a heading that names the lockfile by its path in the repository. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. When the command ran in a folder of the repository, the prompt names that folder, because the commands and paths of the report start there. It needs no token for that. GitHub shows ten annotations of a step, so a run in which more routes differ annotates nine of them and says in the tenth how many more there are. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
 
-GitHub takes up to 1024 KiB of job summary from one step, counting every report that the step writes there, and a comment of up to 65,536 characters. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. One that is too long even without a table, such as one with a very long error, keeps only its headline. The output of the command always has the whole report.
+GitHub takes up to 1024 KiB of job summary from one step, counting every report that the step writes there, and a comment of up to 65,536 characters. The command counts both in bytes of UTF-8, so a report with many characters beyond ASCII is cut a little sooner. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. One that is too long even without a table, such as one with a very long error, keeps only its heading, its headline and a line that says so. The output of the command always has the whole report.
 
 ## Usage
 
@@ -237,7 +239,7 @@ For an app in a folder of the repository, `dir` names the folder, and a build co
     build-command: npm run build --workspace web
 ```
 
-The action does not know which package manager the project uses, so its reports print the command that accepts a change with `npx`. In a project of another package manager, run the same command through that one.
+The action starts the command with Node.js, not through a package manager, so its reports print the command that accepts a change with `npx`. In a project of another package manager, run the same command through that one.
 
 The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. That holds while two runs for the same pull request never overlap, which is what the `concurrency` group of the workflow above is for: a new push cancels the run before it, which could otherwise add a second comment or write the result of an older commit over that of a newer one. Only a comment written by a bot, by the owner of the repository, by a member of its organization or by a collaborator is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
 
@@ -274,7 +276,7 @@ npx next-routes-lockfile check -- npm run build
 npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 ```
 
-An app that builds with webpack instead of Turbopack is checked the same way, with the same lockfile: `npx next-routes-lockfile check -- next build --webpack`.
+An app that builds with webpack instead of Turbopack is checked the same way: `npx next-routes-lockfile check -- next build --webpack`. Both bundlers give the same lockfile, except for an app with its own `pageExtensions` and metadata routes, as [the lockfile](#the-lockfile) says.
 
 Everything after `--` is the build command. Without `--`, the build command starts at the first word after `check` or `update` that is not an option, so `--dir`, `--json` and `--comment` come before it. PowerShell takes a bare `--` out of a command line, and with this rule the lines above work there too. Only a build program that is itself named `check` or `update` needs the `--`, written `'--'` in PowerShell: without it the word is taken for a second command and refused.
 
@@ -284,7 +286,7 @@ A build command of several words is a program and its arguments, and each word r
 npx next-routes-lockfile check --dir apps/web -- "cd apps/web && npm run build"
 ```
 
-On Windows the build command runs in `cmd.exe`, which cannot pass on a line break, so a command with one is refused there: put it in a script and give the script as the build command. The command that a report prints for accepting a change is quoted for the system the check ran on. On Windows a word goes in double quotes and `--` is written `"--"`, so the command can be pasted into PowerShell, `cmd.exe` and Git Bash. A word that these shells read differently even in double quotes, one with `"`, `$`, `` ` ``, `%`, `!` or `^` in it, two backslashes in a row or one at its end, is written for PowerShell instead: in single quotes, with a single quote doubled. Windows PowerShell 5.1 still changes such a word when it has a double quote in it or ends in a backslash; PowerShell 7 passes it on as it is.
+On Windows the build command runs in `cmd.exe`, which cannot pass on a line break, so a command with one is refused there: put it in a script and give the script as the build command. The command that a report prints for accepting a change is quoted for the system the check ran on. On Windows a word that needs quotes goes in double quotes and `--` is written `"--"`, so the command can be pasted into PowerShell, `cmd.exe` and Git Bash. A word that these shells read differently even in double quotes, one with `"`, `$`, `` ` ``, `%`, `!` or `^` in it, two backslashes in a row or one at its end, is written for PowerShell instead: in single quotes, with a single quote doubled. Windows PowerShell 5.1 still changes such a word when it has a double quote in it or ends in a backslash; PowerShell 7 passes it on as it is.
 
 The build has to run on this machine and really build the app, with the environment that the command starts it in. A run whose build reports no routes says what the usual causes are:
 
@@ -367,7 +369,7 @@ Next.js 16.2 made the [Adapter API](https://nextjs.org/docs/app/api-reference/ad
 
 The adapter only reads. It does not touch your config or the output of the build, and an error inside it is reported by the command instead of failing the build. If your project has an adapter already, it wraps that adapter instead of replacing it.
 
-Only what Next.js has reported since 16.2.0 is used, so the fixtures of this repository give the same lockfile on every release since 16.2.0 and on the current canary. Every pull request and every night they are built with 16.2.0, the newest patch of every minor version since and the canary, and every change to `main` and every release builds them with each release since 16.2.0.
+Only what Next.js has reported since 16.2.0 is used, so a route that Next.js renders the same way gets the same line on every release since 16.2.0. CI holds the fixtures of this repository to their committed lockfiles: on every pull request and every night with 16.2.0, the newest patch of every minor version since and the canary, and on every change to `main` and every release with each release since 16.2.0. Only the nightly run fails on a difference with the canary, which may still change before it is released.
 
 ## Limitations
 
@@ -404,7 +406,7 @@ What changed in each version is on the [releases page](https://github.com/Arv1nt
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and what a change has to pass. Please report security problems as described in [SECURITY.md](SECURITY.md).
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/CONTRIBUTING.md) explains how to set up the project and what a change has to pass. Please report security problems as described in [SECURITY.md](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/SECURITY.md).
 
 ## License
 
