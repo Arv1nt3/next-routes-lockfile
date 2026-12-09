@@ -17,7 +17,7 @@ const added = (index: number): string =>
   `::error file=next-routes.lock,title=Route added::/added/${String(index)} renders as "static" and is not recorded yet.`;
 
 const more = (count: string): string =>
-  `::error file=next-routes.lock,title=More routes differ::${count} more routes differ. GitHub shows only 10 annotations of a step: the summary of the job and the log of this step list every route that differs.`;
+  `::error file=next-routes.lock,title=More routes differ::${count} more routes differ. GitHub shows only 10 annotations of a step: the log of this step lists every route that differs, and so does the summary of the job when it has room for them.`;
 
 const linesOf = (routes: number): readonly string[] =>
   annotate(driftOfMany(routes), "next-routes.lock").split("\n");

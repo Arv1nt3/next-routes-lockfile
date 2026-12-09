@@ -44,7 +44,7 @@ const ANNOTATION_ROOM = 10;
 const ONE_FOR_THE_REST = 1;
 
 const leftOutOf = (count: number, file: string): string =>
-  `::error file=${escapeProperty(file)},title=More routes differ::${String(count)} more routes differ. GitHub shows only ${String(ANNOTATION_ROOM)} annotations of a step: the summary of the job and the log of this step list every route that differs.`;
+  `::error file=${escapeProperty(file)},title=More routes differ::${String(count)} more routes differ. GitHub shows only ${String(ANNOTATION_ROOM)} annotations of a step: the log of this step lists every route that differs, and so does the summary of the job when it has room for them.`;
 
 const findingAnnotations = (
   findings: readonly Finding[],
