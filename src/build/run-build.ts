@@ -14,7 +14,10 @@ interface BuildCommand {
   readonly text: string;
 }
 
-/** Runs a build and tells whether it succeeded. */
+/**
+ * Runs a build and tells whether it succeeded. Fails with the error of the
+ * system when the build cannot even be started.
+ */
 type RunBuild = (
   command: BuildCommand,
   environment: Environment,
@@ -38,6 +41,8 @@ const runBuild: RunBuild = async (command, environment) => {
     stdio: ["inherit", STDERR, STDERR],
   });
   // A build that a signal ended has no exit status, which is not a success.
+  // A program or a shell that cannot be started emits an error first, and
+  // the wait fails with it.
   const closed: readonly unknown[] = await once(child, "close");
   return closed[0] === 0;
 };

@@ -5,41 +5,19 @@ import {
   failureReport,
   matchReport,
   missingReport,
-  unreadableReport,
 } from "../report/report.js";
-import { failed, succeeded } from "../build/attempt.js";
 import { keptReport, writtenReport } from "../report/written.js";
 import {
   openRoutesOf,
   parseLockfile,
   serializeLockfile,
 } from "../core/lockfile.js";
-import { readTextIfPresent, writeFileAtomically } from "../shared/files.js";
-import type { Attempt } from "../build/attempt.js";
+import { readLockfile, writeLockfile } from "./lockfile-access.js";
 import type { Recording } from "../build/record-build.js";
 import type { Report } from "../report/report.js";
 import type { Target } from "./target.js";
 import { hasSameLines } from "../core/lockfile-text.js";
-import { messageOf } from "../shared/errors.js";
-
-const ACCESS_DETAIL =
-  "Check that it is a file that this command may read and write, then run this again.";
-
-// A lockfile that is there and cannot be opened, such as a folder with that
-// name, is something for its owner to put right. It gets a report that says
-// so, not the report of an error nobody expected.
-const readLocked = async (
-  target: Target,
-): Promise<Attempt<string | undefined>> => {
-  try {
-    return succeeded(await readTextIfPresent(target.file));
-  } catch (error) {
-    return failed(
-      `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
-      ACCESS_DETAIL,
-    );
-  }
-};
+import { unreadableReport } from "../report/unreadable.js";
 
 // Writes the lockfile and reports it, or reports why it could not be written.
 const write = async (
@@ -47,15 +25,10 @@ const write = async (
   routes: readonly Route[],
   before: ParsedLockfile | undefined,
 ): Promise<Report> => {
-  try {
-    await writeFileAtomically(target.file, serializeLockfile(routes));
-  } catch (error) {
-    return failureReport(target.subject, {
-      detail: ACCESS_DETAIL,
-      headline: `Cannot write ${target.subject.lockfile}: ${messageOf(error)}.`,
-    });
-  }
-  return writtenReport(target.subject, routes, before);
+  const failure = await writeLockfile(target, serializeLockfile(routes));
+  return failure === undefined
+    ? writtenReport(target.subject, routes, before)
+    : failureReport(target.subject, failure);
 };
 
 /**
@@ -65,7 +38,7 @@ const write = async (
  * @returns What the comparison found.
  */
 const check = async (target: Target, recording: Recording): Promise<Report> => {
-  const read = await readLocked(target);
+  const read = await readLockfile(target);
   if (!read.ok) {
     return failureReport(target.subject, read.failure);
   }
@@ -97,7 +70,7 @@ const update = async (
   target: Target,
   recording: Recording,
 ): Promise<Report> => {
-  const read = await readLocked(target);
+  const read = await readLockfile(target);
   if (!read.ok) {
     return failureReport(target.subject, read.failure);
   }

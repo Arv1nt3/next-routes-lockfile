@@ -79,8 +79,30 @@ describe("run in a folder that is gone", () => {
 
     await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toBe(
-      "✗ The current folder no longer exists.\nIt was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.\n",
+      "✗ The current folder no longer exists.\n\nIt was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.\n",
     );
+    expect(app.output()).toBe("");
     expect(app.builds).toHaveLength(0);
+  });
+
+  it("says so as JSON, naming the lockfile as the command line gave it", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+    const system = { ...app.system, cwd: undefined };
+
+    await expect(
+      run(["update", "--json", "--dir", "apps/web"], system),
+    ).resolves.toBe(EXIT_ERROR);
+
+    const document: unknown = JSON.parse(app.output());
+
+    expect(document).toMatchObject({
+      command: "update",
+      lockfile: "apps/web/next-routes.lock",
+      message: "The current folder no longer exists.",
+      status: "error",
+    });
+    expect(app.errors()).toBe("");
   });
 });

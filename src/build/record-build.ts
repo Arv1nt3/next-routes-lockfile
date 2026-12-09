@@ -8,8 +8,12 @@ import {
   failureFileOf,
   settingOf,
 } from "../shared/environment.js";
-import { ISSUES_URL, quoteBlock } from "../report/render.js";
-import { failed, succeeded } from "./attempt.js";
+import {
+  buildFailed,
+  noRoutes,
+  notStarted,
+  recordingBug,
+} from "./build-failures.js";
 import type { Asked } from "./not-reported.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
@@ -20,6 +24,7 @@ import { notReported } from "./not-reported.js";
 import { parseLockfile } from "../core/lockfile.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
+import { succeeded } from "./attempt.js";
 import { withScratchDir } from "./scratch-dir.js";
 
 /** The routes of a finished build. */
@@ -35,26 +40,12 @@ interface BuildSession {
   readonly projectDir: string;
 }
 
+// How a build ended: whether it passed, or the error that kept it from
+// starting.
+type BuildEnd = boolean | { readonly error: unknown };
+
 const SNAPSHOT_NAME = "routes.lock";
-const PARAGRAPH_BREAK = "\n\n";
 
-// A failure inside the adapter is a defect of next-routes-lockfile, not something
-// the user did, so the message asks for a report.
-const recordingBug = (details: string): Attempt<Recording> =>
-  failed(
-    "next-routes-lockfile could not record the routes of this build.",
-    `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${quoteBlock(details.trimEnd())}`,
-  );
-
-const NO_ROUTES_DETAIL = `An app with \`output: "export"\` is the usual cause. All of its routes are
-static, and Next.js already fails its build when one cannot be, so there is
-nothing to lock.
-
-If this app is not a static export, this is a bug. Please report it at
-${ISSUES_URL}`;
-
-// A build without routes is a build this tool cannot read. Saying so is better
-// than a lockfile that records nothing.
 const toRecording = (text: string): Attempt<Recording> => {
   const parsed = parseLockfile(text);
   if (!parsed.ok) {
@@ -63,7 +54,7 @@ const toRecording = (text: string): Attempt<Recording> => {
     );
   }
   return parsed.routes.length === 0
-    ? failed("The build reported no routes.", NO_ROUTES_DETAIL)
+    ? noRoutes()
     : succeeded({ routes: parsed.routes });
 };
 
@@ -110,17 +101,20 @@ const environmentOf = (
   [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
 });
 
-// The build printed why it failed. What it cannot say is that the same app
-// builds without an adapter, which is the case for a failure the Next.js of
-// the app is known for.
-const buildFailed = (plan: BuildPlan): Attempt<Recording> =>
-  failed(
-    "The build failed, so its routes could not be recorded.",
-    [
-      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nFix the build and run this again.`,
-      ...(plan.knownFailure === undefined ? [] : [plan.knownFailure]),
-    ].join(PARAGRAPH_BREAK),
-  );
+const buildEndOf = async (
+  session: BuildSession,
+  plan: BuildPlan,
+  snapshotFile: string,
+): Promise<BuildEnd> => {
+  try {
+    return await session.build(
+      plan.command,
+      environmentOf(session, snapshotFile),
+    );
+  } catch (error) {
+    return { error };
+  }
+};
 
 /**
  * Runs a build with the adapter attached and reads the routes it recorded.
@@ -133,20 +127,18 @@ const recordBuild = async (
   plan: BuildPlan,
   session: BuildSession,
 ): Promise<Attempt<Recording>> => {
-  const { command } = plan;
   const recording = await withScratchDir(async (scratchDir) => {
     const snapshotFile = path.join(scratchDir, SNAPSHOT_NAME);
-    const built = await session.build(
-      command,
-      environmentOf(session, snapshotFile),
-    );
-    if (!built) {
-      return buildFailed(plan);
+    const end = await buildEndOf(session, plan, snapshotFile);
+    if (end === true) {
+      return readRecording(snapshotFile, {
+        cwd: plan.command.cwd,
+        projectDir: session.projectDir,
+      });
     }
-    return readRecording(snapshotFile, {
-      cwd: command.cwd,
-      projectDir: session.projectDir,
-    });
+    return end === false
+      ? buildFailed<Recording>(plan)
+      : notStarted<Recording>(plan, end.error);
   });
   return recording;
 };

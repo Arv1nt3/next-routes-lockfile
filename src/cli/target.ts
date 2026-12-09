@@ -1,5 +1,5 @@
+import type { Subject, Topic } from "../report/report.js";
 import type { RunRequest } from "./args.js";
-import type { Subject } from "../report/report.js";
 import type { System } from "./system.js";
 import { acceptCommandOf } from "./accept-command.js";
 import path from "node:path";
@@ -42,5 +42,16 @@ const targetOf = (request: RunRequest, place: Place): Target => {
   };
 };
 
-export { targetOf };
+/**
+ * Names the lockfile of a request that was run in a folder that is gone, as
+ * the request gives it: relative to that folder, which cannot be resolved.
+ * @param request - What the command line asked for.
+ * @returns The command and the lockfile.
+ */
+const topicWithoutFolder = (request: RunRequest): Topic => ({
+  command: request.command,
+  lockfile: toPosix(path.join(request.dir ?? "", LOCKFILE_NAME)),
+});
+
+export { targetOf, topicWithoutFolder };
 export type { Target };

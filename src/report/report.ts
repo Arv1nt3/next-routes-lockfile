@@ -1,10 +1,6 @@
-import type {
-  LockfileProblem,
-  LockfileProblemKind,
-  Route,
-} from "../core/lockfile.js";
 import type { RouteChange, RouteDiff } from "../core/diff.js";
 import type { Command } from "../cli/args.js";
+import type { Route } from "../core/lockfile.js";
 import { countDifferences } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { routeLinesOf } from "../core/lockfile-lines.js";
@@ -51,6 +47,12 @@ interface Subject {
   readonly lockfile: string;
 }
 
+/**
+ * The part of a subject that every report repeats. A run that failed before
+ * it knew more, such as one whose folder is gone, has only this.
+ */
+type Topic = Pick<Subject, "command" | "lockfile">;
+
 /** Why a run could not compare or record routes. */
 interface Failure {
   readonly detail: string;
@@ -90,32 +92,6 @@ find the change that caused the difference, in the route itself or in a layout
 above it. If it is the change you were asked to make, run the command. If it
 is not, undo it or ask.`;
 
-const UNREADABLE_DETAIL = "Fix that line, or write the file again:";
-
-// Writing the file again with this version would throw away what the newer
-// one recorded, so the report offers no command that does.
-// The report does not know the package manager that installed the package,
-// so the command is the one for npm, and the text says so.
-const NEWER_FORMAT_DETAIL = `A newer version of next-routes-lockfile wrote this file, and this version
-cannot read it. Install the newest version, then run this again. This is the
-command for npm; with another package manager, add the same package:
-
-    npm install --save-dev next-routes-lockfile@latest
-
-With the action of next-routes-lockfile in GitHub Actions, raise the version
-in its \`uses:\` line, or in its \`package\` input if the workflow sets one.`;
-
-// A file in another encoding may be a lockfile that an editor saved so, and
-// writing it again would lose what it records, so no command is offered.
-const ENCODING_DETAIL = `The file is left as it is, since it may be a lockfile that an editor saved in
-another encoding. Save it as UTF-8 text, then run this again.`;
-
-const UNREADABLE_DETAILS: Readonly<Record<LockfileProblemKind, string>> = {
-  content: UNREADABLE_DETAIL,
-  encoding: ENCODING_DETAIL,
-  format: NEWER_FORMAT_DETAIL,
-};
-
 const MISSING_DETAIL = `The lockfile records how every route renders, so that a later change shows up
 in review. Create it and commit it:`;
 
@@ -136,7 +112,7 @@ const countOf = (count: number, noun: string): string =>
  * @returns The report.
  */
 const reportOf = (
-  subject: Subject,
+  subject: Topic,
   status: Status,
   headline: string,
 ): Report => ({
@@ -243,38 +219,12 @@ const missingReport = (subject: Subject): Report => ({
 });
 
 /**
- * Reports a lockfile that cannot be read.
- * @param subject - What the run is about.
- * @param problem - What is wrong with the file, and where.
- * @returns The report.
- */
-const unreadableReport = (
-  subject: Subject,
-  problem: LockfileProblem,
-): Report => ({
-  ...reportOf(
-    subject,
-    "error",
-    `Cannot read ${subject.lockfile}:${String(problem.line)}: ${problem.reason}.`,
-  ),
-  accept: problem.kind === "content" ? subject.accept : undefined,
-  detail: UNREADABLE_DETAILS[problem.kind],
-  findings: [
-    {
-      line: problem.line,
-      message: problem.reason,
-      title: "Unreadable lockfile",
-    },
-  ],
-});
-
-/**
  * Reports a run that could not compare or record routes.
  * @param subject - What the run is about.
  * @param failure - What went wrong.
  * @returns The report.
  */
-const failureReport = (subject: Subject, failure: Failure): Report => ({
+const failureReport = (subject: Topic, failure: Failure): Report => ({
   ...reportOf(subject, "error", failure.headline),
   detail: failure.detail,
 });
@@ -295,6 +245,5 @@ export {
   matchReport,
   missingReport,
   reportOf,
-  unreadableReport,
 };
-export type { Failure, Finding, Report, Status, Subject };
+export type { Failure, Finding, Report, Status, Subject, Topic };

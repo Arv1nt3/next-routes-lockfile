@@ -177,7 +177,7 @@ describe("run that cannot tell", () => {
     expect(app.builds).toHaveLength(0);
   });
 
-  it("reports an error it did not expect and asks for a bug report", async () => {
+  it("says why a build command could not be started", async () => {
     expect.hasAssertions();
 
     const app = await appWith();
@@ -191,9 +191,8 @@ describe("run that cannot tell", () => {
 
     await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toContain(
-      "✗ next-routes-lockfile ran into an unexpected error.\n",
+      '✗ The build command could not be started.\n\nStarting this command failed with "spawn EACCES":',
     );
-    expect(app.errors()).toContain("Error: spawn EACCES");
   });
 });
 

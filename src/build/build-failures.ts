@@ -1,0 +1,67 @@
+import { ISSUES_URL, quoteBlock } from "../report/render.js";
+import type { Attempt } from "./attempt.js";
+import type { BuildPlan } from "./plan-build.js";
+import { failed } from "./attempt.js";
+import { reasonOf } from "../shared/errors.js";
+
+const PARAGRAPH_BREAK = "\n\n";
+
+const NO_ROUTES_DETAIL = `An app with \`output: "export"\` is the usual cause. All of its routes are
+static, and Next.js already fails its build when one cannot be, so there is
+nothing to lock.
+
+If this app is not a static export, this is a bug. Please report it at
+${ISSUES_URL}`;
+
+/**
+ * Reports a build that failed. The build printed why. What it cannot say is
+ * that the same app builds without an adapter, which is the case for a
+ * failure the Next.js of the app is known for.
+ * @param plan - The command that built the app, and what is known about the
+ *   Next.js that builds it.
+ * @returns The failed attempt.
+ */
+const buildFailed = <Value>(plan: BuildPlan): Attempt<Value> =>
+  failed(
+    "The build failed, so its routes could not be recorded.",
+    [
+      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nFix the build and run this again.`,
+      ...(plan.knownFailure === undefined ? [] : [plan.knownFailure]),
+    ].join(PARAGRAPH_BREAK),
+  );
+
+/**
+ * Reports a build command that could not even start, such as one whose shell
+ * is missing. That says nothing about the app, and the system says why.
+ * @param plan - The command that was to build the app.
+ * @param error - What starting it failed with.
+ * @returns The failed attempt.
+ */
+const notStarted = <Value>(plan: BuildPlan, error: unknown): Attempt<Value> =>
+  failed(
+    "The build command could not be started.",
+    `Starting this command failed with "${reasonOf(error)}":\n\n${quoteBlock(plan.command.text)}\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.`,
+  );
+
+/**
+ * Reports a failure inside the adapter. That is a defect of
+ * next-routes-lockfile, not something the user did, so the message asks for a
+ * report.
+ * @param details - What the adapter wrote about the failure.
+ * @returns The failed attempt.
+ */
+const recordingBug = <Value>(details: string): Attempt<Value> =>
+  failed(
+    "next-routes-lockfile could not record the routes of this build.",
+    `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${quoteBlock(details.trimEnd())}`,
+  );
+
+/**
+ * Reports a build that recorded no routes, which this tool cannot read.
+ * Saying so is better than a lockfile that records nothing.
+ * @returns The failed attempt.
+ */
+const noRoutes = <Value>(): Attempt<Value> =>
+  failed("The build reported no routes.", NO_ROUTES_DETAIL);
+
+export { buildFailed, noRoutes, notStarted, recordingBug };

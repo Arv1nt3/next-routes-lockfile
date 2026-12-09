@@ -54,6 +54,18 @@ describe(runBuild, () => {
     await expect(runBuild(command, env)).resolves.toBe(false);
   });
 
+  it("fails with the error of the system for a program that cannot be started", async () => {
+    expect.hasAssertions();
+
+    const cwd = await makeTempDir();
+    const command: BuildCommand = {
+      ...scriptOf(cwd, ""),
+      file: path.join(cwd, "no-such-program"),
+    };
+
+    await expect(runBuild(command, env)).rejects.toThrow("ENOENT");
+  });
+
   it("reports a build that a signal ended as a failure", async () => {
     expect.hasAssertions();
 

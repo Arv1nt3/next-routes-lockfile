@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { exitCodeOf, unreadableReport } from "./report.js";
 import type { LockfileProblem } from "../core/lockfile.js";
 import { SUBJECT } from "../build/project.fixtures.js";
+import { exitCodeOf } from "./report.js";
+import { unreadableReport } from "./unreadable.js";
 
 vi.setConfig({ testTimeout: 1000 });
 

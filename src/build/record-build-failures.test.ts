@@ -57,6 +57,24 @@ describe("recordBuild failures", () => {
     });
   });
 
+  it("says why a build command could not be started", async () => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(async () => {
+      await Promise.resolve();
+      throw new Error("spawn /bin/sh ENOENT");
+    });
+
+    expect(attempt).toStrictEqual({
+      failure: {
+        detail:
+          'Starting this command failed with "spawn /bin/sh ENOENT":\n\n    next build\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.',
+        headline: "The build command could not be started.",
+      },
+      ok: false,
+    });
+  });
+
   it("explains a build that did not report", async () => {
     expect.hasAssertions();
 

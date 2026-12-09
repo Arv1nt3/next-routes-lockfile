@@ -1,0 +1,53 @@
+import { failed, succeeded } from "../build/attempt.js";
+import { readTextIfPresent, writeFileAtomically } from "../shared/files.js";
+import type { Attempt } from "../build/attempt.js";
+import type { Failure } from "../report/report.js";
+import type { Target } from "./target.js";
+import { messageOf } from "../shared/errors.js";
+
+const ACCESS_DETAIL =
+  "Check that it is a file that this command may read and write, then run this again.";
+
+/**
+ * Reads the lockfile of a target. A lockfile that is there and cannot be
+ * opened, such as a folder with that name, is something for its owner to put
+ * right, so it is a failure with a next step, not an error nobody expected.
+ * @param target - The lockfile to read.
+ * @returns Its text, undefined when there is no lockfile, or why it cannot be
+ *   read.
+ */
+const readLockfile = async (
+  target: Target,
+): Promise<Attempt<string | undefined>> => {
+  try {
+    return succeeded(await readTextIfPresent(target.file));
+  } catch (error) {
+    return failed(
+      `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
+      ACCESS_DETAIL,
+    );
+  }
+};
+
+/**
+ * Writes the lockfile of a target.
+ * @param target - The lockfile to write.
+ * @param text - What it is to hold.
+ * @returns Why it could not be written, or undefined when it was.
+ */
+const writeLockfile = async (
+  target: Target,
+  text: string,
+): Promise<Failure | undefined> => {
+  try {
+    await writeFileAtomically(target.file, text);
+  } catch (error) {
+    return {
+      detail: ACCESS_DETAIL,
+      headline: `Cannot write ${target.subject.lockfile}: ${messageOf(error)}.`,
+    };
+  }
+  return undefined;
+};
+
+export { readLockfile, writeLockfile };

@@ -150,7 +150,9 @@ describe("recordBuild cleanup", () => {
       throw new Error("spawn failed");
     };
 
-    await expect(record(build)).rejects.toThrow("spawn failed");
+    const { attempt } = await record(build);
+
+    expect(attempt.ok).toBe(false);
     await expect(fs.stat(scratchDir)).rejects.toThrow("ENOENT");
   });
 });

@@ -1,4 +1,4 @@
-import type { Report, Status } from "./report.js";
+import type { Failure, Report, Status } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { inspect } from "node:util";
@@ -233,24 +233,31 @@ const describeUsageError = (
   `${headlineOf("error", problem, paint)}\nRun \`${runner} next-routes-lockfile --help\` to see how it is used.\n`;
 
 /**
- * Describes an error that next-routes-lockfile did not expect.
+ * Describes an error that next-routes-lockfile did not expect, as the failure
+ * of a run.
+ * @param error - What was thrown.
+ * @returns What happened, and where to report it with which details.
+ */
+const bugOf = (error: unknown): Failure => ({
+  detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:${SECTION_BREAK}${quoteBlock(inspect(error))}`,
+  headline: "next-routes-lockfile ran into an unexpected error.",
+});
+
+/**
+ * Describes an error that next-routes-lockfile did not expect, before it knew
+ * what the run was about.
  * @param error - What was thrown.
  * @param paint - Colours the parts of the text for where it is printed.
  * @returns The text to print.
  */
-const describeBug = (error: unknown, paint: Paint): string =>
-  joinSections([
-    headlineOf(
-      "error",
-      "next-routes-lockfile ran into an unexpected error.",
-      paint,
-    ),
-    `Please report it at ${ISSUES_URL} with the output below.`,
-    inspect(error),
-  ]);
+const describeBug = (error: unknown, paint: Paint): string => {
+  const bug = bugOf(error);
+  return joinSections([headlineOf("error", bug.headline, paint), bug.detail]);
+};
 
 export {
   ISSUES_URL,
+  bugOf,
   codeSpan,
   describeBug,
   describeUsageError,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { targetOf, topicWithoutFolder } from "./target.js";
 import type { RunRequest } from "./args.js";
 import path from "node:path";
-import { targetOf } from "./target.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -78,5 +78,27 @@ describe("targetOf on Windows", () => {
     expect(targetOf(request, place).subject.accept).toBe(
       'npx next-routes-lockfile update --dir "my app"',
     );
+  });
+});
+
+describe(topicWithoutFolder, () => {
+  it("names the lockfile of the folder the command ran in", () => {
+    expect.hasAssertions();
+
+    expect(topicWithoutFolder(REQUEST)).toStrictEqual({
+      command: "check",
+      lockfile: "next-routes.lock",
+    });
+  });
+
+  it("names the lockfile in the folder given with --dir, as it was given", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, dir: path.join("apps", "web") };
+
+    expect(topicWithoutFolder(request)).toStrictEqual({
+      command: "check",
+      lockfile: "apps/web/next-routes.lock",
+    });
   });
 });
