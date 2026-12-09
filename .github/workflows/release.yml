@@ -291,8 +291,15 @@ jobs:
           if gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
             exit 0
           fi
-          if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')"; then
-            echo "::error::GitHub did not create the tag ${TAG}, and there is no such tag. Read the errors above, then run this job again."
+          # Only a 404 means that there is no tag. Any other failure leaves
+          # the question open.
+          if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha' 2> "${RUNNER_TEMP}/tag.err")"; then
+            if grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
+              echo "::error::GitHub did not create the tag ${TAG}, and there is no tag of that name. The error of the create above says why. When it names a permission or a rule of the repository, change that first; then run this job again."
+            else
+              cat "${RUNNER_TEMP}/tag.err"
+              echo "::error::GitHub did not create the tag ${TAG}, and could not say whether a tag of that name exists. Run this job again; if it fails the same way, read the errors above."
+            fi
             exit 1
           fi
           read -r type commit <<< "${object}"
