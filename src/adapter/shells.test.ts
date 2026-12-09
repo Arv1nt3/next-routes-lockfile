@@ -61,13 +61,22 @@ describe(findEmptyShells, () => {
     await expect(findEmptyShells(prerenders)).resolves.toStrictEqual([]);
   });
 
-  it("takes a shell that it cannot look at for one with something in it", async () => {
+  it("leaves out a prerender that names no shell", async () => {
+    expect.hasAssertions();
+
+    await expect(
+      findEmptyShells([partialOf("/nowhere")]),
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("fails for a shell that the build names and that cannot be looked at", async () => {
     expect.hasAssertions();
 
     const missing = path.join(await makeTempDir(), "gone.html");
-    const prerenders = [partialOf("/gone", missing), partialOf("/nowhere")];
 
-    await expect(findEmptyShells(prerenders)).resolves.toStrictEqual([]);
+    await expect(
+      findEmptyShells([partialOf("/gone", missing)]),
+    ).rejects.toThrow(missing);
   });
 });
 

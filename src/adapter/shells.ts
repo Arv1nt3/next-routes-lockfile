@@ -20,15 +20,12 @@ const shellOf = (prerender: PrerenderOutput): readonly Shell[] => {
     : [];
 };
 
+// Next.js writes every shell before it calls the adapter. One that cannot be
+// looked at leaves the mode of its route unknown, `dynamic` or `ppr`, so the
+// error ends the recording rather than a guess going into the lockfile.
 const isEmptyFile = async (file: string): Promise<boolean> => {
-  try {
-    const stats = await fs.stat(file);
-    return stats.size === EMPTY;
-  } catch {
-    // A file that cannot be looked at counts as one with something in it:
-    // the route then stays what the outputs say it is.
-  }
-  return false;
+  const stats = await fs.stat(file);
+  return stats.size === EMPTY;
 };
 
 /**
