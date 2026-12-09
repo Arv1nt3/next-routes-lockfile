@@ -108,3 +108,15 @@ describe("the files checkRepository looks at", () => {
     expect(output.write).not.toHaveBeenCalled();
   });
 });
+
+describe("the repositories these tests set up", () => {
+  it("stop the test with what Git said when a command of Git fails", async () => {
+    expect.hasAssertions();
+
+    const folder = await makeFolder();
+
+    await expect(git(folder, ["add", "missing.ts"])).rejects.toThrow(
+      /^git add missing\.ts failed: fatal: /u,
+    );
+  });
+});

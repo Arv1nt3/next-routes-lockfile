@@ -4,6 +4,7 @@ import { once } from "node:events";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { text } from "node:stream/consumers";
 
 interface SourceFile {
   readonly path: string;
@@ -34,9 +35,18 @@ const makeFolder = async (): Promise<string> => {
   return folder;
 };
 
+// Runs Git in a folder. A command that fails stops the test with what Git
+// said, so that no test goes on from a repository that is not as it thinks.
 const git = async (root: string, command: readonly string[]): Promise<void> => {
-  const child = spawn("git", command, { cwd: root, stdio: "ignore" });
-  await once(child, "close");
+  const child = spawn("git", command, {
+    cwd: root,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const said = text(child.stderr);
+  const closed: readonly unknown[] = await once(child, "close");
+  if (closed[0] !== 0) {
+    throw new Error(`git ${command.join(" ")} failed: ${await said}`);
+  }
 };
 
 // A Git repository with the given files, none of them staged, that also
@@ -57,8 +67,8 @@ const makeRepository = async (
   return {
     output: (): string => printed.join(""),
     root,
-    write: (text: string): void => {
-      printed.push(text);
+    write: (chunk: string): void => {
+      printed.push(chunk);
     },
   };
 };
