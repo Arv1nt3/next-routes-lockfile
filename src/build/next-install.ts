@@ -38,7 +38,7 @@ const MINIMUM_NEXT_VERSION: string = [
 const METADATA_FILES_RELEASE: Release = { major: 16, minor: 3, patch: 0 };
 
 const METADATA_FILES_FAILURE =
-  'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
+  'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route" and the path of that file, such as `/blog/[slug]/icon.png`. If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
 
 // The first release after 16.3.0 that finishes, with an adapter attached, a
 // build of an app that has `output: "standalone"`. The releases before 16.3.0

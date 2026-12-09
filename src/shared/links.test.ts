@@ -1,0 +1,51 @@
+import { ISSUES_URL, LIMITATIONS_URL } from "./links.js";
+import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+vi.setConfig({ testTimeout: 5000 });
+
+const HEADING_MARK = /^#{1,6} /u;
+
+// GitHub links to a heading by its text in lower case, without punctuation
+// and with a hyphen for each space.
+const PUNCTUATION = /[^\w -]/gu;
+
+const readRootFile = async (file: string): Promise<string> => {
+  const text = await fs.readFile(
+    path.resolve(import.meta.dirname, "../..", file),
+    "utf8",
+  );
+  return text;
+};
+
+const anchorsOf = (markdown: string): string[] =>
+  markdown
+    .split("\n")
+    .filter((line) => HEADING_MARK.test(line))
+    .map(
+      (line) =>
+        `#${line.replace(HEADING_MARK, "").toLowerCase().replaceAll(PUNCTUATION, "").replaceAll(" ", "-")}`,
+    );
+
+describe("the links in messages", () => {
+  it("send a defect to the issues that package.json names", async () => {
+    expect.hasAssertions();
+
+    const manifest: unknown = JSON.parse(await readRootFile("package.json"));
+
+    expect(manifest).toMatchObject({ bugs: ISSUES_URL });
+  });
+
+  it("send a limitation to a heading of the README", async () => {
+    expect.hasAssertions();
+
+    const manifest: unknown = JSON.parse(await readRootFile("package.json"));
+    const { hash } = new URL(LIMITATIONS_URL);
+
+    expect(anchorsOf(await readRootFile("README.md"))).toContain(hash);
+    expect(manifest).toMatchObject({
+      homepage: LIMITATIONS_URL.replace(hash, "#readme"),
+    });
+  });
+});

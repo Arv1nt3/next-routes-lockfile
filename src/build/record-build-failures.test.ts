@@ -1,3 +1,4 @@
+import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import { PROJECT_DIR, record } from "./recorded-build.fixtures.js";
 import {
   SNAPSHOT_FILE_VARIABLE,
@@ -5,7 +6,6 @@ import {
   otherBuildsFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
-import { ISSUES_URL } from "../report/render.js";
 import type { RunBuild } from "./run-build.js";
 import { buildThatRecords } from "./project.fixtures.js";
 import fs from "node:fs/promises";
@@ -13,6 +13,9 @@ import path from "node:path";
 import { serializeLockfile } from "../core/lockfile.js";
 
 vi.setConfig({ testTimeout: 5000 });
+
+// What to do about any build that failed, Next.js being one cause of it.
+const FIX_IT = `This command failed:\n\n    next build\n\nFix the build and run this again. If this command passes when you run it yourself, Next.js cannot build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`;
 
 // A build that ends with an error of its own.
 const failingBuild: RunBuild = async () => {
@@ -32,8 +35,7 @@ describe("recordBuild for a build that fails", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail:
-          "This command failed:\n\n    next build\n\nFix the build and run this again.\n\nNext.js before 16.3.0 has a failure of its own here.",
+        detail: `${FIX_IT}\n\nNext.js before 16.3.0 has a failure of its own here.`,
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,
@@ -49,8 +51,7 @@ describe("recordBuild failures", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail:
-          "This command failed:\n\n    next build\n\nFix the build and run this again.",
+        detail: FIX_IT,
         headline: "The build failed, so its routes could not be recorded.",
       },
       ok: false,

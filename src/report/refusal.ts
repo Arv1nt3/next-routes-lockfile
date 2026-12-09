@@ -1,6 +1,6 @@
 import { isList, isRecord } from "../shared/guards.js";
 import type { GitHubAnswer } from "./github-api.js";
-import { ISSUES_URL } from "./render.js";
+import { ISSUES_URL } from "../shared/links.js";
 
 type Headers = GitHubAnswer["headers"];
 

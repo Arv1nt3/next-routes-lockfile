@@ -1,5 +1,6 @@
 import type { Failure, Report, Status } from "./report.js";
 import { columnsOf, padToColumns } from "./columns.js";
+import { ISSUES_URL } from "../shared/links.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { inspect } from "node:util";
@@ -26,9 +27,6 @@ interface ChangeLine {
   readonly route: string;
   readonly tone: Tone;
 }
-
-/** Where a defect of next-routes-lockfile is reported. */
-const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
 
 const JSON_FORMAT_VERSION = 1;
 const JSON_INDENT = 2;
@@ -267,7 +265,6 @@ const describeBug = (error: unknown, paint: Paint): string => {
 };
 
 export {
-  ISSUES_URL,
   bugOf,
   codeSpan,
   describeBug,

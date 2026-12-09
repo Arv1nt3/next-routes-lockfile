@@ -197,7 +197,7 @@ describe(knownFailureOf, () => {
       expect.hasAssertions();
 
       expect(knownFailureOf(version)).toBe(
-        'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route". If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.',
+        'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route" and the path of that file, such as `/blog/[slug]/icon.png`. If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.',
       );
     },
   );

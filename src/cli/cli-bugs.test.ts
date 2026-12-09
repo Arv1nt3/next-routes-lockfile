@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "../shared/environment.js";
-import { ISSUES_URL } from "../report/render.js";
+import { ISSUES_URL } from "../shared/links.js";
 import type { RecordedSystem } from "./system.fixtures.js";
 import type { RunBuild } from "../build/run-build.js";
 import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";

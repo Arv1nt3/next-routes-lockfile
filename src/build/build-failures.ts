@@ -1,7 +1,8 @@
-import { ISSUES_URL, quoteBlock } from "../report/render.js";
+import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
 import { failed } from "./attempt.js";
+import { quoteBlock } from "../report/render.js";
 import { reasonOf } from "../shared/errors.js";
 
 const PARAGRAPH_BREAK = "\n\n";
@@ -15,8 +16,9 @@ ${ISSUES_URL}`;
 
 /**
  * Reports a build that failed. The build printed why. What it cannot say is
- * that the same app builds without an adapter, which is the case for a
- * failure the Next.js of the app is known for.
+ * that the same app builds without an adapter, which is the case for some
+ * apps on every version of Next.js, and for a failure the Next.js of the app
+ * is known for.
  * @param plan - The command that built the app, and what is known about the
  *   Next.js that builds it.
  * @returns The failed attempt.
@@ -25,7 +27,7 @@ const buildFailed = <Value>(plan: BuildPlan): Attempt<Value> =>
   failed(
     "The build failed, so its routes could not be recorded.",
     [
-      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nFix the build and run this again.`,
+      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nFix the build and run this again. If this command passes when you run it yourself, Next.js cannot build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`,
       ...(plan.knownFailure === undefined ? [] : [plan.knownFailure]),
     ].join(PARAGRAPH_BREAK),
   );
