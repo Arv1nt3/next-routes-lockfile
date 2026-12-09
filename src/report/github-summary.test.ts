@@ -1,4 +1,4 @@
-import { DRIFT_REPORT, MATCH_REPORT, driftOfMany } from "./report.fixtures.js";
+import { DRIFT_REPORT, MATCH_REPORT, mixedDriftOf } from "./report.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "../shared/environment.js";
 import type { RecordedSystem } from "../cli/system.fixtures.js";
@@ -21,8 +21,8 @@ interface Job {
 
 // What GitHub takes of a summary from one step.
 const SUMMARY_ROOM = 1_048_576;
-// Enough routes for a summary that is longer than that.
-const MANY_ROUTES = 30_000;
+// Enough routes of each kind for a summary that is longer than that.
+const MANY_ROUTES = 10_000;
 // The lockfile of the job, from the root of its repository.
 const FILE = "apps/web/next-routes.lock";
 const PLACE = { file: FILE, folder: "apps/web" };
@@ -84,7 +84,7 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
     expect.hasAssertions();
 
     const job = await startJob();
-    const report = driftOfMany(MANY_ROUTES);
+    const report = mixedDriftOf(MANY_ROUTES);
     await publishToGitHub(report, job.lockfile, job.recorded.system);
     const { size } = await fs.stat(job.summaryFile);
 
@@ -113,7 +113,7 @@ describe("publishToGitHub after other reports of the same step", () => {
 
     const job = await startJob();
     await fs.writeFile(job.summaryFile, EARLIER);
-    const report = driftOfMany(MANY_ROUTES);
+    const report = mixedDriftOf(MANY_ROUTES);
     await publishToGitHub(report, job.lockfile, job.recorded.system);
     const summary = await fs.readFile(job.summaryFile, "utf8");
 
