@@ -33,10 +33,13 @@ jobs:
       version: ${{ steps.package.outputs.version }}
     steps:
       - name: Refuse a branch other than main
-        if: github.ref != 'refs/heads/main'
+        # In the shell, and on every run: an expression of GitHub compares
+        # text without regard to case, so refs/heads/Main would pass there.
         run: |
-          echo "::error::A release is made from main. This run was started from ${GITHUB_REF_NAME}."
-          exit 1
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::A release is made from the branch main, and this run was started from ${GITHUB_REF}. Start the workflow again on main, from the Actions tab or with this command: gh workflow run release.yml --ref main"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
