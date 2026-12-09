@@ -5,6 +5,7 @@ import {
   functionOf,
   functionsOf,
   localizedOf,
+  pagesOf,
   placeholderOf,
   prerenderOf,
   routeOf,
@@ -82,7 +83,7 @@ describe("classifyRoutes files that are not routes", () => {
         staticFileOf("/robots.txt", "..", "public", "robots.txt"),
         staticFileOf("/legacy.rsc", "server", "rsc-fallback.json"),
         staticFileOf("/old", "server", "pages", "old.html"),
-        staticFileOf("/old.rsc", "server", "pages", "old.rsc"),
+        staticFileOf("/old.rsc", "server", "app", "old.rsc"),
       ],
     });
 
@@ -114,7 +115,7 @@ describe("classifyRoutes static file precedence", () => {
     expect.hasAssertions();
 
     const build = buildOf({
-      pages: functionsOf("/legacy"),
+      pages: pagesOf("/legacy"),
       staticFiles: [staticFileOf("/legacy", "server", "pages", "legacy.html")],
     });
 
@@ -197,7 +198,7 @@ describe("classifyRoutes locale-like segments", () => {
 
     const build = buildOf(
       {
-        pages: functionsOf("/english", "/en-gb/about"),
+        pages: pagesOf("/english", "/en-gb/about"),
         staticFiles: [
           staticFileOf("/french", "server", "pages", "french.html"),
         ],

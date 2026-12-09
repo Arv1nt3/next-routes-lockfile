@@ -126,9 +126,15 @@ const evidenceOf = (
  */
 const classifyRoutes = (build: BuildResult): readonly Route[] => {
   const { files, prerenders, routers } = listingOf(build);
-  const routes = new Set([...routers.keys(), ...prerenders.keys(), ...files]);
+  const routes = new Set([
+    ...routers.keys(),
+    ...prerenders.keys(),
+    ...files.keys(),
+  ]);
   return [...routes]
-    .filter((route) => isPublicRoute(route, routers.get(route)))
+    .filter((route) =>
+      isPublicRoute(route, routers.get(route) ?? files.get(route)),
+    )
     .toSorted()
     .map((route) =>
       classify(

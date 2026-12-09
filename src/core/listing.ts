@@ -3,26 +3,29 @@ import type {
   FunctionOutput,
   PrerenderOutput,
 } from "./build-result.js";
+import type { RouteTests, Router } from "./route-names.js";
 import {
-  routeTestOf,
+  routeTestsOf,
   withPlaceholders,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
 } from "./route-names.js";
-import type { Router } from "./route-names.js";
 import path from "node:path";
 
 // Tells a route from the payloads Next.js lists beside it.
 type RouteTest = (name: string) => boolean;
 
-// A route together with the router whose function serves it.
+// A route together with the router whose function or file serves it.
 type Served = readonly [route: string, router: Router];
 
 // What a build lists, by the route it belongs to.
 interface Listing {
-  /** The routes that are a file below the `server` folder of the build. */
-  readonly files: readonly string[];
+  /**
+   * The routes that are a file below the `server` folder of the build, with
+   * the router whose folder the file is in.
+   */
+  readonly files: ReadonlyMap<string, Router>;
   /** The prerenders of every route that has any. */
   readonly prerenders: ReadonlyMap<string, readonly PrerenderOutput[]>;
   /** The router of every route that a function serves. */
@@ -107,17 +110,23 @@ const pagesRouterRoutes = (
 // later), so the whole folder counts. Assets live elsewhere.
 const routesOfStaticFiles = (
   build: BuildResult,
-  isRoute: RouteTest,
-): string[] => {
+  tests: RouteTests,
+): Map<string, Router> => {
   const serverDir = path.join(build.distDir, "server") + path.sep;
   const pagesRouterDir = path.join(serverDir, "pages") + path.sep;
-  return build.outputs.staticFiles
-    .filter((file) => isRoute(file.id) && file.filePath.startsWith(serverDir))
-    .map((file) =>
+  const served = build.outputs.staticFiles
+    .filter((file) => file.filePath.startsWith(serverDir))
+    .map((file): Served =>
       file.filePath.startsWith(pagesRouterDir)
-        ? withoutLocale(file.id, build.locales)
-        : file.id,
-    );
+        ? [file.id, "pages"]
+        : [file.id, "app"],
+    )
+    .filter(([name, router]) => tests[router](name))
+    .map(([name, router]): Served => [
+      router === "pages" ? withoutLocale(name, build.locales) : name,
+      router,
+    ]);
+  return new Map(served);
 };
 
 // A prerender names its route by the id of the function that renders it,
@@ -128,15 +137,22 @@ const routesOfStaticFiles = (
 //
 // A prerender with an empty shell prerenders nothing: the whole page waits
 // for the request, and Next.js lists the route as rendered on request.
+//
+// The payloads of a prerender are those of the router of its function.
 const prerendersByRoute = (
   build: BuildResult,
   routeOfPage: (id: string) => string,
-  isRoute: RouteTest,
+  tests: RouteTests,
 ): Map<string, PrerenderOutput[]> => {
-  const appRoutes = new Set(appRouterRoutes(build, isRoute));
+  const appRoutes = new Set(appRouterRoutes(build, tests.app));
+  const appFunctions = new Set(
+    [...build.outputs.appPages, ...build.outputs.appRoutes].map(({ id }) => id),
+  );
   const emptyShells = new Set(build.emptyShells);
   const prerenders = build.outputs.prerenders.filter(
-    ({ id }) => isRoute(id) && !emptyShells.has(id),
+    ({ id, parentOutputId }) =>
+      tests[appFunctions.has(parentOutputId) ? "app" : "pages"](id) &&
+      !emptyShells.has(id),
   );
   return Map.groupBy(prerenders, ({ id, parentOutputId }) =>
     id === parentOutputId && appRoutes.has(id)
@@ -152,14 +168,11 @@ const prerendersByRoute = (
 // dash for every value.
 const handlersWithFunction = (
   build: BuildResult,
-  files: readonly string[],
-): string[] => {
-  const prerendered = new Set(files);
-  return build.handlerRoutes.filter(
-    (route) =>
-      !prerendered.has(route) && !prerendered.has(withPlaceholders(route)),
+  isFile: (route: string) => boolean,
+): string[] =>
+  build.handlerRoutes.filter(
+    (route) => !isFile(route) && !isFile(withPlaceholders(route)),
   );
-};
 
 /**
  * Sorts what a build lists by route: the functions, the prerenders and the
@@ -168,17 +181,17 @@ const handlersWithFunction = (
  * @returns What the build lists, by route.
  */
 const listingOf = (build: BuildResult): Listing => {
-  const isRoute = routeTestOf(listedNames(build));
-  const pages = pagesRouterRoutes(build, isRoute);
+  const tests = routeTestsOf(listedNames(build));
+  const pages = pagesRouterRoutes(build, tests.pages);
   const prerenders = prerendersByRoute(
     build,
     (id) => pages.get(id) ?? id,
-    isRoute,
+    tests,
   );
-  const files = routesOfStaticFiles(build, isRoute);
+  const files = routesOfStaticFiles(build, tests);
   const appRoutes = [
-    ...appRouterRoutes(build, isRoute),
-    ...handlersWithFunction(build, files),
+    ...appRouterRoutes(build, tests.app),
+    ...handlersWithFunction(build, (route) => files.has(route)),
   ];
   const served: readonly Served[] = [
     ...[...pages.values()].map((route): Served => [route, "pages"]),

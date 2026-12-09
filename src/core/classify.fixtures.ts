@@ -107,9 +107,13 @@ const mountedFunctionOf = (
   sourcePage: sourcePageOf(route),
 });
 
-// Next.js lists a function together with its `.rsc` twin.
+// Next.js lists a function of the App Router together with its `.rsc` twin.
 const functionsOf = (...routes: readonly string[]): FunctionOutput[] =>
   routes.flatMap((route) => [functionOf(route), functionOf(`${route}.rsc`)]);
+
+// The Pages Router has no `.rsc` payloads: it lists a function alone.
+const pagesOf = (...routes: readonly string[]): FunctionOutput[] =>
+  routes.map((route) => functionOf(route));
 
 const every = (seconds: number): PrerenderFallback => ({
   initialRevalidate: seconds,
@@ -159,6 +163,7 @@ export {
   every,
   functionOf,
   functionsOf,
+  pagesOf,
   localizedOf,
   mountedFunctionOf,
   placeholderOf,

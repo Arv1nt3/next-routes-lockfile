@@ -14,14 +14,15 @@ const INTERNAL_ROUTES: Readonly<Record<Router, ReadonlySet<string>>> = {
 };
 const ROUTERS: readonly Router[] = ["app", "pages"];
 const RSC_SUFFIX = ".rsc";
-const DATA_ROUTE_MARKER = "/_next/data/";
+const DATA_ROUTES = "/_next/data/";
 // The payloads of the segments of a page are in a folder named after the
-// page. On Windows Next.js writes their names with backslashes.
-const SEGMENT_PAYLOAD = /\.segments[/\\]/u;
-const DYNAMIC_SEGMENT_START = "[";
-// The part of a segment that stands for a value: `[id]`, `[...parts]` or
-// `[[...parts]]`.
-const DYNAMIC_PART = /\[[^\]]*\]+/gu;
+// page, and each name ends in `.segment.rsc`. On Windows Next.js writes
+// their names with backslashes.
+const SEGMENT_PAYLOAD = /\.segments[/\\].*\.segment\.rsc$/u;
+// A segment that stands for a value is a whole segment in brackets: `[id]`,
+// `[...parts]` or `[[...parts]]`. A bracket inside a segment, as in
+// `report[old]copy`, is part of its name, and Next.js reads it so too.
+const DYNAMIC_SEGMENT = /^\[[^/]+\]$/u;
 const PLACEHOLDER = "-";
 const SEPARATOR = "/";
 const INDEX = "/index";
@@ -37,23 +38,34 @@ const withoutPrefix = (name: string, prefix: string): string | undefined => {
   return name.startsWith(`${prefix}/`) ? name.slice(prefix.length) : undefined;
 };
 
+/** Tells a route from the payloads listed beside it, for each router. */
+type RouteTests = Readonly<Record<Router, (name: string) => boolean>>;
+
+const isPagesRouterRoute = (name: string): boolean =>
+  !name.startsWith(DATA_ROUTES);
+
 /**
- * Makes the test that tells a route from the other entries Next.js lists for
+ * Makes the tests that tell a route from the other entries Next.js lists for
  * it. A page is listed several times: once as itself, and again for each
- * payload the client router fetches (`.rsc`, the payloads of its segments,
- * and `/_next/data/<build id>/*.json`). Only the first is a route.
+ * payload the client router fetches. Only the first is a route.
+ *
+ * The Pages Router fetches `/_next/data/<build id>/*.json`, and nothing else
+ * it lists is a payload: a page may well be named `/guide.rsc` or
+ * `/books.segments/chapter`. The App Router fetches `.rsc` and the payloads
+ * of the segments of a page, and none of its routes starts with `/_next`, as
+ * a folder whose name starts with `_` is not part of a route.
  *
  * A name that ends in `.rsc` is a payload only when the page it belongs to is
  * listed too, because a route handler may have such a name itself. The
  * payload of the home page is `/index.rsc`, and that of a page at `/index` is
  * `/index/index.rsc`.
  * @param names - Every name the build lists, without the `basePath`.
- * @returns The test, which takes the name of an output.
+ * @returns The test of each router, which takes the name of an output.
  */
-const routeTestOf = (names: readonly string[]): ((name: string) => boolean) => {
+const routeTestsOf = (names: readonly string[]): RouteTests => {
   const listed = new Set(names);
-  return (name) => {
-    if (name.includes(DATA_ROUTE_MARKER) || SEGMENT_PAYLOAD.test(name)) {
+  const app = (name: string): boolean => {
+    if (!isPagesRouterRoute(name) || SEGMENT_PAYLOAD.test(name)) {
       return false;
     }
     if (!name.endsWith(RSC_SUFFIX)) {
@@ -62,14 +74,14 @@ const routeTestOf = (names: readonly string[]): ((name: string) => boolean) => {
     const page = name.slice(0, -RSC_SUFFIX.length);
     return !listed.has(page) && !listed.has(withoutPrefix(page, INDEX) ?? page);
   };
+  return { app, pages: isPagesRouterRoute };
 };
 
 /**
  * Tells a route that people visit from one that Next.js adds on its own.
  * @param route - The route.
- * @param router - The router whose function serves the route. A route
- *   without a function is a file, and the internal names of both routers are
- *   left out of those.
+ * @param router - The router whose function or file serves the route. For a
+ *   route that has neither, the internal names of both routers are left out.
  * @returns Whether the route belongs in a lockfile.
  */
 const isPublicRoute = (route: string, router: Router | undefined): boolean => {
@@ -77,13 +89,16 @@ const isPublicRoute = (route: string, router: Router | undefined): boolean => {
   return !routers.some((each) => INTERNAL_ROUTES[each].has(route));
 };
 
+const isDynamicSegment = (segment: string): boolean =>
+  DYNAMIC_SEGMENT.test(segment);
+
 /**
  * Tells whether a route stands for many paths, as `/blog/[slug]` does.
  * @param route - The route.
  * @returns Whether the route has a dynamic segment.
  */
 const hasDynamicSegment = (route: string): boolean =>
-  route.includes(DYNAMIC_SEGMENT_START);
+  route.split(SEPARATOR).some((segment) => isDynamicSegment(segment));
 
 /**
  * Makes the test that tells a path of a route from the entries Next.js lists
@@ -98,7 +113,7 @@ const hasDynamicSegment = (route: string): boolean =>
 const pathTestOf = (route: string): ((id: string) => boolean) => {
   const open = route
     .split(SEPARATOR)
-    .filter((segment) => hasDynamicSegment(segment));
+    .filter((segment) => isDynamicSegment(segment));
   return (id) => {
     const segments = new Set(id.split(SEPARATOR));
     return !open.some((segment) => segments.has(segment));
@@ -113,7 +128,10 @@ const pathTestOf = (route: string): ((id: string) => boolean) => {
  * @returns The route with a dash for each dynamic segment.
  */
 const withPlaceholders = (route: string): string =>
-  route.replaceAll(DYNAMIC_PART, PLACEHOLDER);
+  route
+    .split(SEPARATOR)
+    .map((segment) => (isDynamicSegment(segment) ? PLACEHOLDER : segment))
+    .join(SEPARATOR);
 
 /**
  * Takes the `basePath` of the config off a pathname. Next.js puts it in front
@@ -154,10 +172,10 @@ export {
   hasDynamicSegment,
   isPublicRoute,
   pathTestOf,
-  routeTestOf,
+  routeTestsOf,
   withPlaceholders,
   withoutBasePath,
   withoutIndex,
   withoutLocale,
 };
-export type { Router };
+export type { RouteTests, Router };

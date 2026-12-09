@@ -5,6 +5,7 @@ import {
   every,
   functionOf,
   functionsOf,
+  pagesOf,
   placeholderOf,
   prerenderOf,
   routeOf,
@@ -38,8 +39,8 @@ describe("classifyRoutes modes", () => {
     const build = buildOf({
       appPages: functionsOf("/dashboard"),
       appRoutes: functionsOf("/api/hello"),
-      pages: functionsOf("/legacy/ssr"),
-      pagesApi: functionsOf("/api/ping"),
+      pages: pagesOf("/legacy/ssr"),
+      pagesApi: pagesOf("/api/ping"),
     });
 
     expect(classifyRoutes(build)).toStrictEqual([
@@ -201,9 +202,9 @@ describe("classifyRoutes filtering", () => {
 
     const route = "/blog/[slug]";
     const build = buildOf({
-      appPages: functionsOf("/feed"),
+      appPages: functionsOf("/feed", route),
       pages: [
-        ...functionsOf("/legacy/ssr"),
+        ...pagesOf("/legacy/ssr"),
         functionOf("/_next/data/build-id/legacy/ssr.json"),
       ],
       prerenders: [
@@ -232,7 +233,7 @@ describe("classifyRoutes filtering", () => {
 
     const build = buildOf({
       appPages: functionsOf("/", "/_not-found", "/_global-error"),
-      pages: functionsOf("/_error"),
+      pages: pagesOf("/_error"),
       prerenders: [
         prerenderOf("/_not-found", NEVER),
         prerenderOf("/_global-error", NEVER),

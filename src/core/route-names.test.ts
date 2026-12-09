@@ -3,7 +3,7 @@ import {
   hasDynamicSegment,
   isPublicRoute,
   pathTestOf,
-  routeTestOf,
+  routeTestsOf,
   withPlaceholders,
   withoutBasePath,
   withoutIndex,
@@ -28,47 +28,76 @@ interface Localized extends Naming {
 
 const LOCALES = ["en", "fr"];
 
-describe(routeTestOf, () => {
-  const isRoute = routeTestOf([
+describe("routeTestsOf for the App Router", () => {
+  const tests = routeTestsOf([
     "/",
     "/blog",
     "/index",
     "/feed.rsc",
     "/feed.rsc.rsc",
   ]);
+  const isAppRoute = tests.app;
 
-  it.each(["/", "/blog/[slug]", "/a.rsc/b", "/_next/static/chunk"])(
-    "takes %s for a route",
-    (name) => {
-      expect.hasAssertions();
-      expect(isRoute(name)).toBe(true);
-    },
-  );
+  it.each([
+    "/",
+    "/blog/[slug]",
+    "/a.rsc/b",
+    "/_next/static/chunk",
+    "/books.segments/chapter",
+    "/books.segments/chapter.rsc",
+    "/books.segments/one.segment.rsc/more",
+    "/x/_next/data/help",
+  ])("takes %s for a route of the App Router", (name) => {
+    expect.hasAssertions();
+    expect(isAppRoute(name)).toBe(true);
+  });
 
   it.each([
     "/blog.rsc",
     "/blog/a.segments/_tree.segment.rsc",
     String.raw`\blog\a.segments\_tree.segment.rsc`,
     "/_next/data/build-id/blog.json",
-    "/docs/_next/data/build-id/blog.json",
-  ])("takes %s for a payload of a route", (name) => {
+  ])("takes %s for a payload of a route of the App Router", (name) => {
     expect.hasAssertions();
-    expect(isRoute(name)).toBe(false);
+    expect(isAppRoute(name)).toBe(false);
   });
 
   it("takes a name that ends in .rsc for a route when no page has that payload", () => {
     expect.hasAssertions();
-    expect(isRoute("/feed.rsc")).toBe(true);
-    expect(isRoute("/feed.rsc.rsc")).toBe(false);
-    expect(isRoute("/other.segments.rsc")).toBe(true);
+    expect(isAppRoute("/feed.rsc")).toBe(true);
+    expect(isAppRoute("/feed.rsc.rsc")).toBe(false);
+    expect(isAppRoute("/other.segments.rsc")).toBe(true);
   });
 
   it("knows the payloads of the home page and of a page at /index", () => {
     expect.hasAssertions();
-    expect(isRoute("/index.rsc")).toBe(false);
-    expect(isRoute("/index/index.rsc")).toBe(false);
-    expect(routeTestOf(["/"])("/index.rsc")).toBe(false);
-    expect(routeTestOf(["/about"])("/index.rsc")).toBe(true);
+    expect(isAppRoute("/index.rsc")).toBe(false);
+    expect(isAppRoute("/index/index.rsc")).toBe(false);
+    expect(routeTestsOf(["/"]).app("/index.rsc")).toBe(false);
+    expect(routeTestsOf(["/about"]).app("/index.rsc")).toBe(true);
+  });
+});
+
+describe("routeTestsOf for the Pages Router", () => {
+  const tests = routeTestsOf(["/blog", "/guide", "/books"]);
+
+  it.each([
+    "/blog.rsc",
+    "/guide.rsc",
+    "/books.segments/chapter",
+    String.raw`\blog\a.segments\_tree.segment.rsc`,
+    "/x/_next/data/help",
+  ])(
+    "takes %s for a route of the Pages Router, which has no .rsc payloads",
+    (name) => {
+      expect.hasAssertions();
+      expect(tests.pages(name)).toBe(true);
+    },
+  );
+
+  it("takes a data route for a payload of a page of the Pages Router", () => {
+    expect.hasAssertions();
+    expect(tests.pages("/_next/data/build-id/blog.json")).toBe(false);
   });
 });
 
@@ -144,10 +173,13 @@ describe(hasDynamicSegment, () => {
     },
   );
 
-  it("finds none in a route that stands for one path", () => {
-    expect.hasAssertions();
-    expect(hasDynamicSegment("/blog/first")).toBe(false);
-  });
+  it.each(["/blog/first", "/report[old]copy", "/a[b]", "/[b]c", "/[]"])(
+    "finds none in %s, which stands for one path",
+    (route) => {
+      expect.hasAssertions();
+      expect(hasDynamicSegment(route)).toBe(false);
+    },
+  );
 });
 
 describe(withoutBasePath, () => {
@@ -221,7 +253,7 @@ describe(withPlaceholders, () => {
     { name: "/shop/[id]/icon.png", route: "/shop/-/icon.png" },
     { name: "/[lang]/docs/[...parts]/icon.png", route: "/-/docs/-/icon.png" },
     { name: "/shop/[[...filters]]/icon.png", route: "/shop/-/icon.png" },
-    { name: "/a[b]c/[]", route: "/a-c/-" },
+    { name: "/a[b]c/[]/[d]", route: "/a[b]c/[]/-" },
     { name: "/sitemap.xml", route: "/sitemap.xml" },
   ])("names $name as $route", ({ name, route }) => {
     expect.hasAssertions();
