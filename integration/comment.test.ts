@@ -22,7 +22,7 @@ describe("check --comment in a job of a pull request", () => {
       },
     });
     const listed = await github.answerNext(OK, "[]");
-    const written = await github.answerNext(CREATED, "{}");
+    const written = await github.answerNext(CREATED, '{"id":1}');
     const finished = await run;
 
     expect(listed).toMatchObject({

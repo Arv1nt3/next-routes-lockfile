@@ -220,7 +220,6 @@ describe("commentOnPullRequest on a long pull request", () => {
 
 describe("commentOnPullRequest with an answer it cannot read", () => {
   it.each<Listing>([
-    { comments: {} },
     { comments: [NOTHING, "text", { ...BY_A_JOB, body: 7, id: 1 }] },
     { comments: [{ ...BY_A_JOB, body: MARKER }] },
     { comments: [{ ...BY_A_JOB, body: OLD, id: "2" }] },

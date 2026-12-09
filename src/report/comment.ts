@@ -17,6 +17,13 @@ const FIRST_PAGE = 1;
 // requests, and a run that has not seen every comment cannot tell whether a
 // new one would be a second.
 const LAST_PAGE = 100;
+// An answer that is not what GitHub sends, such as a page from a proxy, says
+// nothing about the comments. Taking it for none could add a second comment,
+// and taking it for a write could hide one that failed.
+const NOT_A_LIST =
+  "GitHub answered the request for its comments with something that is not a list of comments, so the comment of an earlier run could not be looked for. Run the job again; if this stays, something between the job and GitHub answers in its place.";
+const NOT_WRITTEN =
+  "GitHub answered the comment with something that is not the comment it wrote, so it may not have been written. Run the job again; if this stays, something between the job and GitHub answers in its place.";
 const TOO_MANY = `It has more than ${(PAGE_SIZE * LAST_PAGE).toLocaleString("en-US")} comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.`;
 
 const OK = 200;
@@ -99,8 +106,7 @@ const findComment = async (
 ): Promise<number | undefined> => {
   const comments = await commentsOn(destination, page);
   if (!isList(comments)) {
-    // Not a list of comments, so none of them is the one to write over.
-    return undefined;
+    throw new Error(NOT_A_LIST);
   }
   const found = comments
     .map((comment) => markedIdOf(comment, marker))
@@ -113,6 +119,19 @@ const findComment = async (
   }
   const later = await findComment(destination, marker, page + FIRST_PAGE);
   return later;
+};
+
+// GitHub answers a write with the comment it wrote: the one it was asked to
+// write over, or a new one.
+const confirmWritten = (
+  answer: GitHubAnswer,
+  existing: number | undefined,
+): void => {
+  const comment = bodyOf(answer);
+  const id = isRecord(comment) ? comment["id"] : undefined;
+  if (typeof id !== "number" || (existing !== undefined && id !== existing)) {
+    throw new Error(NOT_WRITTEN);
+  }
 };
 
 // The comment: the mark, then as much of the report as GitHub takes.
@@ -153,7 +172,7 @@ const writeComment = async (
           url: `${repository}/issues/comments/${String(existing)}`,
         },
   );
-  bodyOf(answer);
+  confirmWritten(answer, existing);
 };
 
 // Gives what kept the comment from being written, if anything did.

@@ -41,10 +41,12 @@ const fakeGitHub = (written: readonly string[] = []): FakeGitHub => {
     const text = String(call.json["body"]);
     if (call.method === "POST") {
       bodies.push(text);
-      return { body: {}, headers: {}, status: CREATED };
+      const added = { ...BY_A_JOB, body: text, id: bodies.length };
+      return { body: added, headers: {}, status: CREATED };
     }
-    bodies[idIn(call.url) - FIRST] = text;
-    return { body: {}, headers: {}, status: OK };
+    const id = idIn(call.url);
+    bodies[id - FIRST] = text;
+    return { body: { ...BY_A_JOB, body: text, id }, headers: {}, status: OK };
   };
   return {
     bodies: (): readonly string[] => bodies,
