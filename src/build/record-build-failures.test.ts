@@ -110,7 +110,7 @@ describe("recordBuild for a build of other apps", () => {
       const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
       await fs.writeFile(
         otherBuildsFileOf(snapshotFile),
-        `${path.join(PROJECT_DIR, "docs")}\n`,
+        `${JSON.stringify(path.join(PROJECT_DIR, "docs"))}\n`,
       );
       return true;
     });

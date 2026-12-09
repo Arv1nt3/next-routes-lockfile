@@ -211,7 +211,7 @@ describe("loadAdapter in a build of several apps", () => {
       path.basename(notes),
     ]);
     await expect(fs.readFile(notes, "utf8")).resolves.toBe(
-      `${docs}\n${admin}\n`,
+      `${JSON.stringify(docs)}\n${JSON.stringify(admin)}\n`,
     );
   });
 });

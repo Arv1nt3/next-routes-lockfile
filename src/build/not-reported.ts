@@ -48,9 +48,28 @@ const nameOf = (folder: string, cwd: string): string => {
 const placeOf = (name: string): string =>
   name === HERE ? "the current folder" : codeSpan(name);
 
+// The adapter writes each folder on a line of its own as a JSON string, since
+// a folder may have a line break in its name.
+const folderIn = (line: string): string | undefined => {
+  try {
+    const folder: unknown = JSON.parse(line);
+    if (typeof folder === "string") {
+      return folder;
+    }
+  } catch {
+    // A line that holds no JSON, such as the empty one at the end.
+  }
+  return undefined;
+};
+
 // A build command may build one app twice, and then lists it twice.
 const foldersOf = (notes: string): readonly string[] => [
-  ...new Set(notes.split(LINE_BREAK).filter((line) => line !== "")),
+  ...new Set(
+    notes
+      .split(LINE_BREAK)
+      .map((line) => folderIn(line))
+      .filter((folder) => folder !== undefined),
+  ),
 ];
 
 // The build command built Next.js apps, and none of them is the one that was

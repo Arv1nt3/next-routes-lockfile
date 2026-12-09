@@ -17,7 +17,7 @@ const snapshotBeside = async (folders: readonly string[]): Promise<string> => {
   const snapshotFile = path.join(await makeTempDir(), "routes.lock");
   await fs.writeFile(
     otherBuildsFileOf(snapshotFile),
-    folders.map((folder) => `${folder}\n`).join(""),
+    folders.map((folder) => `${JSON.stringify(folder)}\n`).join(""),
   );
   return snapshotFile;
 };
@@ -105,6 +105,35 @@ describe("notReported for a build of other apps", () => {
         headline: HEADLINE,
       },
       ok: false,
+    });
+  });
+});
+
+describe("notReported for a folder with a line break in its name", () => {
+  it("names that folder once, in quotes that show the line break", async () => {
+    expect.hasAssertions();
+
+    const snapshotFile = await snapshotBeside([path.join(CWD, "two\nlines")]);
+
+    await expect(
+      notReported(snapshotFile, { cwd: CWD, projectDir: WEB }),
+    ).resolves.toMatchObject({
+      failure: {
+        detail: builtOthers("`apps/web`", [String.raw`"two\nlines"`]),
+      },
+    });
+  });
+
+  it("passes over a line that names no folder", async () => {
+    expect.hasAssertions();
+
+    const snapshotFile = await snapshotBeside([WEB]);
+    await fs.appendFile(otherBuildsFileOf(snapshotFile), "42\nnot json\n");
+
+    await expect(
+      notReported(snapshotFile, { cwd: CWD, projectDir: CWD }),
+    ).resolves.toMatchObject({
+      failure: { detail: builtOthers("the current folder", ["apps/web"]) },
     });
   });
 });

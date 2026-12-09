@@ -39,14 +39,16 @@ const writeSnapshot = async (
 
 // A build of another app leaves its folder beside the snapshot. When the app
 // that was asked about is never built, the command line can then say which
-// one was. Builds that run side by side each add a line of their own.
+// one was. Builds that run side by side each add a line of their own, which
+// holds the folder as a JSON string: a folder may have a line break in its
+// name.
 const noteOtherBuild = async (
   context: BuildContext,
   recording: Recording,
 ): Promise<void> => {
   await fs.appendFile(
     otherBuildsFileOf(recording.snapshotFile),
-    `${context.projectDir}\n`,
+    `${JSON.stringify(context.projectDir)}\n`,
   );
 };
 
