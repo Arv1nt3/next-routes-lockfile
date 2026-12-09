@@ -113,7 +113,9 @@ describe("the files checkRepository looks at", () => {
       "No suppression comments and no skipped tests in 0 files.\n",
     );
   });
+});
 
+describe("what checkRepository does not pass", () => {
   it("fails on a file that is there and cannot be read, instead of passing it", async () => {
     expect.hasAssertions();
 
@@ -126,10 +128,32 @@ describe("the files checkRepository looks at", () => {
     await fs.rm(odd);
     await fs.mkdir(odd);
 
-    await expect(checkRepository(repository.root, repository)).rejects.toThrow(
+    const refused = checkRepository(repository.root, repository);
+
+    await expect(refused).rejects.toThrow(
       "Could not read src/odd.ts to check it.",
     );
+    // Node.js says why, which the message keeps.
+    await expect(refused).rejects.toMatchObject({ cause: { code: "EISDIR" } });
     expect(repository.output()).toBe("");
+  });
+
+  it("names the file also when its read fails with no error", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/a.ts", text: CLEAN },
+    ]);
+    const read = vi
+      .spyOn(fs, "readFile")
+      .mockRejectedValueOnce(JSON.parse("null"));
+    onTestFinished(() => {
+      read.mockRestore();
+    });
+
+    await expect(checkRepository(repository.root, repository)).rejects.toThrow(
+      "Could not read src/a.ts to check it.",
+    );
   });
 
   it("refuses a folder that Git cannot list, instead of passing it", async () => {
