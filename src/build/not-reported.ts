@@ -48,18 +48,24 @@ const nameOf = (folder: string, cwd: string): string => {
 const placeOf = (name: string): string =>
   name === HERE ? "the current folder" : codeSpan(name);
 
-// The adapter writes each folder on a line of its own as a JSON string, since
-// a folder may have a line break in its name.
-const folderIn = (line: string): string | undefined => {
+const jsonIn = (line: string): unknown => {
   try {
-    const folder: unknown = JSON.parse(line);
-    if (typeof folder === "string") {
-      return folder;
-    }
+    return JSON.parse(line);
   } catch {
     // A line that holds no JSON, such as the empty one at the end.
   }
   return undefined;
+};
+
+// The adapter writes each folder on a line of its own as a JSON string, since
+// a folder may have a line break in its name. It writes the absolute path
+// that Next.js gives it, so any other string comes from a damaged note: an
+// empty one would name the current folder.
+const folderIn = (line: string): string | undefined => {
+  const folder = jsonIn(line);
+  return typeof folder === "string" && path.isAbsolute(folder)
+    ? folder
+    : undefined;
 };
 
 // A build command may build one app twice, and then lists it twice.

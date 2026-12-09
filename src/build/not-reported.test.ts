@@ -138,10 +138,11 @@ describe("notReported for a folder with a line break in its name", () => {
     });
   });
 
+  // The adapter writes the absolute path that Next.js gives it.
   it("passes over a line that names no folder", async () => {
     expect.hasAssertions();
 
-    const snapshotFile = await snapshotBeside([WEB]);
+    const snapshotFile = await snapshotBeside([WEB, "", "apps/docs"]);
     await fs.appendFile(otherBuildsFileOf(snapshotFile), "42\nnot json\n");
 
     await expect(
