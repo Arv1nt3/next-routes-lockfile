@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { failureOf } from "./errors.js";
 import fs from "node:fs/promises";
 import { isRecord } from "./guards.js";
@@ -9,6 +10,8 @@ import { randomUUID } from "node:crypto";
 const NOT_FOUND = "ENOENT";
 const NOT_A_FOLDER = "ENOTDIR";
 const NO_BYTES = 0;
+// The number of names of a file that no hard link shares.
+const ONE_NAME = 1;
 
 const hasCode = (error: unknown, code: string): boolean =>
   isRecord(error) && error["code"] === code;
@@ -35,30 +38,63 @@ const readTextIfPresent = async (file: string): Promise<string | undefined> => {
   }
 };
 
-/**
- * Gives the size of a file that may not be there yet.
- * @param file - Path of the file.
- * @returns Its size in bytes, 0 when there is no such file.
- */
-const sizeIfPresent = async (file: string): Promise<number> => {
+// What the system says about a file that may not be there.
+const statsIfPresent = async (file: string): Promise<Stats | undefined> => {
   try {
-    const stats = await fs.stat(file);
-    return stats.size;
+    return await fs.stat(file);
   } catch (error) {
     if (isNotFound(error)) {
-      return NO_BYTES;
+      return undefined;
     }
     throw error;
   }
 };
 
 /**
+ * Gives the size of a file that may not be there yet.
+ * @param file - Path of the file.
+ * @returns Its size in bytes, 0 when there is no such file.
+ */
+const sizeIfPresent = async (file: string): Promise<number> => {
+  const stats = await statsIfPresent(file);
+  return stats?.size ?? NO_BYTES;
+};
+
+// Puts a new file with the text in place of `file`, with the mode given, or
+// that of a new file when none is. `chmod` takes only the permissions from a
+// mode, not the bits that say what kind of file it is.
+const replaceFile = async (
+  file: string,
+  text: string,
+  mode?: number,
+): Promise<void> => {
+  // A name that nothing else uses, in the same folder: a rename replaces a
+  // file in one step only within one file system.
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temporary, text);
+    if (mode !== undefined) {
+      await fs.chmod(temporary, mode);
+    }
+    await fs.rename(temporary, file);
+  } catch (error) {
+    await failureOf(async () => {
+      await fs.rm(temporary);
+    });
+    throw error;
+  }
+};
+
+/**
  * Writes a file in one step. The text goes to a new file beside it, which then
- * takes its place, so a write that fails or is cut off, as on a full disk,
- * leaves the file as it was rather than half written.
+ * takes its place with the permissions of the old one, so a write that fails
+ * or is cut off, as on a full disk, leaves the file as it was rather than half
+ * written.
  *
- * The file gets the permissions of a new file. Git keeps no permission of a
- * text file but the executable bit, which a lockfile never has.
+ * A symbolic link keeps leading to its file, which is the one replaced. A file
+ * with several names, from hard links, is written where it is instead: a new
+ * file would take only one of the names, and the others would keep the old
+ * text.
  * @param file - Path of the file.
  * @param text - Its new content.
  */
@@ -66,17 +102,13 @@ const writeFileAtomically = async (
   file: string,
   text: string,
 ): Promise<void> => {
-  // A name that nothing else uses, in the same folder: a rename replaces a
-  // file in one step only within one file system.
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(temporary, text);
-    await fs.rename(temporary, file);
-  } catch (error) {
-    await failureOf(async () => {
-      await fs.rm(temporary);
-    });
-    throw error;
+  const stats = await statsIfPresent(file);
+  if (stats === undefined) {
+    await replaceFile(file, text);
+  } else if (stats.nlink > ONE_NAME) {
+    await fs.writeFile(file, text);
+  } else {
+    await replaceFile(await fs.realpath(file), text, stats.mode);
   }
 };
 

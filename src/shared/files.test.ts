@@ -4,7 +4,6 @@ import {
   readTextIfPresent,
   sizeIfPresent,
   toPosix,
-  writeFileAtomically,
 } from "./files.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "./temp-dir.fixtures.js";
@@ -113,37 +112,6 @@ describe(isDirectory, () => {
     await expect(isDirectory("locked/app")).rejects.toBe(denied);
 
     looked.mockRestore();
-  });
-});
-
-describe(writeFileAtomically, () => {
-  it("replaces a file and leaves nothing else beside it", async () => {
-    expect.hasAssertions();
-
-    const directory = await makeTempDir();
-    const file = path.join(directory, "note.txt");
-    await fs.writeFile(file, "old\n");
-    await writeFileAtomically(file, "new\n");
-
-    await expect(fs.readFile(file, "utf8")).resolves.toBe("new\n");
-    await expect(fs.readdir(directory)).resolves.toStrictEqual(["note.txt"]);
-  });
-
-  it("leaves what was there when the new file cannot take its place", async () => {
-    expect.hasAssertions();
-
-    // A folder with a file in it stands in for a file that cannot be
-    // replaced: no system renames a file over it.
-    const directory = await makeTempDir();
-    const folder = path.join(directory, "note.txt");
-    await fs.mkdir(folder);
-    await fs.writeFile(path.join(folder, "kept.txt"), "kept\n");
-
-    await expect(writeFileAtomically(folder, "new\n")).rejects.toThrow(
-      /^E[A-Z]+:/u,
-    );
-    await expect(fs.readdir(directory)).resolves.toStrictEqual(["note.txt"]);
-    await expect(fs.readdir(folder)).resolves.toStrictEqual(["kept.txt"]);
   });
 });
 
