@@ -69,6 +69,27 @@ describe("the files checkRepository looks at", () => {
     await fs.rm(path.join(repository.root, "src/gone.ts"));
 
     await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toBe(
+      "No suppression comments and no skipped tests in 0 files.\n",
+    );
+  });
+
+  it("fails on a file that is there and cannot be read, instead of passing it", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([
+      { path: "src/odd.ts", text: CLEAN },
+    ]);
+    await git(repository.root, ["add", "src/odd.ts"]);
+    // A folder in the place of the file: reading it fails on every system.
+    const odd = path.join(repository.root, "src/odd.ts");
+    await fs.rm(odd);
+    await fs.mkdir(odd);
+
+    await expect(checkRepository(repository.root, repository)).rejects.toThrow(
+      "Could not read src/odd.ts to check it.",
+    );
+    expect(repository.output()).toBe("");
   });
 
   it("refuses a folder that Git cannot list, instead of passing it", async () => {

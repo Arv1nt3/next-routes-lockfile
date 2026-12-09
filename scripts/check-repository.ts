@@ -37,14 +37,27 @@ const listFiles = async (root: string): Promise<string[]> => {
   return [...new Set(files.split("\0").filter((file) => file !== ""))];
 };
 
+// The code Node.js gives an error about a path that leads to nothing.
+const NOT_FOUND = "ENOENT";
+
+const isGone = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === NOT_FOUND;
+
 // Git still lists a file that was deleted and not staged yet. It has nothing
-// left to check.
-const scanFile = async (root: string, file: string): Promise<Suppression[]> => {
+// left to check, and does not count. A file that is there and cannot be read
+// fails the check: passing it would call a file clean that nobody read.
+const scanFile = async (
+  root: string,
+  file: string,
+): Promise<readonly Suppression[] | undefined> => {
   try {
     const content = await fs.readFile(path.join(root, file), "utf8");
     return findSuppressions(file, content);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isGone(error)) {
+      return undefined;
+    }
+    throw new Error(`Could not read ${file} to check it.`, { cause: error });
   }
 };
 
@@ -66,8 +79,9 @@ const checkRepository = async (
       return suppressions;
     }),
   );
-  const suppressions = found.flat();
-  output.write(describeScan({ files: files.length, suppressions }));
+  const scanned = found.filter((suppressions) => suppressions !== undefined);
+  const suppressions = scanned.flat();
+  output.write(describeScan({ files: scanned.length, suppressions }));
   return suppressions.length === 0 ? EXIT_CLEAN : EXIT_SUPPRESSED;
 };
 
