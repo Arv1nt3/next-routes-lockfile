@@ -101,31 +101,42 @@ describe(repositoryAddressOf, () => {
   });
 });
 
+const repositoryProblem = (said: string): { readonly problem: string } => ({
+  problem: `\`GITHUB_REPOSITORY\` ${said}, ${OWNER_AND_NAME} ${REMEDY}`,
+});
+
 describe("repositoryAddressOf with a repository it cannot name", () => {
   it.each<ProblemCase>([
     { environment: {}, said: "is not set" },
     { environment: { GITHUB_REPOSITORY: "" }, said: "is empty" },
-    { environment: { GITHUB_REPOSITORY: "acme" }, said: "is `acme`" },
-    { environment: { GITHUB_REPOSITORY: "acme/" }, said: "is `acme/`" },
-    { environment: { GITHUB_REPOSITORY: "/shop" }, said: "is `/shop`" },
-    { environment: { GITHUB_REPOSITORY: "a/b/c" }, said: "is `a/b/c`" },
-    {
-      environment: { GITHUB_REPOSITORY: "acme/my shop" },
-      said: "is `acme/my shop`",
-    },
-    { environment: { GITHUB_REPOSITORY: "acme/." }, said: "is `acme/.`" },
-    { environment: { GITHUB_REPOSITORY: "acme/.." }, said: "is `acme/..`" },
-    { environment: { GITHUB_REPOSITORY: "a.b/shop" }, said: "is `a.b/shop`" },
-    {
-      environment: { GITHUB_REPOSITORY: "acme/shop?x" },
-      said: "is `acme/shop?x`",
-    },
   ])("says the variable $said", ({ environment, said }) => {
     expect.hasAssertions();
 
-    expect(repositoryAddressOf(environment)).toStrictEqual({
-      problem: `\`GITHUB_REPOSITORY\` ${said}, ${OWNER_AND_NAME} ${REMEDY}`,
-    });
+    expect(repositoryAddressOf(environment)).toStrictEqual(
+      repositoryProblem(said),
+    );
+  });
+
+  it.each([
+    "acme",
+    "acme/",
+    "/shop",
+    "a/b/c",
+    "acme/my shop",
+    "acme/.",
+    "acme/..",
+    "a.b/shop",
+    "acme/shop?x",
+    "https://x-access-token:ghp_secret@github.com/acme/shop.git",
+  ])("refuses %j without showing it", (repository) => {
+    expect.hasAssertions();
+
+    const problem = repositoryAddressOf({ GITHUB_REPOSITORY: repository });
+
+    expect(problem).toStrictEqual(
+      repositoryProblem("holds a value of another shape"),
+    );
+    expect(JSON.stringify(problem)).not.toContain(repository);
   });
 });
 
@@ -151,49 +162,58 @@ describe("repositoryAddressOf with an API that is not a web address", () => {
   });
 });
 
+describe("repositoryAddressOf with an API that is not HTTP", () => {
+  it.each([
+    "ftp://api.github.com",
+    "git+https://a.b",
+    "ftp://localhost",
+    "mailto:ghp_secret@example.com",
+    "data:text/plain,ghp_secret",
+  ])("refuses %j without showing it", (address) => {
+    expect.hasAssertions();
+
+    expectApiProblem({
+      environment: { GITHUB_API_URL: address },
+      said: "is not an HTTP or HTTPS address",
+    });
+  });
+});
+
 describe("repositoryAddressOf with an API it refuses", () => {
   it.each<ProblemCase>([
     {
-      environment: { GITHUB_API_URL: "ftp://api.github.com" },
-      said: "is `ftp://api.github.com/`",
-    },
-    {
-      environment: { GITHUB_API_URL: "git+https://a.b" },
-      said: "is `git+https://a.b`",
-    },
-    {
-      environment: { GITHUB_API_URL: "ftp://localhost" },
-      said: "is `ftp://localhost/`",
-    },
-    {
       environment: { GITHUB_API_URL: "http://github.example.com/api/v3" },
-      said: "is `http://github.example.com/api/v3`",
+      said: "is an address at `http://github.example.com`",
+    },
+    {
+      environment: { GITHUB_API_URL: "http://github.example.com/ghp_secret" },
+      said: "is an address at `http://github.example.com`",
     },
     {
       environment: { GITHUB_API_URL: "https://me@github.example.com" },
-      said: `is \`https://github.example.com/\` ${WITH_CREDENTIALS}`,
+      said: `is an address at \`https://github.example.com\` ${WITH_CREDENTIALS}`,
     },
     {
-      environment: { GITHUB_API_URL: "https://:key@github.example.com" },
-      said: `is \`https://github.example.com/\` ${WITH_CREDENTIALS}`,
+      environment: { GITHUB_API_URL: "https://:key@github.example.com:8443" },
+      said: `is an address at \`https://github.example.com:8443\` ${WITH_CREDENTIALS}`,
     },
     {
       environment: {
         GITHUB_API_URL: "https://me:key@github.example.com/api/v3?a=b#c",
       },
-      said: `is \`https://github.example.com/api/v3\` ${WITH_CREDENTIALS}`,
+      said: `is an address at \`https://github.example.com\` ${WITH_CREDENTIALS}`,
     },
     {
       environment: { GITHUB_API_URL: "https://api.github.com?" },
-      said: `is \`https://api.github.com/\` ${WITH_QUERY}`,
+      said: `is an address at \`https://api.github.com\` ${WITH_QUERY}`,
     },
     {
       environment: { GITHUB_API_URL: "https://api.github.com#" },
-      said: `is \`https://api.github.com/\` ${WITH_QUERY}`,
+      said: `is an address at \`https://api.github.com\` ${WITH_QUERY}`,
     },
     {
       environment: { GITHUB_API_URL: "https://github.example.com/v3?key=a#b" },
-      said: `is \`https://github.example.com/v3\` ${WITH_QUERY}`,
+      said: `is an address at \`https://github.example.com\` ${WITH_QUERY}`,
     },
   ])("says the variable $said", (problem) => {
     expect.hasAssertions();

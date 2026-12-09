@@ -18,8 +18,14 @@ const THIS_MACHINE = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const QUERY_OR_FRAGMENT = /[?#]/u;
 const TRAILING_SLASHES = /\/+$/u;
 
-const describeValue = (value: string): string =>
-  value === "" ? "is empty" : `is \`${value}\``;
+// The value is never shown: a remote address with a token in it, or a token
+// itself, may have been put in the wrong variable.
+const describeRepository = (value: string | undefined): string => {
+  if (value === undefined) {
+    return "is not set";
+  }
+  return value === "" ? "is empty" : "holds a value of another shape";
+};
 
 // GitHub Actions sets both variables in every job, so a wrong value was put
 // there by the workflow.
@@ -31,31 +37,17 @@ const problemOf = (
   problem: `\`${variable}\` ${found}, and it has to be ${wanted}. GitHub Actions sets it in every job: remove what changes it in the workflow.`,
 });
 
+// For an address over HTTP or HTTPS: plain HTTP only to this machine.
 const isReachable = (protocol: string, hostname: string): boolean =>
-  protocol === SECURE || (protocol === PLAIN && THIS_MACHINE.has(hostname));
+  protocol === SECURE || THIS_MACHINE.has(hostname);
 
-// The parts of an address that name the server, without the user name, the
-// password, the query and the fragment, which may hold a secret.
-const shownAddressOf = (text: string): string => {
-  const url = new URL(text);
-  url.username = "";
-  url.password = "";
-  url.search = "";
-  url.hash = "";
-  return `is \`${url.href}\``;
-};
-
-// The token goes to this address with every request, so it has to travel
-// over HTTPS. An address with a user name or a password in it is refused
-// too: the token is what signs the requests in. A message never shows a
-// value that is not an address, or the parts of one that may hold a secret:
-// the value may be a secret put in the wrong variable.
-const flawOf = (text: string): string | undefined => {
-  if (!URL.canParse(text)) {
-    return text === "" ? "is empty" : "is not a web address";
+// What is wrong with an address that can be read, if anything.
+const addressFlawOf = (text: string): string | undefined => {
+  const { hostname, origin, password, protocol, username } = new URL(text);
+  if (protocol !== SECURE && protocol !== PLAIN) {
+    return "is not an HTTP or HTTPS address";
   }
-  const { hostname, password, protocol, username } = new URL(text);
-  const shown = shownAddressOf(text);
+  const shown = `is an address at \`${origin}\``;
   if (username !== "" || password !== "") {
     return `${shown} with a user name or a password in it`;
   }
@@ -63,6 +55,19 @@ const flawOf = (text: string): string | undefined => {
     return `${shown} with a query or a fragment after it`;
   }
   return isReachable(protocol, hostname) ? undefined : shown;
+};
+
+// The token goes to this address with every request, so it has to travel
+// over HTTPS. An address with a user name or a password in it is refused
+// too: the token is what signs the requests in. A message shows no more of
+// the value than the scheme, the server and the port of a web address: the
+// rest may hold a secret, and the value may be a secret put in the wrong
+// variable.
+const flawOf = (text: string): string | undefined => {
+  if (URL.canParse(text)) {
+    return addressFlawOf(text);
+  }
+  return text === "" ? "is empty" : "is not a web address";
 };
 
 // An address may end in a slash, which the path that is added starts with.
@@ -86,7 +91,7 @@ const repositoryAddressOf = (
   if (!REPOSITORY_SHAPE.test(String(repository))) {
     return problemOf(
       "GITHUB_REPOSITORY",
-      repository === undefined ? "is not set" : describeValue(repository),
+      describeRepository(repository),
       "the repository, as `owner/name`",
     );
   }
