@@ -34,7 +34,7 @@ describe("run that meets an error it did not expect", () => {
 
     await expect(run(["check"], app.system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toContain(
-      `✗ next-routes-lockfile ran into an unexpected error.\n\nThis is a bug. Please report it at ${ISSUES_URL} with these details:\n\n    `,
+      `✗ next-routes-lockfile ran into an unexpected error.\n\nThis is a bug. Please report it at ${ISSUES_URL} with the details of the error:\n\n    `,
     );
     expect(app.errors()).toContain("EISDIR");
     expect(app.output()).toBe("");

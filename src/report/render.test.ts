@@ -3,18 +3,16 @@ import {
   DRIFT_REPORT,
   MATCH_REPORT,
 } from "./report.fixtures.js";
+import { describe, expect, it, vi } from "vitest";
 import {
-  codeSpan,
   describeBug,
   describeUsageError,
   joinSections,
   plainly,
-  quoteBlock,
   renderJson,
   renderPrompt,
   renderText,
 } from "./render.js";
-import { describe, expect, it, vi } from "vitest";
 import { driftReport, missingReport } from "./report.js";
 import type { Paint } from "./render.js";
 import { SUBJECT } from "../build/project.fixtures.js";
@@ -219,40 +217,8 @@ describe(describeBug, () => {
     const text = describeBug(new Error("disk on fire"), marking);
 
     expect(text).toContain(
-      "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n\nThis is a bug. Please report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with these details:\n\n    Error: disk on fire\n        at ",
+      "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n\nThis is a bug. Please report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with the details of the error:\n\n    Error: disk on fire\n        at ",
     );
     expect(text).toMatch(/\S\n$/u);
-  });
-});
-
-describe(quoteBlock, () => {
-  it("indents every line that has something on it", () => {
-    expect.hasAssertions();
-
-    expect(quoteBlock("npm run build")).toBe("    npm run build");
-    expect(quoteBlock("TypeError: boom\n\n  at record\n")).toBe(
-      "    TypeError: boom\n\n      at record\n",
-    );
-  });
-});
-
-// A name, and the code span that Markdown shows as that name.
-interface SpanCase {
-  readonly span: string;
-  readonly text: string;
-}
-
-describe(codeSpan, () => {
-  it.each<SpanCase>([
-    { span: "`apps/web`", text: "apps/web" },
-    { span: "``a`b``", text: "a`b" },
-    { span: "`` `a ``", text: "`a" },
-    { span: "``` a`` ```", text: "a``" },
-    { span: "`  a `", text: " a" },
-    { span: "` a  `", text: "a " },
-  ])("sets $text apart as $span", ({ span, text }) => {
-    expect.hasAssertions();
-
-    expect(codeSpan(text)).toBe(span);
   });
 });

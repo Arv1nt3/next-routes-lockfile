@@ -50,6 +50,7 @@ describe(matchReport, () => {
       command: "check",
       detail: undefined,
       diff: NO_DIFF,
+      evidence: undefined,
       findings: [],
       headline: "next-routes.lock matches this build (2 routes).",
       lockfile: "next-routes.lock",

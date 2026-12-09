@@ -1,15 +1,10 @@
-import {
-  fenceFor,
-  headlineOf,
-  joinSections,
-  plainly,
-  renderPrompt,
-} from "./render.js";
+import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
 import { Buffer } from "node:buffer";
 import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
+import { fenceFor } from "./quoting.js";
 import { largestPassing } from "../shared/numbers.js";
 
 const TABLE_HEAD =
@@ -101,6 +96,11 @@ const promptBlock = (prompt: string): string =>
     "</details>",
   ].join(LINE_BREAK);
 
+// A summary and a comment leave out the details of an error, which the log of
+// the job has.
+const EVIDENCE_NOTE =
+  "The output of the command, in the log of the job, shows them.";
+
 const leftOutNote = (routes: number): string =>
   `This report is too long for GitHub, so it leaves out ${countOf(routes, "route")}. The output of the command lists every route that differs.`;
 
@@ -157,6 +157,7 @@ const compose = (report: Report, place: Place, shown: Shown): string => {
     rows.length > 0 ? [TABLE_HEAD, ...rows].join(LINE_BREAK) : NOTHING,
     leftOut > 0 ? leftOutNote(leftOut) : NOTHING,
     report.detail === undefined ? undefined : unwrap(report.detail),
+    report.evidence === undefined ? undefined : EVIDENCE_NOTE,
     report.accept === undefined
       ? undefined
       : acceptBlock(report.accept, place.folder),

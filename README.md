@@ -343,7 +343,7 @@ With `--json`, the result is printed as one JSON document on the standard output
 }
 ```
 
-`status` is `ok`, `drift`, `missing` (there is no lockfile yet) or `error`. `accept` is the command that records the routes of this build. `prompt` is the whole report as text to hand to a coding agent, present when the routes differ. `version` is the version of this JSON format, not of the package or of the lockfile: it changes only when a field is removed or changes its meaning. The `detail` and `prompt` texts are shortened in this example.
+`status` is `ok`, `drift`, `missing` (there is no lockfile yet) or `error`. `accept` is the command that records the routes of this build. `prompt` is the whole report as text to hand to a coding agent, present when the routes differ. `evidence` holds the details of an error that next-routes-lockfile did not expect, to send with a report of the bug; the job summary and the comment on a pull request leave them out. `version` is the version of this JSON format, not of the package or of the lockfile: it changes only when a field is removed or changes its meaning. The `detail` and `prompt` texts are shortened in this example.
 
 Once the command line is read, every run prints one JSON document, also a run whose build command cannot start or that meets an error it did not expect: `status` is then `error` and the exit code is 2. A command line that cannot be read, such as one with an unknown option, has no result: its error goes to the standard error stream, the standard output stays empty, and the exit code is 2.
 

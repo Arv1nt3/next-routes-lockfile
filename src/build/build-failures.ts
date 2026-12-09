@@ -1,8 +1,9 @@
 import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
+import { defectOf } from "../report/render.js";
 import { failed } from "./attempt.js";
-import { quoteBlock } from "../report/render.js";
+import { quoteBlock } from "../report/quoting.js";
 import { reasonOf } from "../shared/errors.js";
 
 const PARAGRAPH_BREAK = "\n\n";
@@ -42,7 +43,7 @@ const buildFailed = <Value>(plan: BuildPlan): Attempt<Value> =>
 const notStarted = <Value>(plan: BuildPlan, error: unknown): Attempt<Value> =>
   failed(
     "The build command could not be started.",
-    `Starting this command failed with "${reasonOf(error)}":\n\n${quoteBlock(plan.command.text)}\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.`,
+    `Starting this command:\n\n${quoteBlock(plan.command.text)}\n\nfailed with this error:\n\n${quoteBlock(reasonOf(error))}\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.`,
   );
 
 /**
@@ -52,11 +53,13 @@ const notStarted = <Value>(plan: BuildPlan, error: unknown): Attempt<Value> =>
  * @param details - What the adapter wrote about the failure.
  * @returns The failed attempt.
  */
-const recordingBug = <Value>(details: string): Attempt<Value> =>
-  failed(
+const recordingBug = <Value>(details: string): Attempt<Value> => ({
+  failure: defectOf(
     "next-routes-lockfile could not record the routes of this build.",
-    `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n${quoteBlock(details.trimEnd())}`,
-  );
+    details,
+  ),
+  ok: false,
+});
 
 /**
  * Reports a build that recorded no routes, which this tool cannot read.

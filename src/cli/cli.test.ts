@@ -191,7 +191,10 @@ describe("run that cannot tell", () => {
 
     await expect(run(["check"], system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toContain(
-      '✗ The build command could not be started.\n\nStarting this command failed with "spawn EACCES":',
+      "✗ The build command could not be started.\n\nStarting this command:",
+    );
+    expect(app.errors()).toContain(
+      "failed with this error:\n\n    spawn EACCES\n\nCheck that",
     );
   });
 });

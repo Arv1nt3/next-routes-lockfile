@@ -1,4 +1,4 @@
-import { codeSpan, quoteBlock } from "../report/render.js";
+import { codeSpan, quoteBlock, visibly } from "../report/quoting.js";
 import { readTextIfPresent, toPosix } from "../shared/files.js";
 import type { Attempt } from "./attempt.js";
 import { failed } from "./attempt.js";
@@ -58,7 +58,7 @@ const foldersOf = (notes: string): readonly string[] => [
 // command run at the root of a monorepo without `--dir`.
 const builtOthers = (folders: readonly string[], asked: Asked): string => {
   const place = placeOf(nameOf(asked.projectDir, asked.cwd));
-  const names = folders.map((folder) => nameOf(folder, asked.cwd));
+  const names = folders.map((folder) => visibly(nameOf(folder, asked.cwd)));
   return `This command looked for the app in ${place}, and the build command built:
 
 ${quoteBlock(names.join(LINE_BREAK))}

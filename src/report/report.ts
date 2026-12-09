@@ -32,6 +32,13 @@ interface Report {
   /** What to know or do beyond the headline. */
   readonly detail: string | undefined;
   readonly diff: RouteDiff;
+  /**
+   * The details of an error, which only the output of the command shows. A
+   * summary or a comment on GitHub is read by more people than the log of a
+   * job, and an error may name what only the log should: the configuration
+   * of the app, the folders of the machine, the services it reached.
+   */
+  readonly evidence: string | undefined;
   readonly findings: readonly Finding[];
   readonly headline: string;
   /** Path of the lockfile, relative to where the command ran. */
@@ -56,6 +63,8 @@ type Topic = Pick<Subject, "command" | "lockfile">;
 /** Why a run could not compare or record routes. */
 interface Failure {
   readonly detail: string;
+  /** The details of an error, as in {@link Report}. */
+  readonly evidence?: string | undefined;
   readonly headline: string;
 }
 
@@ -121,6 +130,7 @@ const reportOf = (
   command: subject.command,
   detail: undefined,
   diff: NO_DIFF,
+  evidence: undefined,
   findings: [],
   headline,
   lockfile: subject.lockfile,
@@ -227,6 +237,7 @@ const missingReport = (subject: Subject): Report => ({
 const failureReport = (subject: Topic, failure: Failure): Report => ({
   ...reportOf(subject, "error", failure.headline),
   detail: failure.detail,
+  evidence: failure.evidence,
 });
 
 /**

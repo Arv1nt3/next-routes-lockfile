@@ -26,4 +26,4 @@ It makes one kind of network request, and only when asked: with `--comment`, or 
 
 The build runs in the same job as the report, as the same user. Code that the build runs, from a package the app depends on or from a pull request, can read what that user can read, print annotations of its own and write to the files of the job, as in any job that builds that code. What a token in the job may do is set by the permissions of the job, so give it only the ones it needs.
 
-The report, and the comment on the pull request, show the build command word for word. Pass a secret to the build in an environment variable, never as a word of the command.
+The report, and the comment on the pull request, show the build command word for word. Pass a secret to the build in an environment variable, never as a word of the command. The details of an error that next-routes-lockfile did not expect, which may name files of the machine or settings of the app, appear only in the output of the command, never in the job summary or the comment.

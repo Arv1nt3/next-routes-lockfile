@@ -69,7 +69,7 @@ describe("recordBuild failures", () => {
     expect(attempt).toStrictEqual({
       failure: {
         detail:
-          'Starting this command failed with "spawn /bin/sh ENOENT":\n\n    next build\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.',
+          "Starting this command:\n\n    next build\n\nfailed with this error:\n\n    spawn /bin/sh ENOENT\n\nCheck that its program, and the shell that runs a command line, can be started from here, then run this again.",
         headline: "The build command could not be started.",
       },
       ok: false,
@@ -140,7 +140,8 @@ describe("recordBuild defects", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: `This is a bug. Please report it at ${ISSUES_URL} with these details:\n\n    TypeError: boom\n\n        at record`,
+        detail: `This is a bug. Please report it at ${ISSUES_URL} with the details of the error:`,
+        evidence: "    TypeError: boom\n\n        at record",
         headline:
           "next-routes-lockfile could not record the routes of this build.",
       },
