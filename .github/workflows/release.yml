@@ -215,9 +215,16 @@ jobs:
           PACKED: ${{ needs.pack.outputs.integrity }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
+          # Without nullglob, a pattern that matches nothing stays in the
+          # list as it is written, and would count as one file.
+          shopt -s nullglob
           tarballs=(package/*.tgz)
-          if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+          if [ "${#tarballs[@]}" -ne 1 ]; then
             echo "::error::The artifact holds ${#tarballs[@]} files that end in .tgz, and the publish takes exactly one. Run the whole workflow again."
+            exit 1
+          fi
+          if [ ! -f "${tarballs[0]}" ]; then
+            echo "::error::${tarballs[0]} in the artifact is not a file, and the publish takes one file that ends in .tgz. Run the whole workflow again."
             exit 1
           fi
           # Written with ./ so that npm reads a file. package/name.tgz would
