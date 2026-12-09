@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { openRoutesOf, parseLockfile } from "./lockfile.js";
+import { openRoutesOf } from "./lockfile-lines.js";
+import { parseLockfile } from "./lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
 

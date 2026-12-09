@@ -6,16 +6,13 @@ import {
   missingReport,
 } from "../report/report.js";
 import { keptReport, writtenReport } from "../report/written.js";
-import {
-  openRoutesOf,
-  parseLockfile,
-  serializeLockfile,
-} from "../core/lockfile.js";
+import { parseLockfile, serializeLockfile } from "../core/lockfile.js";
 import { readLockfile, writeLockfile } from "./lockfile-access.js";
 import type { Recording } from "../build/record-build.js";
 import type { Report } from "../report/report.js";
 import type { Target } from "./target.js";
 import { hasSameLines } from "../core/lockfile-text.js";
+import { openRoutesOf } from "../core/lockfile-lines.js";
 import { unreadableReport } from "../report/unreadable.js";
 
 // Compares the routes of a build with the text of a lockfile.

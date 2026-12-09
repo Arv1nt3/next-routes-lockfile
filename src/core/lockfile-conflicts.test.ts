@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Route } from "./lockfile.js";
-import { openRoutesOf } from "./lockfile.js";
+import { openRoutesOf } from "./lockfile-lines.js";
 import { outsideMergeBases } from "./lockfile-text.js";
 
 vi.setConfig({ testTimeout: 1000 });

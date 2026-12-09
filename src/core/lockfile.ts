@@ -4,7 +4,8 @@ import type {
 } from "./lockfile-header.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { decodeRoute, encodeRoute } from "./route-encoding.js";
-import { findNul, linesOf, outsideMergeBases } from "./lockfile-text.js";
+import { findNul, linesOf } from "./lockfile-text.js";
+import { quoted } from "../shared/quoted.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -96,17 +97,6 @@ const describeRendering = (route: Route): string => {
 
 const serializeRoute = (route: Route): string =>
   `${encodeRoute(route.route)} ${describeRendering(route)}`;
-
-/**
- * Renders routes as lockfile text. Lines are sorted, so the same routes always
- * give the same bytes. `%`, white space, control characters and format
- * characters in the name of a route are percent-encoded, and
- * {@link parseLockfile} reads the name back as it was.
- * @param routes - The routes of one build, in any order.
- * @returns The lockfile text, ending in a newline.
- */
-const serializeLockfile = (routes: readonly Route[]): string =>
-  withHeader(routes.map((route) => serializeRoute(route)).toSorted());
 
 // Reads one item as text; a missing item reads as "". That covers both an
 // optional capture group that took no part in a match and an empty file.
@@ -256,29 +246,35 @@ const parseLockfile = (text: string): ParsedLockfile => {
     : { ok: false, problem };
 };
 
-// A line that cannot be read gives no route, and so leaves nothing open.
-const leavesPathsOpen = (route: Route | undefined): route is Route =>
-  route?.paths === ANY_PATHS;
-
 /**
- * Finds the routes whose number of paths a person left open with `paths=*`.
- *
- * It reads line by line and skips what it cannot read, so it also works on a
- * lockfile that as a whole cannot be read, such as one with the markers of a
- * merge conflict. A route that is open on any line of either side counts as
- * open. The merge base of a conflict does not count: both sides changed it.
- * @param text - The content of a lockfile, readable or not.
- * @returns Those routes, as their lines record them.
+ * Renders routes as lockfile text. Lines are sorted, so the same routes always
+ * give the same bytes. `%`, white space, control characters and format
+ * characters in the name of a route are percent-encoded, and
+ * {@link parseLockfile} reads the name back as it was.
+ * @param routes - The routes of one build, in any order.
+ * @returns The lockfile text, ending in a newline.
+ * @throws {RangeError} When a route would not read back as it is: a name that
+ * does not start with `/`, a mode that is none of the four, a time that is
+ * negative or not finite, a count that is not a whole number, or a route
+ * given twice.
  */
-const openRoutesOf = (text: string): readonly Route[] =>
-  outsideMergeBases(linesOf(text))
-    .map((line) => routeOfLine(line))
-    .filter((route) => leavesPathsOpen(route));
+const serializeLockfile = (routes: readonly Route[]): string => {
+  const text = withHeader(
+    routes.map((route) => serializeRoute(route)).toSorted(),
+  );
+  const read = parseLockfile(text);
+  if (!read.ok) {
+    const line = textAt(linesOf(text), read.problem.line - FIRST_LINE);
+    throw new RangeError(
+      `Cannot write the line ${quoted(line)} in a lockfile: ${read.problem.reason}.`,
+    );
+  }
+  return text;
+};
 
 export {
   ANY_PATHS,
   describeRendering,
-  openRoutesOf,
   parseLockfile,
   routeOfLine,
   serializeLockfile,
