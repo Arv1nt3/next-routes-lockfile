@@ -71,6 +71,17 @@ const versionOf = (manifest: unknown): string | undefined =>
     ? manifest["version"]
     : undefined;
 
+// A copy or a cleanup can leave the package file without the script of the
+// `next` command, or with a folder in its place, and the build would then
+// stop before it starts.
+const checkScript = async (bin: string): Promise<void> => {
+  const stats = await fs.stat(bin);
+  if (!stats.isFile()) {
+    throw new Error(`${bin} is not a file`);
+  }
+  await fs.access(bin, fs.constants.R_OK);
+};
+
 // Next.js is looked up the way the app itself would find it, so a copy that a
 // monorepo hoists to its root is found too.
 const readInstall = async (projectDir: string): Promise<NextInstall> => {
@@ -81,10 +92,8 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
   if (version === undefined) {
     throw new Error(`${manifestFile} names no version that can be read`);
   }
-  // A copy or a cleanup can leave the package file without the script of the
-  // `next` command, and the build would then stop before it starts.
   const bin = path.join(path.dirname(manifestFile), "dist", "bin", "next");
-  await fs.access(bin);
+  await checkScript(bin);
   return { bin, version };
 };
 
@@ -98,7 +107,8 @@ const readInstall = async (projectDir: string): Promise<NextInstall> => {
  * @returns The install, or undefined when the app has no Next.js.
  * @throws {Error} When its Next.js cannot be read, such as a package file
  *   that is not JSON or names no version that can be read, or a package
- *   without the script of the `next` command. The message says why.
+ *   whose script of the `next` command is missing, is not a file or cannot
+ *   be read. The message says why.
  */
 const locateNext = async (
   projectDir: string,

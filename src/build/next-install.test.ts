@@ -112,6 +112,35 @@ describe("locateNext with a Next.js left half installed", () => {
       `${path.join(packageDir, "dist", "bin", "next")}'.`,
     );
   });
+
+  it("says why when a folder stands where the script should be", async () => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    const packageDir = await installNext(projectDir, '{"version":"16.4.6"}');
+    const bin = path.join(packageDir, "dist", "bin", "next");
+    await fs.rm(bin);
+    await fs.mkdir(bin);
+
+    await expect(locateNext(projectDir)).rejects.toThrow(
+      `Cannot read the Next.js that ${projectDir} uses: ${bin} is not a file.`,
+    );
+  });
+
+  it("makes sure the script can be read, since Node.js reads it to run it", async () => {
+    expect.hasAssertions();
+
+    const projectDir = await makeTempDir();
+    const packageDir = await installNext(projectDir, '{"version":"16.4.6"}');
+    const checked = vi.spyOn(fs, "access");
+    await locateNext(projectDir);
+    const { calls } = checked.mock;
+    checked.mockRestore();
+
+    expect(calls).toStrictEqual([
+      [path.join(packageDir, "dist", "bin", "next"), fs.constants.R_OK],
+    ]);
+  });
 });
 
 // Puts a Next.js of this version into a new project and looks it up.
