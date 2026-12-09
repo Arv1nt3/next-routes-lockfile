@@ -9,18 +9,29 @@ vi.setConfig({ testTimeout: 5000 });
 const OLDEST_NODE = "22.12.0";
 
 // A released version of the package (`next-routes-lockfile@0.1.0`) or of the
-// action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone).
-const MENTION = /(?:next-routes-lockfile@v?|`@v)\d+\.\d+\.\d+/gu;
-const BEFORE_VERSION = /^.*@v?/u;
+// action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone), read
+// whole: with every number and with a suffix such as `-rc.1`, so that a
+// reference to another release never passes for this one.
+const MENTION =
+  /(?:next-routes-lockfile@v?|`@v)(?<version>\d+(?:\.\d+)*(?:[-+][\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*)?)/gu;
+
+/** What the test needs of a reference it found. */
+interface Mention {
+  readonly groups?: Readonly<Record<string, string>> | undefined;
+}
+
+const versionsIn = (text: string): string[] =>
+  Array.from(
+    text.matchAll(MENTION),
+    (mention: Mention) => mention.groups?.["version"] ?? "",
+  );
 
 const versionsNamedIn = async (file: string): Promise<string[]> => {
   const text = await fs.readFile(
     path.resolve(import.meta.dirname, "../..", file),
     "utf8",
   );
-  return (text.match(MENTION) ?? []).map((mention) =>
-    mention.replace(BEFORE_VERSION, ""),
-  );
+  return versionsIn(text);
 };
 
 describe("the version", () => {
@@ -77,6 +88,20 @@ describe("the version", () => {
     await expect(fs.readFile(readmeFile, "utf8")).resolves.toContain(
       `\n      - uses: Arv1nt3/next-routes-lockfile@v${VERSION}\n`,
     );
+  });
+});
+
+describe("a reference to a release", () => {
+  it.each([
+    ["uses: Arv1nt3/next-routes-lockfile@v0.1.0-rc.1", "0.1.0-rc.1"],
+    ["npx next-routes-lockfile@0.1.0+build.7 check", "0.1.0+build.7"],
+    ["npx next-routes-lockfile@0.1.0.1 check", "0.1.0.1"],
+    ["the moving tag `@v1`", "1"],
+    ["Run next-routes-lockfile@0.1.0.", "0.1.0"],
+  ])("in %s names %s", (text, version) => {
+    expect.hasAssertions();
+
+    expect(versionsIn(text)).toStrictEqual([version]);
   });
 });
 

@@ -11,12 +11,6 @@ interface Step {
   readonly text: string;
 }
 
-/** A workflow, and how many steps of it use an action. */
-interface Uses {
-  readonly file: string;
-  readonly steps: number;
-}
-
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const CI = ".github/workflows/ci.yml";
 const RELEASE = ".github/workflows/release.yml";
@@ -47,8 +41,9 @@ const stepAt = (lines: readonly string[], start: number): Step => {
   };
 };
 
-// The key of a step that names its action, first in the step or not.
-const USES = /^ *(?:- )?uses: (?<action>[^@\s]+)@/u;
+// The key of a step that names its action, first in the step or not, with
+// its value quoted or not.
+const USES = /^ *(?:- )?uses: *["']?(?<action>[^@\s"']+)@/u;
 const DASH = /^ *- /u;
 const DASH_WIDTH = 2;
 
@@ -82,7 +77,45 @@ const stepsUsing = (workflow: string, action: string): Step[] => {
   );
 };
 
-// Two steps that use setup-node: one names the action first, one its name.
+// A key of a step, after the dash that starts the step or not.
+const KEY = /^(?<lead> *(?:- )?)(?<key>[\w-]+):/u;
+
+// The lines that a key of a step holds: those below it that are indented
+// deeper than the key.
+const blockOf = (step: Step, key: string): string => {
+  const lines = step.text.split("\n");
+  const start = lines.findIndex(
+    (line) => KEY.exec(line)?.groups?.["key"] === key,
+  );
+  const column = KEY.exec(lines[start] ?? "")?.groups?.["lead"]?.length ?? 0;
+  const end = lines.findIndex(
+    (line, index) =>
+      index > start && line.trim() !== "" && indentOf(line) <= column,
+  );
+  return start === NOT_FOUND
+    ? ""
+    : lines
+        .slice(start + NEXT_LINE, end === NOT_FOUND ? undefined : end)
+        .join("\n");
+};
+
+const SETUP_NODE = "actions/setup-node";
+const SETUP_NODE_MENTION = /actions\/setup-node@/gu;
+
+// Every place a workflow names the action with a version, so that a step
+// written in a form the search does not know is noticed.
+const mentionsOf = (workflow: string): number =>
+  workflow.match(SETUP_NODE_MENTION)?.length ?? 0;
+
+// Left on, setup-node asks the npm that comes with Node.js for its cache
+// folder, and that npm fails here: package.json allows only the npm it names.
+// The action reads its inputs under `with`, not under `env`.
+const CACHE_OFF = /^ +package-manager-cache: (?:false|"false"|'false')$/mu;
+const leavesCacheOff = (step: Step): boolean =>
+  CACHE_OFF.test(blockOf(step, "with"));
+
+// Steps that use setup-node: one names the action first, one its name, one
+// quotes it.
 const USES_FIRST = [
   "      - uses: actions/setup-node@abc # v7",
   "        with:",
@@ -92,47 +125,91 @@ const NAME_FIRST = [
   "      - name: Set up Node.js",
   "        uses: actions/setup-node@abc # v7",
 ];
+const QUOTED = ["      - uses: 'actions/setup-node@abc'"];
 const SETUP_WORKFLOW = [
   "    steps:",
   ...USES_FIRST,
   ...NAME_FIRST,
   "      - uses: actions/checkout@abc # v7",
+  ...QUOTED,
   "      - run: npm ci",
 ].join("\n");
 const USES_FIRST_LINE = 2;
 const NAME_FIRST_LINE = 5;
+const QUOTED_LINE = 8;
 
 describe("the steps of a workflow that use an action", () => {
-  it("are found whichever key comes first in the step", () => {
+  it("are found whichever key comes first in the step, quoted or not", () => {
     expect.hasAssertions();
 
-    expect(stepsUsing(SETUP_WORKFLOW, "actions/setup-node")).toStrictEqual([
+    expect(stepsUsing(SETUP_WORKFLOW, SETUP_NODE)).toStrictEqual([
       { line: USES_FIRST_LINE, text: USES_FIRST.join("\n") },
       { line: NAME_FIRST_LINE, text: NAME_FIRST.join("\n") },
+      { line: QUOTED_LINE, text: QUOTED.join("\n") },
     ]);
   });
 });
 
-// Left on, setup-node asks the npm that comes with Node.js for its cache
-// folder, and that npm fails here: package.json allows only the npm it names.
-const CACHE_OFF = /^ +package-manager-cache: false$/mu;
+/** A setup-node step, and whether it leaves the cache off. */
+interface CacheCase {
+  readonly off: boolean;
+  readonly step: Step;
+}
+
+const FIRST_LINE = 1;
+const stepOf = (...lines: readonly string[]): Step => ({
+  line: FIRST_LINE,
+  text: ["      - uses: actions/setup-node@abc", ...lines].join("\n"),
+});
+
+describe("a setup-node step", () => {
+  it.each<CacheCase>([
+    {
+      off: true,
+      step: stepOf("        with:", "          package-manager-cache: false"),
+    },
+    {
+      off: true,
+      step: stepOf("        with:", "          package-manager-cache: 'false'"),
+    },
+    {
+      off: false,
+      step: stepOf("        with:", "          package-manager-cache: true"),
+    },
+    {
+      off: false,
+      step: stepOf("        env:", "          package-manager-cache: false"),
+    },
+    {
+      off: false,
+      step: stepOf(
+        "        with:",
+        "          node-version: 26",
+        "        env:",
+        "          package-manager-cache: false",
+      ),
+    },
+    { off: false, step: stepOf() },
+  ])("leaves the cache off: $off, in $step.text", ({ off, step }) => {
+    expect.hasAssertions();
+
+    expect(leavesCacheOff(step)).toBe(off);
+  });
+});
 
 describe("the setup-node steps of the workflows", () => {
-  it.each<Uses>([
-    { file: CI, steps: 7 },
-    { file: RELEASE, steps: 3 },
-  ])(
-    "leave the cache of the package manager off in $file",
-    async ({ file, steps }) => {
+  it.each([CI, RELEASE])(
+    "leave the cache of the package manager off in %s",
+    async (file) => {
       expect.hasAssertions();
 
-      const found = stepsUsing(await readFile(file), "actions/setup-node");
+      const workflow = await readFile(file);
+      const found = stepsUsing(workflow, SETUP_NODE);
 
-      expect(found).toHaveLength(steps);
+      expect(found).not.toHaveLength(0);
+      expect(found).toHaveLength(mentionsOf(workflow));
       expect(
-        found
-          .filter((step) => !CACHE_OFF.test(step.text))
-          .map((step) => step.line),
+        found.filter((step) => !leavesCacheOff(step)).map((step) => step.line),
       ).toStrictEqual([]);
     },
   );
