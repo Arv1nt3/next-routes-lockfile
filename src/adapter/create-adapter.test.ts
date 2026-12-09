@@ -76,14 +76,16 @@ describe("loadAdapter outside a run", () => {
 
       const run = await startRun();
       const written = vi.spyOn(fs, "writeFile").mockResolvedValue();
+      const removed = vi.spyOn(fs, "rm").mockResolvedValue();
       const adapter = await load({
         [variable]: run.environment[variable],
       });
       await adapter.onBuildComplete(run.context);
 
       expect(written).not.toHaveBeenCalled();
+      expect(removed).not.toHaveBeenCalled();
 
-      written.mockRestore();
+      vi.restoreAllMocks();
 
       await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([]);
     },

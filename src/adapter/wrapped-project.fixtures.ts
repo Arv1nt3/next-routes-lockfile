@@ -36,6 +36,7 @@ const SNAPSHOT_NAME = "snapshot.lock";
 // A place with no app and no adapter in it, so that a test finds there only
 // what it names itself.
 const NOWHERE: Place = {
+  argv: ["node", path.resolve("nowhere", "next"), "build"],
   cwd: path.resolve("nowhere"),
   loaded: [],
   self: path.resolve("nowhere", "adapter.js"),

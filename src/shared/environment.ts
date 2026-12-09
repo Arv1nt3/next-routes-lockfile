@@ -73,6 +73,16 @@ const otherBuildsFileOf = (snapshotFile: string): string =>
 const staticExportFileOf = (snapshotFile: string): string =>
   `${snapshotFile}.export`;
 
+/**
+ * Names the file that holds the option by which the build built only part
+ * of the app, such as `--debug-build-paths`. The routes of such a build are
+ * not the routes of the app.
+ * @param snapshotFile - The file the snapshot was meant for.
+ * @returns The path of the file beside it.
+ */
+const partialBuildFileOf = (snapshotFile: string): string =>
+  `${snapshotFile}.partial`;
+
 export {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
@@ -82,6 +92,7 @@ export {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   otherBuildsFileOf,
+  partialBuildFileOf,
   settingOf,
   staticExportFileOf,
 };

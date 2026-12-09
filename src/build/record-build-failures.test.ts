@@ -5,6 +5,7 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   otherBuildsFileOf,
+  partialBuildFileOf,
   staticExportFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
@@ -29,6 +30,15 @@ const buildThatEnds =
   };
 
 const failingBuild = buildThatEnds(EXIT_CODE);
+
+// A build whose adapter wrote that it was started with `option`.
+const partOfTheApp =
+  (option: string): RunBuild =>
+  async (_command, environment) => {
+    const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
+    await fs.writeFile(partialBuildFileOf(snapshotFile), option);
+    return 0;
+  };
 
 describe("recordBuild for a build that fails", () => {
   it("adds the failure that the Next.js of the app is known for", async () => {
@@ -133,6 +143,40 @@ describe("recordBuild without routes", () => {
     const { attempt } = await record(buildThatRecords(serializeLockfile([])));
 
     expect(attempt).toStrictEqual({ ok: true, value: { routes: [] } });
+  });
+});
+
+describe("recordBuild for a build of part of the app", () => {
+  it.each([
+    ["--debug-build-paths", "the other routes would read as removed"],
+    ["--experimental-app-only", "the Pages Router would read as removed"],
+    ["--experimental-build-mode compile", "--experimental-build-mode generate"],
+  ])("refuses a build started with %s", async (option, said) => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(partOfTheApp(option));
+
+    expect(attempt).toMatchObject({
+      failure: {
+        headline:
+          "The build covered only part of the app, so its routes were not recorded.",
+      },
+      ok: false,
+    });
+    expect(JSON.stringify(attempt)).toContain(said);
+  });
+
+  it("says to leave out an option that it knows nothing more about", async () => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(partOfTheApp("--a-later-option"));
+
+    expect(attempt).toMatchObject({
+      failure: {
+        detail:
+          "Next.js was started with `--a-later-option`. Leave the option out of the build command.",
+      },
+    });
   });
 });
 

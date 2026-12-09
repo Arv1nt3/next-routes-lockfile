@@ -1,10 +1,10 @@
+import { codeSpan, quoteBlock } from "../report/quoting.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildExit } from "./run-build.js";
 import type { BuildPlan } from "./plan-build.js";
 import { LIMITATIONS_URL } from "../shared/links.js";
 import { defectOf } from "../report/render.js";
 import { failed } from "./attempt.js";
-import { quoteBlock } from "../report/quoting.js";
 import { reasonOf } from "../shared/errors.js";
 
 const PARAGRAPH_BREAK = "\n\n";
@@ -68,6 +68,29 @@ const recordingBug = <Value>(details: string): Attempt<Value> => ({
   ok: false,
 });
 
+const LEAVE_IT_OUT = "Leave the option out of the build command.";
+
+// What a build that leaves part of the app out would get wrong, and how to
+// go on, by the option of `next build` that the adapter found.
+const PARTIAL_BUILDS: Readonly<Record<string, string>> = {
+  "--debug-build-paths": `It builds only the pages that the option names: the other routes would read as removed, and a lockfile written from such a build would let any change to them pass. ${LEAVE_IT_OUT}`,
+  "--experimental-app-only": `It builds only the routes of the App Router: the routes of the Pages Router would read as removed, and a lockfile written from such a build would let any change to them pass. ${LEAVE_IT_OUT}`,
+  "--experimental-build-mode compile":
+    "It compiles the app and renders no route, so every route would read as rendered on request. Run this command on a step that renders them: a whole `next build`, or `next build --experimental-build-mode generate` once the compile step has run.",
+};
+
+/**
+ * Reports a build that left part of the app out, whose routes are not those
+ * of the app.
+ * @param option - The option of `next build` that made it leave them out.
+ * @returns The failed attempt.
+ */
+const partialBuild = <Value>(option: string): Attempt<Value> =>
+  failed(
+    "The build covered only part of the app, so its routes were not recorded.",
+    `Next.js was started with ${codeSpan(option)}. ${PARTIAL_BUILDS[option] ?? LEAVE_IT_OUT}`,
+  );
+
 /**
  * Reports a static export, which has no routes that a lockfile can hold.
  * Saying so is better than a lockfile that records nothing.
@@ -79,4 +102,4 @@ const staticExport = <Value>(): Attempt<Value> =>
     STATIC_EXPORT_DETAIL,
   );
 
-export { buildFailed, notStarted, recordingBug, staticExport };
+export { buildFailed, notStarted, partialBuild, recordingBug, staticExport };

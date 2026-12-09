@@ -27,6 +27,8 @@ interface Adapter {
 
 /** Where the adapter is loaded. */
 interface Place {
+  /** The command line of the process, as `process.argv` holds it. */
+  readonly argv: readonly string[];
   /** The folder that the build runs in. */
   readonly cwd: string;
   /**
@@ -47,12 +49,15 @@ const NO_ADAPTER: object = {};
 const NEXT_CONFIG_MODULE = ["next", "dist", "server", "config.js"];
 
 // One run of the command line asks the adapter for the routes of one app.
-const recordingOf = (environment: Environment): Recording | undefined => {
+const recordingOf = (
+  environment: Environment,
+  place: Place,
+): Recording | undefined => {
   const projectDir = settingOf(environment, PROJECT_DIR_VARIABLE);
   const snapshotFile = settingOf(environment, SNAPSHOT_FILE_VARIABLE);
   return projectDir === undefined || snapshotFile === undefined
     ? undefined
-    : { projectDir, snapshotFile };
+    : { command: place.argv, projectDir, snapshotFile };
 };
 
 const isHook = (value: unknown): value is Hook => typeof value === "function";
@@ -203,7 +208,7 @@ const loadAdapter = async (
   environment: Environment,
   place: Place,
 ): Promise<Adapter> => {
-  const recording = recordingOf(environment);
+  const recording = recordingOf(environment, place);
   const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
   const inner =
     specifier === undefined ? NO_ADAPTER : await loadInner(specifier, place);

@@ -314,6 +314,8 @@ The build has to run on this machine and really build the app, with the environm
 - The build ran somewhere else, in a container or on another machine, which cannot hand its routes back.
 - The build command built another app than the one in `--dir`. The message lists the folders that were built, so that you can give the right one.
 
+The build also has to build the whole app. `next build --debug-build-paths` builds only the pages it names and `next build --experimental-app-only` only the routes of the App Router: the routes left out would read as removed, and a lockfile written from such a build would let any change to them pass. `next build --experimental-build-mode compile` renders no route. A run whose build was started with one of these options stops with exit code 2 and records nothing. A build split into two steps is checked on the second one: `npx next-routes-lockfile check -- next build --experimental-build-mode generate`, once the compile step has run. next-routes-lockfile reads these options from the command line of `next build`, so a script that leaves part of the app out in another way is not noticed. When a build command builds the app more than once, the last build counts.
+
 ### Apps that already use an adapter
 
 An adapter set with the `NEXT_ADAPTER_PATH` environment variable keeps working without any change.

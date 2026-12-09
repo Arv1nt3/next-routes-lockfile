@@ -1,6 +1,7 @@
 import {
   failureFileOf,
   otherBuildsFileOf,
+  partialBuildFileOf,
   staticExportFileOf,
 } from "../shared/environment.js";
 import type { BuildContext } from "./read-build.js";
@@ -8,17 +9,48 @@ import { classifyRoutes } from "../core/classify.js";
 import { failureOf } from "../shared/errors.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
+import { partialBuildOf } from "./build-scope.js";
 import path from "node:path";
 import { readBuild } from "./read-build.js";
 import { serializeLockfile } from "../core/lockfile.js";
 
 /** Where the command line wants the routes of which app. */
 interface Recording {
+  /**
+   * The command line of the process that builds the app, as `process.argv`
+   * holds it. The options of `next build` are in it.
+   */
+  readonly command: readonly string[];
   /** The app the command line asked about. */
   readonly projectDir: string;
   /** The file to write the routes to, as lockfile text. */
   readonly snapshotFile: string;
 }
+
+// What a build of the app ended in: its routes, a note that it is a static
+// export or built only part of the app, or why its routes could not be
+// recorded. Each is a file of its own beside the snapshot.
+const outcomeFilesOf = (snapshotFile: string): string[] => [
+  snapshotFile,
+  failureFileOf(snapshotFile),
+  partialBuildFileOf(snapshotFile),
+  staticExportFileOf(snapshotFile),
+];
+
+// A build command may build the app more than once, and the last build
+// decides: its outcome takes the place of every earlier one.
+const writeOutcome = async (
+  snapshotFile: string,
+  file: string,
+  text: string,
+): Promise<void> => {
+  await Promise.all(
+    outcomeFilesOf(snapshotFile).map(async (earlier) => {
+      await fs.rm(earlier, { force: true });
+    }),
+  );
+  await fs.writeFile(file, text);
+};
 
 // Compares real paths, so a symlink or a different spelling of the same
 // folder still counts as that folder.
@@ -35,18 +67,24 @@ const isSameDirectory = async (
 
 // A static export lists its pages as files of its own folder, and no route
 // that a lockfile can hold. Only a note says so: a snapshot without routes
-// would read as an app that has none left.
+// would read as an app that has none left. The same goes for a build of part
+// of the app, whose missing routes would read as removed.
 const writeSnapshot = async (
   context: BuildContext,
   recording: Recording,
 ): Promise<void> => {
   const { snapshotFile } = recording;
   if (context.config.output === "export") {
-    await fs.writeFile(staticExportFileOf(snapshotFile), "");
+    await writeOutcome(snapshotFile, staticExportFileOf(snapshotFile), "");
+    return;
+  }
+  const partial = partialBuildOf(recording.command);
+  if (partial !== undefined) {
+    await writeOutcome(snapshotFile, partialBuildFileOf(snapshotFile), partial);
     return;
   }
   const routes = classifyRoutes(await readBuild(context));
-  await fs.writeFile(snapshotFile, serializeLockfile(routes));
+  await writeOutcome(snapshotFile, snapshotFile, serializeLockfile(routes));
 };
 
 // A build of another app leaves its folder beside the snapshot. When the app
@@ -88,7 +126,11 @@ const recordRoutes = async (
   });
   if (failure !== undefined) {
     await failureOf(async () => {
-      await fs.writeFile(failureFileOf(snapshotFile), inspect(failure));
+      await writeOutcome(
+        snapshotFile,
+        failureFileOf(snapshotFile),
+        inspect(failure),
+      );
     });
   }
 };

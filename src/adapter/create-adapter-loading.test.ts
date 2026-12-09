@@ -108,8 +108,8 @@ describe("loadAdapter told to wrap itself", () => {
     const projectDir = await writeProject(moduleOf(UNLOADABLE));
     const self = `${projectDir}${path.sep}.${path.sep}adapter.mjs`;
     const adapter = await loadAdapter(runOf(projectDir, "./adapter.mjs"), {
+      ...NOWHERE,
       cwd: projectDir,
-      loaded: [],
       self,
     });
 

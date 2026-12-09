@@ -6,6 +6,7 @@ import {
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
+  partialBuildFileOf,
   settingOf,
   staticExportFileOf,
 } from "../shared/environment.js";
@@ -13,6 +14,7 @@ import type { BuildExit, RunBuild } from "./run-build.js";
 import {
   buildFailed,
   notStarted,
+  partialBuild,
   recordingBug,
   staticExport,
 } from "./build-failures.js";
@@ -60,24 +62,36 @@ const toRecording = (text: string): Attempt<Recording> => {
       );
 };
 
-const readRecording = async (
+// A note that the build wrote in place of its routes, if it wrote one: why
+// they could not be recorded, or that the build has none that the lockfile
+// holds.
+const noteOf = async (
   snapshotFile: string,
-  asked: Asked,
-): Promise<Attempt<Recording>> => {
+): Promise<Attempt<Recording> | undefined> => {
   const trouble = await readTextIfPresent(failureFileOf(snapshotFile));
   if (trouble !== undefined) {
     return recordingBug(trouble);
   }
-  if (
-    (await readTextIfPresent(staticExportFileOf(snapshotFile))) !== undefined
-  ) {
-    return staticExport();
+  const partial = await readTextIfPresent(partialBuildFileOf(snapshotFile));
+  if (partial !== undefined) {
+    return partialBuild(partial);
+  }
+  const exported = await readTextIfPresent(staticExportFileOf(snapshotFile));
+  return exported === undefined ? undefined : staticExport();
+};
+
+const readRecording = async (
+  snapshotFile: string,
+  asked: Asked,
+): Promise<Attempt<Recording>> => {
+  const note = await noteOf(snapshotFile);
+  if (note !== undefined) {
+    return note;
   }
   const text = await readTextIfPresent(snapshotFile);
-  if (text === undefined) {
-    return notReported(snapshotFile, asked);
-  }
-  return toRecording(text);
+  return text === undefined
+    ? notReported(snapshotFile, asked)
+    : toRecording(text);
 };
 
 // An adapter that was already set with `NEXT_ADAPTER_PATH` keeps running: the
