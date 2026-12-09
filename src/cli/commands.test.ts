@@ -225,7 +225,7 @@ describe("update of a lockfile it cannot read", () => {
     expect.hasAssertions();
 
     const target = await makeTarget();
-    const text = `﻿${NEWER_TEXT}`;
+    const text = `\u{FEFF}${NEWER_TEXT}`;
     await fs.writeFile(target.file, text, "utf16le");
     const report = await update(target, recordingOf([PRICING]));
 

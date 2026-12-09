@@ -48,9 +48,11 @@ describe(readUtf8IfPresent, () => {
     expect.hasAssertions();
 
     const file = path.join(await makeTempDir(), "note.txt");
-    await fs.writeFile(file, "﻿kept �\n");
+    await fs.writeFile(file, "\u{FEFF}kept \u{FFFD}\n");
 
-    await expect(readUtf8IfPresent(file)).resolves.toBe("﻿kept �\n");
+    await expect(readUtf8IfPresent(file)).resolves.toBe(
+      "\u{FEFF}kept \u{FFFD}\n",
+    );
   });
 
   it("refuses a byte that is not UTF-8", async () => {

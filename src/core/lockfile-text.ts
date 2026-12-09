@@ -5,7 +5,7 @@ import type { LockfileProblem } from "./lockfile-header.js";
 // there.
 // Each side of a merge conflict may come from a file that started with one,
 // so it is left out at the start of every line, not only of the first.
-const BYTE_ORDER_MARK = /^﻿/u;
+const BYTE_ORDER_MARK = /^\u{FEFF}/u;
 const NUL = "\u0000";
 const NOT_FOUND = -1;
 const FIRST_LINE = 1;
