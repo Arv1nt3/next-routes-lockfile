@@ -61,16 +61,32 @@ const QUOTE = "[\"'`]";
 // before it, or on a line of its own.
 const MEMBER_START = String.raw`(?<=(?:[{,]|^)\s*)`;
 
-const dashed = LINT_AND_TYPE_COMMENTS.map((words) => words.join("-"));
-// The tools that read these comments accept any space between the words, a
-// line break too.
-const spaced = COVERAGE_AND_MUTATION_COMMENTS.map((words) =>
-  words.join(String.raw`\s+`),
-);
-// A switch is a property of a test function, whatever that function is
-// called in the file and however long the chain before it.
-const switchedTest = String.raw`[\w$.]*\.(?:${TEST_SWITCHES})\b`;
-const indexedTest = String.raw`\[\s*${QUOTE}(?:${TEST_SWITCHES})${QUOTE}\s*\]`;
+// The comments in which a word can stand: one that runs to the end of its
+// line, or one of code or of HTML that has not ended yet.
+const LINE_COMMENT = String.raw`\/\/[^\n]*`;
+const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*`;
+const HTML_COMMENT = String.raw`<!--(?:(?!-->)[\s\S])*`;
+const HASH_COMMENT = String.raw`#[^\n]*`;
+
+const inComment = (...comments: readonly string[]): string =>
+  String.raw`(?<=${comments.join("|")})`;
+
+const directives = [
+  ...LINT_AND_TYPE_COMMENTS.map((words) => words.join("-")),
+  // The tools that read these comments accept any space between the words,
+  // a line break too.
+  ...COVERAGE_AND_MUTATION_COMMENTS.map((words) => words.join(String.raw`\s+`)),
+].join("|");
+// The tools read these words only in a comment, so the same words in a
+// sentence or a string are left alone. Looking ahead first keeps the search
+// for the start of a comment to the places where the words stand.
+const directiveIn = (...comments: readonly string[]): string =>
+  String.raw`(?=${directives})${inComment(...comments)}(?:${directives})`;
+// A switch is a member of a test function, after any chain of members, as in
+// `describe.concurrent`. A test function under another name is caught when
+// the tests run: Vitest refuses a focused test, and the reporter of this
+// repository fails a run in which a test did not run in full.
+const switchedTest = String.raw`(?<![\w$.])(?:${TEST_FUNCTIONS})(?:\.[\w$]+)*\.(?:${TEST_SWITCHES})\b`;
 // A computed member of a test function reaches any switch, also one whose
 // name is put together only when the file runs.
 const computedTest = String.raw`(?<![\w$.])(?:${TEST_FUNCTIONS})(?:\.[\w$]+)*\s*\[`;
@@ -81,9 +97,8 @@ const quotedOptionOfTest = String.raw`${MEMBER_START}${QUOTE}(?:${OPTION_SWITCHE
 const skippingCall = String.raw`\bskip(?=\s*\()`;
 const aliasedTest = String.raw`\b(?:${TEST_ALIASES})(?=\s*\()`;
 // Knip takes every word after an @ in a comment as a tag, wherever the word
-// stands: after a line comment, or after a block comment that is still open.
-const IN_COMMENT = String.raw`(?<=\/\/[^\n]*|\/\*(?:(?!\*\/)[\s\S])*)`;
-const unusedExportTag = String.raw`(?=@)${IN_COMMENT}@(?:${UNUSED_EXPORT_TAGS})\b`;
+// stands in the comment.
+const unusedExportTag = String.raw`(?=@)${inComment(LINE_COMMENT, BLOCK_COMMENT)}@(?:${UNUSED_EXPORT_TAGS})\b`;
 
 /** Patterns, and the files in which what they match switches a check off. */
 interface Scope {
@@ -96,17 +111,26 @@ const TEST_FILE =
   /^(?:(?:src|scripts)\/.+\.(?:test|fixtures)\.[cm]?ts|integration\/.+)$/u;
 // The files knip reads.
 const CODE_FILE = /\.[cm]?[jt]sx?$/u;
+// The files in which a comment starts with a hash, and that Prettier reads.
+const YAML_FILE = /\.ya?ml$/u;
 
 const SCOPES: readonly Scope[] = [
-  // The tools read these comments in any file they are given.
-  { holds: () => true, patterns: [...dashed, ...spaced] },
+  // The tools read these comments in any file they are given. Markdown takes
+  // comments of HTML, and comments of code in its blocks of code.
+  {
+    holds: () => true,
+    patterns: [directiveIn(LINE_COMMENT, BLOCK_COMMENT, HTML_COMMENT)],
+  },
+  {
+    holds: (file) => YAML_FILE.test(file),
+    patterns: [directiveIn(HASH_COMMENT)],
+  },
   // Outside the tests the same words are a key of a workflow, an option of
   // a query or a word in a sentence.
   {
     holds: (file) => TEST_FILE.test(file),
     patterns: [
       switchedTest,
-      indexedTest,
       computedTest,
       optionOfTest,
       quotedOptionOfTest,

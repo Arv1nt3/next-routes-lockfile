@@ -4,6 +4,7 @@ import {
   HARMLESS_IN_TEST_FILES,
   IN_COMMENTS_OF_CODE,
   IN_EVERY_FILE,
+  IN_OTHER_COMMENTS,
   IN_TEST_FILES,
   NOT_TESTS,
   PATHS,
@@ -73,6 +74,27 @@ describe(findSuppressions, () => {
       expect(findSuppressions(file, text)).toStrictEqual([]);
     },
   );
+});
+
+describe("findSuppressions in the comments of other kinds of files", () => {
+  it.each<Case & Placed>(IN_OTHER_COMMENTS)(
+    "finds $marker in $text in $file",
+    ({ file, marker, text }) => {
+      expect.hasAssertions();
+
+      expect(findSuppressions(file, text)).toStrictEqual([
+        { file, line: text.split("\n").length, marker },
+      ]);
+    },
+  );
+
+  it("leaves a hash alone outside a file of YAML", () => {
+    expect.hasAssertions();
+
+    const text = `# ${dashed(["prettier", "ignore"])}`;
+
+    expect(findSuppressions("README.md", text)).toStrictEqual([]);
+  });
 });
 
 describe("the files findSuppressions looks for tests in", () => {

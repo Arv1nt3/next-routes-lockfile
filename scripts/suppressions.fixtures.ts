@@ -61,9 +61,6 @@ const DOTTED: readonly (readonly string[])[] = [
   ["describe", "concurrent", ONLY],
   ["suite", SKIP],
   ["bench", ONLY],
-  // A test function under another name, and what a test is handed.
-  ["check", ONLY],
-  ["context", SKIP],
 ];
 const TESTS: readonly Case[] = DOTTED.map((words) => ({
   marker: dotted(words),
@@ -79,10 +76,6 @@ const ALIASES: readonly Case[] = [
 ].map((name) => ({ marker: name, text: `${name} ("does a thing");` }));
 
 const SWITCHES: readonly string[] = [SKIP, ONLY, TODO, FAILS];
-const INDEXED: readonly Case[] = SWITCHES.map((name) => ({
-  marker: `["${name}"]`,
-  text: `context["${name}"]("does a thing", () => {});`,
-}));
 // A test function followed by a bracket, whatever is inside the bracket.
 const COMPUTED: readonly Case[] = [
   "it",
@@ -95,6 +88,11 @@ const COMPUTED: readonly Case[] = [
   marker: `${name}[`,
   text: `${name}[how]("does a thing", run);`,
 }));
+// What a test is handed has a function that skips it.
+const CALLS: readonly Case[] = [
+  { marker: SKIP, text: `context.${SKIP}();` },
+  { marker: SKIP, text: `${SKIP} ("not on this system");` },
+];
 const OPTIONS: readonly Case[] = [...SWITCHES, RETRY].flatMap((name) => [
   { marker: name, text: `it("does a thing", { ${name}: true }, run);` },
   {
@@ -108,13 +106,25 @@ const OPTIONS: readonly Case[] = [...SWITCHES, RETRY].flatMap((name) => [
 const IN_TEST_FILES: readonly Case[] = [
   ...TESTS,
   ...ALIASES,
-  ...INDEXED,
   ...COMPUTED,
+  ...CALLS,
   ...OPTIONS,
 ];
 
 /** Every comment that switches a check off, on one line each. */
 const IN_EVERY_FILE: readonly Case[] = [...COMMENTS, ...COVERAGE_COMMENTS];
+
+const PRETTIER = dashed(["prettier", "ignore"]);
+const ESLINT = dashed(["eslint", "disable"]);
+
+/** Comments in the syntax of other kinds of files. */
+const IN_OTHER_COMMENTS: readonly (Case & Placed)[] = [
+  { file: "README.md", marker: PRETTIER, text: `<!-- ${PRETTIER} -->` },
+  { file: "docs/a.html", marker: PRETTIER, text: `<!--\n${PRETTIER} -->` },
+  { file: "src/a.tsx", marker: ESLINT, text: `{/* ${ESLINT}-next-line */}` },
+  { file: ".github/workflows/ci.yml", marker: PRETTIER, text: `# ${PRETTIER}` },
+  { file: "a.yaml", marker: PRETTIER, text: `key: 1 # ${PRETTIER}` },
+];
 
 /** Comments that keep knip from reporting an export nothing uses. */
 const IN_COMMENTS_OF_CODE: readonly Case[] = [
@@ -148,6 +158,10 @@ const HARMLESS_IN_TEST_FILES: readonly string[] = [
   `The first build is slow, ${ONLY} the first.`,
   "npm install next@beta",
   "const skipped = total - ran;",
+  `expect(result.${TODO}).toBe(1);`,
+  `expect(result["${TODO}"]).toBe(1);`,
+  `const checked = check.${ONLY};`,
+  `const note = "a ${PRETTIER} comment keeps a line as it is";`,
 ];
 
 /** Text that uses the same words as a switched-off test, outside a test. */
@@ -171,6 +185,12 @@ const HARMLESS_ELSEWHERE: readonly Placed[] = [
   { file: "README.md", text: "Thanks to @alias" },
   { file: "package.json", text: `  "${SKIP}": true,` },
   { file: "README.md", text: `https://example.com/read.${ONLY}` },
+  { file: "README.md", text: `Prettier leaves alone what ${PRETTIER} marks.` },
+  { file: "README.md", text: `## Why not ${PRETTIER}` },
+  { file: "README.md", text: `${spaced(["v8", "ignore"])} is refused.` },
+  { file: "src/a.ts", text: `const word = "${ESLINT}";` },
+  { file: "src/a.ts", text: `/* a comment */ const word = "${ESLINT}";` },
+  { file: "CONTRIBUTING.md", text: `<!-- a comment --> ${PRETTIER}` },
 ];
 
 /** The paths of files that can hold a test, and of files that cannot. */
@@ -211,6 +231,7 @@ export {
   HARMLESS_IN_TEST_FILES,
   IN_COMMENTS_OF_CODE,
   IN_EVERY_FILE,
+  IN_OTHER_COMMENTS,
   IN_TEST_FILES,
   NOT_TESTS,
   PATHS,
