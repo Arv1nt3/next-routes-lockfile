@@ -22,6 +22,7 @@ const readAdapterReport = async (distDir: string): Promise<unknown> => {
 const WRAPPED_CONFIGS = [
   { config: "object", form: "an object" },
   { config: "function", form: "a function" },
+  { config: "async", form: "an async function" },
   { config: "promise", form: "a promise" },
   {
     config: "experimental",
