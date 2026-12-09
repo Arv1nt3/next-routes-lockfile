@@ -10,7 +10,8 @@ const config: ViteUserConfig = defineConfig({
     // A focused test would leave the others out of the run, in CI or not.
     allowOnly: false,
     coverage: {
-      // Every kind of module TypeScript compiles, not only .ts files.
+      // Every kind of TypeScript module without JSX, not only .ts files. The
+      // package has no JSX.
       include: ["src/**/*.{ts,mts,cts}", "scripts/**/*.{ts,mts,cts}"],
       provider: "v8",
       thresholds: {
@@ -26,7 +27,8 @@ const config: ViteUserConfig = defineConfig({
     expect: { requireAssertions: true },
     include: ["src/**/*.test.{ts,mts,cts}", "scripts/**/*.test.{ts,mts,cts}"],
     // Vitest still picks its own reporters, such as the annotations in GitHub
-    // Actions. This one fails a run in which a test checked nothing.
+    // Actions. This one fails a run in which a test was skipped or left to
+    // do, passed because it failed, or passed only when tried again.
     reporters: [
       ...configDefaults.reporters,
       uncheckedTestsReporter(process.stderr),

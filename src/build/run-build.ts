@@ -8,7 +8,10 @@ interface BuildCommand {
   readonly cwd: string;
   /** A program, or a whole command line when `shell` is set. */
   readonly file: string;
-  /** Whether a shell runs the command, as it must for `npm run build`. */
+  /**
+   * Whether a shell runs the command, as it runs a command line of the user's
+   * own. On Windows, npm is a `.cmd` file, which only a shell can start.
+   */
   readonly shell: boolean;
   /** The command as a person would type it, for a message about it. */
   readonly text: string;

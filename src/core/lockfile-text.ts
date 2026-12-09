@@ -1,5 +1,6 @@
-// Windows editors and PowerShell start a UTF-8 file with this mark. It says
-// nothing about the content, so the file is read as if it were not there.
+// Some editors, and Windows PowerShell 5.1, start a UTF-8 file with this mark.
+// It says nothing about the content, so the file is read as if it were not
+// there.
 // Each side of a merge conflict may come from a file that started with one,
 // so it is left out at the start of every line, not only of the first.
 const BYTE_ORDER_MARK = /^﻿/u;

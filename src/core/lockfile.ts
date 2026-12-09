@@ -166,7 +166,8 @@ type LineReading =
 
 const rejected = (reason: string): LineReading => ({ ok: false, reason });
 
-// A count beyond the safe integers changes when it is read, and is then
+// A count beyond the safe integers may read as another number, as
+// 9007199254740993 reads as 9007199254740992, and a large enough one is
 // written in exponent form, which no lockfile line can hold.
 const isExactCount = (paths: PathCount | undefined): boolean =>
   typeof paths !== "number" || Number.isSafeInteger(paths);

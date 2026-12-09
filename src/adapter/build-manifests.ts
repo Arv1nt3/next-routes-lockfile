@@ -3,8 +3,10 @@ import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
 
-// Next.js writes both files into the build directory before it calls an
-// adapter, in every supported version and with both bundlers.
+// Next.js writes these files into the build directory before it calls an
+// adapter, in every supported version and with both bundlers: the
+// middleware manifest in every build, the routes manifest of the App Router
+// when the app has an `app` folder.
 const EDGE_MANIFEST: readonly string[] = ["server", "middleware-manifest.json"];
 const APP_ROUTES_MANIFEST: readonly string[] = [
   "app-path-routes-manifest.json",

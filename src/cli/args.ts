@@ -196,7 +196,8 @@ const isBlank = (word: string): boolean => word.trim() === "";
 const hasFlag = (options: readonly OptionToken[], name: string): boolean =>
   options.some((option) => option.name === name);
 
-// Asking for help or the version wins over anything else on the line.
+// Once every option on the line is one that the command knows, asking for
+// help or the version wins over the rest of it.
 const informationRequestOf = (
   options: readonly OptionToken[],
 ): Invocation | undefined => {

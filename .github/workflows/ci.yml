@@ -301,7 +301,8 @@ jobs:
   required:
     # One of the two checks that the rules of the main branch ask for, beside
     # the title of a pull request (title.yml). They name this job, so a job
-    # that is added or renamed above is covered without a change to them.
+    # that is added above needs only its name in `needs` here, and no change
+    # to the rules.
     name: Required checks
     needs: [check, windows, oldest-node, action, versions, next]
     # Also when a job above failed: a skipped check would count as passed.

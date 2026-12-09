@@ -16,7 +16,8 @@ const config: ViteUserConfig = defineConfig({
     fileParallelism: false,
     include: ["integration/**/*.test.ts"],
     // Vitest still picks its own reporters, such as the annotations in GitHub
-    // Actions. This one fails a run in which a test checked nothing.
+    // Actions. This one fails a run in which a test was skipped or left to
+    // do, passed because it failed, or passed only when tried again.
     reporters: [
       ...configDefaults.reporters,
       uncheckedTestsReporter(process.stderr),
