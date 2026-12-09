@@ -101,8 +101,10 @@ runs:
         NEXT_ROUTES_LOCKFILE_TOKEN: ${{ inputs.comment == 'true' && inputs.token || '' }}
       run: |
         arguments=(check)
+        # One word with =, so that a folder that starts with a dash is read
+        # as the folder and not as the next option.
         if [ -n "${INPUT_DIR}" ]; then
-          arguments+=(--dir "${INPUT_DIR}")
+          arguments+=("--dir=${INPUT_DIR}")
         fi
         if [ "${INPUT_COMMENT}" = "true" ]; then
           arguments+=(--comment)

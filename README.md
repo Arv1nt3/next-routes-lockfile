@@ -138,13 +138,13 @@ next-routes-lockfile <command> [options] [--] [<build command>]
 | `check`  | Builds the app and fails if its routes differ from the lockfile. |
 | `update` | Builds the app and writes its routes to the lockfile.            |
 
-| Option            | Meaning                                                                    |
-| ----------------- | -------------------------------------------------------------------------- |
-| `--dir <path>`    | The folder of the app, when it is not the current folder.                  |
-| `--json`          | Print the result as JSON.                                                  |
-| `--comment`       | In GitHub Actions, also write the result as a comment on the pull request. |
-| `-h`, `--help`    | Show the help, as plain text also with `--json`.                           |
-| `-v`, `--version` | Show the version, as plain text also with `--json`.                        |
+| Option            | Meaning                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `--dir <path>`    | The folder of the app, when it is not the current folder. A folder that starts with `-` goes after `=`: `--dir=-site`. |
+| `--json`          | Print the result as JSON.                                                                                              |
+| `--comment`       | In GitHub Actions, also write the result as a comment on the pull request.                                             |
+| `-h`, `--help`    | Show the help, as plain text also with `--json`.                                                                       |
+| `-v`, `--version` | Show the version, as plain text also with `--json`.                                                                    |
 
 | Exit code | Meaning                                                                                            |
 | --------- | -------------------------------------------------------------------------------------------------- |

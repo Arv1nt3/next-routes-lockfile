@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RunRequest } from "./args.js";
 import { acceptCommandOf } from "./accept-command.js";
+import { parseInvocation } from "./args.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 1000 });
@@ -69,7 +70,9 @@ describe(acceptCommandOf, () => {
       "npx next-routes-lockfile update --dir 'my app' -- 'cd apps/web && pnpm build'",
     );
   });
+});
 
+describe("acceptCommandOf for a folder", () => {
   it("writes the folder with forward slashes", () => {
     expect.hasAssertions();
 
@@ -78,6 +81,20 @@ describe(acceptCommandOf, () => {
     expect(acceptCommandOf(request, LINUX)).toBe(
       "npx next-routes-lockfile update --dir apps/web",
     );
+  });
+
+  it("writes a folder that starts with a dash after =, where the command line reads it", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, dir: "-site" };
+
+    expect(acceptCommandOf(request, LINUX)).toBe(
+      "npx next-routes-lockfile update --dir=-site",
+    );
+    expect(parseInvocation(["update", "--dir=-site"], "linux")).toMatchObject({
+      dir: "-site",
+      kind: "run",
+    });
   });
 });
 
