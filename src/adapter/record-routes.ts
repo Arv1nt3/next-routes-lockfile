@@ -1,4 +1,8 @@
-import { failureFileOf, otherBuildsFileOf } from "../shared/environment.js";
+import {
+  failureFileOf,
+  otherBuildsFileOf,
+  staticExportFileOf,
+} from "../shared/environment.js";
 import type { BuildContext } from "./read-build.js";
 import { classifyRoutes } from "../core/classify.js";
 import { failureOf } from "../shared/errors.js";
@@ -29,12 +33,20 @@ const isSameDirectory = async (
   return path.relative(first, second) === "";
 };
 
+// A static export lists its pages as files of its own folder, and no route
+// that a lockfile can hold. Only a note says so: a snapshot without routes
+// would read as an app that has none left.
 const writeSnapshot = async (
   context: BuildContext,
   recording: Recording,
 ): Promise<void> => {
+  const { snapshotFile } = recording;
+  if (context.config.output === "export") {
+    await fs.writeFile(staticExportFileOf(snapshotFile), "");
+    return;
+  }
   const routes = classifyRoutes(await readBuild(context));
-  await fs.writeFile(recording.snapshotFile, serializeLockfile(routes));
+  await fs.writeFile(snapshotFile, serializeLockfile(routes));
 };
 
 // A build of another app leaves its folder beside the snapshot. When the app

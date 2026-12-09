@@ -4,6 +4,7 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   otherBuildsFileOf,
+  staticExportFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
 import type { RunBuild } from "./run-build.js";
@@ -87,18 +88,33 @@ describe("recordBuild failures", () => {
     });
     expect(JSON.stringify(attempt)).toContain("withRoutesLockfile");
   });
+});
 
-  it("refuses a build without routes, as a static export has none to lock", async () => {
+describe("recordBuild without routes", () => {
+  it("refuses a static export, which has no routes to lock", async () => {
+    expect.hasAssertions();
+
+    const { attempt } = await record(async (_command, environment) => {
+      const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
+      await fs.writeFile(staticExportFileOf(snapshotFile), "");
+      return true;
+    });
+
+    expect(attempt).toStrictEqual({
+      failure: {
+        detail: `Its next.config sets \`output: "export"\`. Every route of a static export\nis static, and Next.js already fails the build when one cannot be, so no\nroute can change how it renders and there is nothing to lock. Leave this app\nout of the check.`,
+        headline: "This app is a static export, which has no routes to lock.",
+      },
+      ok: false,
+    });
+  });
+
+  it("takes a build without routes for an app that has none left", async () => {
     expect.hasAssertions();
 
     const { attempt } = await record(buildThatRecords(serializeLockfile([])));
 
-    expect(attempt).toMatchObject({
-      failure: { headline: "The build reported no routes." },
-      ok: false,
-    });
-    expect(JSON.stringify(attempt)).toContain("is not a static export");
-    expect(JSON.stringify(attempt)).toContain(ISSUES_URL);
+    expect(attempt).toStrictEqual({ ok: true, value: { routes: [] } });
   });
 });
 

@@ -63,6 +63,16 @@ const failureFileOf = (snapshotFile: string): string => `${snapshotFile}.error`;
 const otherBuildsFileOf = (snapshotFile: string): string =>
   `${snapshotFile}.others`;
 
+/**
+ * Names the file whose presence says that the app is a static export. Such a
+ * build reports no route that a lockfile can hold, unlike an app whose last
+ * route was removed, which has an empty set of routes to compare.
+ * @param snapshotFile - The file the snapshot was meant for.
+ * @returns The path of the file beside it.
+ */
+const staticExportFileOf = (snapshotFile: string): string =>
+  `${snapshotFile}.export`;
+
 export {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
@@ -73,5 +83,6 @@ export {
   failureFileOf,
   otherBuildsFileOf,
   settingOf,
+  staticExportFileOf,
 };
 export type { Environment };

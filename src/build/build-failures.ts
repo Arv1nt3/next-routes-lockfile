@@ -1,6 +1,6 @@
-import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
+import { LIMITATIONS_URL } from "../shared/links.js";
 import { defectOf } from "../report/render.js";
 import { failed } from "./attempt.js";
 import { quoteBlock } from "../report/quoting.js";
@@ -8,12 +8,10 @@ import { reasonOf } from "../shared/errors.js";
 
 const PARAGRAPH_BREAK = "\n\n";
 
-const NO_ROUTES_DETAIL = `An app with \`output: "export"\` is the usual cause. All of its routes are
-static, and Next.js already fails its build when one cannot be, so there is
-nothing to lock.
-
-If this app is not a static export, this is a bug. Please report it at
-${ISSUES_URL}`;
+const STATIC_EXPORT_DETAIL = `Its next.config sets \`output: "export"\`. Every route of a static export
+is static, and Next.js already fails the build when one cannot be, so no
+route can change how it renders and there is nothing to lock. Leave this app
+out of the check.`;
 
 /**
  * Reports a build that failed. The build printed why. What it cannot say is
@@ -62,11 +60,14 @@ const recordingBug = <Value>(details: string): Attempt<Value> => ({
 });
 
 /**
- * Reports a build that recorded no routes, which this tool cannot read.
+ * Reports a static export, which has no routes that a lockfile can hold.
  * Saying so is better than a lockfile that records nothing.
  * @returns The failed attempt.
  */
-const noRoutes = <Value>(): Attempt<Value> =>
-  failed("The build reported no routes.", NO_ROUTES_DETAIL);
+const staticExport = <Value>(): Attempt<Value> =>
+  failed(
+    "This app is a static export, which has no routes to lock.",
+    STATIC_EXPORT_DETAIL,
+  );
 
-export { buildFailed, noRoutes, notStarted, recordingBug };
+export { buildFailed, notStarted, recordingBug, staticExport };

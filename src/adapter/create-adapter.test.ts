@@ -4,6 +4,7 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   otherBuildsFileOf,
+  staticExportFileOf,
 } from "../shared/environment.js";
 import { NOWHERE, contextOf } from "./wrapped-project.fixtures.js";
 import {
@@ -213,6 +214,26 @@ describe("loadAdapter in a build of several apps", () => {
     await expect(fs.readFile(notes, "utf8")).resolves.toBe(
       `${JSON.stringify(docs)}\n${JSON.stringify(admin)}\n`,
     );
+  });
+});
+
+describe("loadAdapter for a static export", () => {
+  it("writes a note in place of routes, which an export has none of", async () => {
+    expect.hasAssertions();
+
+    const run = await startRun();
+    const adapter = await load(run.environment);
+    await adapter.onBuildComplete({
+      ...run.context,
+      config: { output: "export" },
+    });
+
+    const note = staticExportFileOf(run.snapshotFile);
+
+    await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([
+      path.basename(note),
+    ]);
+    await expect(fs.readFile(note, "utf8")).resolves.toBe("");
   });
 });
 

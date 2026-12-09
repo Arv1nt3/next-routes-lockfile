@@ -8,6 +8,7 @@ interface BuildContext {
   readonly config: {
     readonly basePath?: string | undefined;
     readonly i18n?: { readonly locales: readonly string[] } | null | undefined;
+    readonly output?: string | undefined;
   };
   /** Absolute path of the build directory. */
   readonly distDir: string;

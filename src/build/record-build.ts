@@ -7,12 +7,13 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   settingOf,
+  staticExportFileOf,
 } from "../shared/environment.js";
 import {
   buildFailed,
-  noRoutes,
   notStarted,
   recordingBug,
+  staticExport,
 } from "./build-failures.js";
 import type { Asked } from "./not-reported.js";
 import type { Attempt } from "./attempt.js";
@@ -46,16 +47,16 @@ type BuildEnd = boolean | { readonly error: unknown };
 
 const SNAPSHOT_NAME = "routes.lock";
 
+// An app may have no routes left, such as one whose last page was removed.
+// That is a set of routes like any other, and the lockfile decides whether it
+// changed.
 const toRecording = (text: string): Attempt<Recording> => {
   const parsed = parseLockfile(text);
-  if (!parsed.ok) {
-    return recordingBug(
-      `line ${String(parsed.problem.line)}: ${parsed.problem.reason}`,
-    );
-  }
-  return parsed.routes.length === 0
-    ? noRoutes()
-    : succeeded({ routes: parsed.routes });
+  return parsed.ok
+    ? succeeded({ routes: parsed.routes })
+    : recordingBug(
+        `line ${String(parsed.problem.line)}: ${parsed.problem.reason}`,
+      );
 };
 
 const readRecording = async (
@@ -65,6 +66,11 @@ const readRecording = async (
   const trouble = await readTextIfPresent(failureFileOf(snapshotFile));
   if (trouble !== undefined) {
     return recordingBug(trouble);
+  }
+  if (
+    (await readTextIfPresent(staticExportFileOf(snapshotFile))) !== undefined
+  ) {
+    return staticExport();
   }
   const text = await readTextIfPresent(snapshotFile);
   if (text === undefined) {

@@ -39,8 +39,10 @@ describe("a run that cannot tell how the routes render", () => {
 
     const run = await runCli(["update", "--dir", "fixtures/static-export"]);
 
-    expect(run.stderr).toContain("The build reported no routes.");
-    expect(run.stderr).toContain('An app with `output: "export"`');
+    expect(run.stderr).toContain(
+      "This app is a static export, which has no routes to lock.",
+    );
+    expect(run.stderr).toContain('Its next.config sets `output: "export"`.');
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);
   });
