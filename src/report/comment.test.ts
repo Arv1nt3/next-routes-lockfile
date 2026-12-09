@@ -34,7 +34,8 @@ const summaryOf = (report: Report): string =>
   summarize(report, { file: "next-routes.lock", folder: "" }, ROOMY);
 const COMMENTS = "https://api.github.com/repos/acme/shop/issues/7/comments";
 const PAGE_SIZE = 100;
-const LAST_PAGE = 10;
+const LAST_PAGE = 100;
+const TEN_PAGES = 10;
 const LAST = -1;
 // JSON has a value for "nothing" that this code never writes itself.
 const NOTHING: unknown = JSON.parse("null");
@@ -183,17 +184,37 @@ describe("commentOnPullRequest on a long pull request", () => {
     ]);
   });
 
-  it("stops looking after ten pages and writes a new comment", async () => {
+  it("looks through more than ten pages", async () => {
+    expect.hasAssertions();
+
+    const others = Array.from(
+      { length: PAGE_SIZE * TEN_PAGES },
+      () => "Looks good to me.",
+    );
+    const github = fakeGitHub([...others, OLD]);
+    await commentThrough(DRIFT_REPORT, github.call);
+
+    // The comment is the only one on the eleventh page.
+    expect(github.calls.map((call) => call.method)).toStrictEqual([
+      ...Array.from({ length: TEN_PAGES }, () => "GET"),
+      "GET",
+      "PATCH",
+    ]);
+  });
+
+  it("warns, and adds no comment, when there are too many to look through", async () => {
     expect.hasAssertions();
 
     const page = Array.from({ length: PAGE_SIZE }, () => ({ body: "", id: 0 }));
     const github = githubThatLists(page);
-    await commentThrough(DRIFT_REPORT, github.call);
+    const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
-    expect(github.calls.map((call) => call.method)).toStrictEqual([
-      ...Array.from({ length: LAST_PAGE }, () => "GET"),
-      "POST",
-    ]);
+    expect(github.calls.map((call) => call.method)).toStrictEqual(
+      Array.from({ length: LAST_PAGE }, () => "GET"),
+    );
+    expect(recorded.errors()).toBe(
+      "::warning title=next-routes-lockfile::Could not comment on the pull request. It has more than 10,000 comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.\n",
+    );
   });
 });
 

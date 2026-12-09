@@ -13,9 +13,11 @@ import { summarize } from "./markdown.js";
 
 const PAGE_SIZE = 100;
 const FIRST_PAGE = 1;
-// A thousand comments. On a pull request with more, the comment of an
-// earlier run may not be found, and the run adds a new one.
-const LAST_PAGE = 10;
+// Ten thousand comments. A pull request with more is not worth that many
+// requests, and a run that has not seen every comment cannot tell whether a
+// new one would be a second.
+const LAST_PAGE = 100;
+const TOO_MANY = `It has more than ${(PAGE_SIZE * LAST_PAGE).toLocaleString("en-US")} comments, too many to look through for the comment of an earlier run, and a new comment could repeat that one. The job summary has the report.`;
 
 const OK = 200;
 const CREATED = 201;
@@ -75,19 +77,27 @@ const markedIdOf = (comment: unknown, marker: string): number | undefined => {
     : undefined;
 };
 
-// Looks for the comment of an earlier run, one page of comments at a time.
-const findComment = async (
+// Gives one page of the comments on the pull request, as GitHub sent it.
+const commentsOn = async (
   destination: Destination,
-  marker: string,
   page: number,
-): Promise<number | undefined> => {
+): Promise<unknown> => {
   const { pull, repository, token } = destination;
   const answer = await destination.call({
     method: "GET",
     token,
     url: `${repository}/issues/${pull}/comments?per_page=${String(PAGE_SIZE)}&page=${String(page)}`,
   });
-  const comments = bodyOf(answer);
+  return bodyOf(answer);
+};
+
+// Looks for the comment of an earlier run, one page of comments at a time.
+const findComment = async (
+  destination: Destination,
+  marker: string,
+  page: number,
+): Promise<number | undefined> => {
+  const comments = await commentsOn(destination, page);
   if (!isList(comments)) {
     // Not a list of comments, so none of them is the one to write over.
     return undefined;
@@ -95,12 +105,11 @@ const findComment = async (
   const found = comments
     .map((comment) => markedIdOf(comment, marker))
     .find((id) => id !== undefined);
-  if (
-    found !== undefined ||
-    comments.length < PAGE_SIZE ||
-    page === LAST_PAGE
-  ) {
+  if (found !== undefined || comments.length < PAGE_SIZE) {
     return found;
+  }
+  if (page === LAST_PAGE) {
+    throw new Error(TOO_MANY);
   }
   const later = await findComment(destination, marker, page + FIRST_PAGE);
   return later;

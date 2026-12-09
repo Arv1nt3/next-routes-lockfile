@@ -189,6 +189,9 @@ The same check as an action, which can also write the result as a comment on the
 name: Routes
 on:
   pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   routes:
@@ -236,13 +239,13 @@ For an app in a folder of the repository, `dir` names the folder, and a build co
 
 The action does not know which package manager the project uses, so its reports print the command that accepts a change with `npx`. In a project of another package manager, run the same command through that one.
 
-The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. Only a comment written by a bot, by the owner of the repository, by a member of its organization or by a collaborator is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
+The comment shows the routes that differ as a table, and under it, folded away, the report as a prompt for a coding agent. A pull request has one comment per lockfile: every run writes over the comment of the run before, and a run whose routes match again says so there. That holds while two runs for the same pull request never overlap, which is what the `concurrency` group of the workflow above is for: a new push cancels the run before it, which could otherwise add a second comment or write the result of an older commit over that of a newer one. Only a comment written by a bot, by the owner of the repository, by a member of its organization or by a collaborator is taken for the comment of an earlier run, so nobody else can have a run write over their comment.
 
 A run that is not for a pull request, such as one for a push to `main`, has nowhere to comment. It says so in one line of its output and is not marked with a warning, so one workflow can run for pushes and for pull requests.
 
 A pull request from a fork gets a token that cannot write, so it gets no comment. The run says so in a warning, and the job summary still has the report. Do not switch the workflow to `pull_request_target` to get around that: it would build code from the fork with a token that can write.
 
-Without the action, `--comment` does the same, with the token of the job as `NEXT_ROUTES_LOCKFILE_TOKEN` in the environment of the step. The job needs the same permissions as above:
+Without the action, `--comment` does the same, with the token of the job as `NEXT_ROUTES_LOCKFILE_TOKEN` in the environment of the step. The workflow needs the same permissions and `concurrency` group as above:
 
 ```yaml
 - run: npx next-routes-lockfile check --comment
