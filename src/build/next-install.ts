@@ -61,13 +61,14 @@ const FULL_STOP_AT_END = /\.$/u;
 
 // A version that is empty or damaged would be compared as if it were older
 // than any release, and the person told to upgrade a Next.js that needs
-// installing again.
-const versionOf = (manifest: unknown): string | undefined => {
-  const version = isRecord(manifest) ? manifest["version"] : undefined;
-  return typeof version === "string" && VERSION.test(version)
-    ? version
+// installing again. Node.js has resolved the file already, and it refuses
+// one that does not hold an object, so only the field can be wrong here.
+const versionOf = (manifest: unknown): string | undefined =>
+  isRecord(manifest) &&
+  typeof manifest["version"] === "string" &&
+  VERSION.test(manifest["version"])
+    ? manifest["version"]
     : undefined;
-};
 
 // Next.js is looked up the way the app itself would find it, so a copy that a
 // monorepo hoists to its root is found too.
