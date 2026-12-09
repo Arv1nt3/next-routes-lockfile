@@ -2,6 +2,7 @@ import type {
   BuildResult,
   FunctionOutput,
   PrerenderOutput,
+  StaticFileOutput,
 } from "./build-result.js";
 import type { RouteTests, Router } from "./route-names.js";
 import {
@@ -102,6 +103,45 @@ const pagesRouterRoutes = (
   );
 };
 
+// The router whose folder below the `server` folder of the build holds a
+// file; none for a file outside it, such as an asset.
+const routerOfFile = (
+  file: StaticFileOutput,
+  build: BuildResult,
+): Router | undefined => {
+  const serverDir = path.join(build.distDir, "server") + path.sep;
+  if (!file.filePath.startsWith(serverDir)) {
+    return undefined;
+  }
+  const pagesRouterDir = path.join(serverDir, "pages") + path.sep;
+  return file.filePath.startsWith(pagesRouterDir) ? "pages" : "app";
+};
+
+// Next.js before 16.5 hands a path of an App Router route with dynamic
+// segments to an adapter as a plain file when the path is named like a
+// metadata file: `/downloads/icon.png` of `/downloads/[file]`. The prerender
+// manifest says which route the path belongs to. A file that is a path of
+// its own route stays a route, and so does a metadata file that lies in a
+// dynamic segment itself: it is prerendered once, with a dash for each value.
+const ownerOfFile = (
+  file: StaticFileOutput,
+  build: BuildResult,
+): string | undefined => {
+  const owner = build.pathOwners[file.id];
+  const isPathOfAnother =
+    owner !== undefined &&
+    withPlaceholders(owner) !== file.id &&
+    routerOfFile(file, build) === "app";
+  return isPathOfAnother ? owner : undefined;
+};
+
+// Such a file is a path of its route, as a prerender of that route would be.
+const ownedPaths = (build: BuildResult): PrerenderOutput[] =>
+  build.outputs.staticFiles.flatMap((file) => {
+    const owner = ownerOfFile(file, build);
+    return owner === undefined ? [] : [{ id: file.id, parentOutputId: owner }];
+  });
+
 // A page without server-side data in the Pages Router has no function and no
 // prerender: it is only an HTML file among the static files. The same goes for
 // some static metadata routes of the App Router, such as `/sitemap.xml`.
@@ -113,15 +153,12 @@ const routesOfStaticFiles = (
   build: BuildResult,
   tests: RouteTests,
 ): Map<string, Router> => {
-  const serverDir = path.join(build.distDir, "server") + path.sep;
-  const pagesRouterDir = path.join(serverDir, "pages") + path.sep;
   const served = build.outputs.staticFiles
-    .filter((file) => file.filePath.startsWith(serverDir))
-    .map((file): Served =>
-      file.filePath.startsWith(pagesRouterDir)
-        ? [file.id, "pages"]
-        : [file.id, "app"],
-    )
+    .filter((file) => ownerOfFile(file, build) === undefined)
+    .flatMap((file): Served[] => {
+      const router = routerOfFile(file, build);
+      return router === undefined ? [] : [[file.id, router]];
+    })
     .filter(([name, router]) => tests[router](name))
     .map(([name, router]): Served => [
       router === "pages" ? withoutLocale(name, build.locales) : name,
@@ -141,6 +178,13 @@ const routesOfStaticFiles = (
 // table of Next.js marks a route with dynamic segments as partly prerendered.
 //
 // The payloads of a prerender are those of the router of its function.
+//
+// A route of its own may be named like the payload of a path, as
+// `/posts/one.rsc` is beside `/posts/one`, and the build still lists the
+// payload under the route of the path. The prerender manifest tells the two
+// apart: it names the payload of each path, and the route of each path. A
+// value may name a path like that payload, as `one.rsc` does for
+// `/posts/[slug]`, and that path belongs to the route.
 const prerendersByRoute = (
   build: BuildResult,
   routeOfPage: (id: string) => string,
@@ -151,16 +195,23 @@ const prerendersByRoute = (
     [...build.outputs.appPages, ...build.outputs.appRoutes].map(({ id }) => id),
   );
   const emptyShells = new Set(build.emptyShells);
-  const prerenders = build.outputs.prerenders.filter(
-    ({ id, parentOutputId }) =>
-      tests[appFunctions.has(parentOutputId) ? "app" : "pages"](id) &&
-      !emptyShells.has(id),
-  );
-  return Map.groupBy(prerenders, ({ id, parentOutputId }) =>
+  const dataRoutes = new Set(build.dataRoutes);
+  const routeOf = ({ id, parentOutputId }: PrerenderOutput): string =>
     id === parentOutputId && appRoutes.has(id)
       ? id
-      : routeOfPage(parentOutputId),
+      : routeOfPage(parentOutputId);
+  const isPayload = (prerender: PrerenderOutput): boolean =>
+    dataRoutes.has(prerender.id) &&
+    build.pathOwners[prerender.id] !== routeOf(prerender);
+  const prerenders = [...build.outputs.prerenders, ...ownedPaths(build)].filter(
+    (prerender) =>
+      tests[appFunctions.has(prerender.parentOutputId) ? "app" : "pages"](
+        prerender.id,
+      ) &&
+      !emptyShells.has(prerender.id) &&
+      !isPayload(prerender),
   );
+  return Map.groupBy(prerenders, routeOf);
 };
 
 // The route handlers that a function serves. The routes manifest of the build

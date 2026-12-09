@@ -13,23 +13,48 @@ interface Case {
 
 const THIRTY_SECONDS = 30;
 const ONE_HOUR = 3600;
+const NULL_VALUE: unknown = JSON.parse("null");
 // As Next.js writes it: the rendered paths under `routes`, the shells of the
 // routes with dynamic segments under `dynamicRoutes`.
 const MANIFEST = {
   dynamicRoutes: { "/blog/[slug]": { fallback: false } },
   routes: {
-    "/about": { initialRevalidateSeconds: THIRTY_SECONDS },
-    "/blog/a": { initialRevalidateSeconds: false },
-    "/robots.txt": { initialRevalidateSeconds: false },
+    "/about": {
+      dataRoute: "/about.rsc",
+      initialRevalidateSeconds: THIRTY_SECONDS,
+      srcRoute: "/about",
+    },
+    "/blog/a": {
+      dataRoute: "/blog/a.rsc",
+      initialRevalidateSeconds: false,
+      srcRoute: "/blog/[slug]",
+    },
+    "/robots.txt": {
+      dataRoute: NULL_VALUE,
+      initialRevalidateSeconds: false,
+      srcRoute: "/robots.txt",
+    },
     "/sitemap.xml": { initialRevalidateSeconds: ONE_HOUR },
   },
   version: 4,
 };
 const PRERENDERED = {
+  dataRoutes: ["/about.rsc", "/blog/a.rsc"],
+  owners: {
+    "/about": "/about",
+    "/blog/a": "/blog/[slug]",
+    "/robots.txt": "/robots.txt",
+  },
   paths: ["/about", "/blog/a", "/robots.txt", "/sitemap.xml"],
   revalidateTimes: { "/about": THIRTY_SECONDS, "/sitemap.xml": ONE_HOUR },
 };
-const NOTHING = { paths: [], revalidateTimes: {} };
+const NOTHING = { dataRoutes: [], owners: {}, paths: [], revalidateTimes: {} };
+const WITHOUT_ROUTE_NAMES = {
+  routes: {
+    "/a": { dataRoute: "a.rsc", srcRoute: 1 },
+    "/b": { dataRoute: ["/b.rsc"], srcRoute: NULL_VALUE },
+  },
+};
 
 const writeManifest = async (text: string): Promise<string> => {
   const distDir = await makeTempDir();
@@ -62,6 +87,15 @@ describe(prerenderedOf, () => {
 
     expect(prerenderedOf(manifest)).toStrictEqual(NOTHING);
   });
+
+  it("leaves out a route or a payload that is not named like a path", () => {
+    expect.hasAssertions();
+
+    expect(prerenderedOf(WITHOUT_ROUTE_NAMES)).toStrictEqual({
+      ...NOTHING,
+      paths: ["/a", "/b"],
+    });
+  });
 });
 
 describe("prerenderedOf with times it cannot take", () => {
@@ -86,8 +120,8 @@ describe("prerenderedOf with times it cannot take", () => {
     expect.hasAssertions();
 
     expect(prerenderedOf(manifest)).toStrictEqual({
+      ...NOTHING,
       paths: ["/a"],
-      revalidateTimes: {},
     });
   });
 
@@ -96,7 +130,11 @@ describe("prerenderedOf with times it cannot take", () => {
 
     expect(
       prerenderedOf({ routes: { "/a": { initialRevalidateSeconds: 0 } } }),
-    ).toStrictEqual({ paths: ["/a"], revalidateTimes: { "/a": 0 } });
+    ).toStrictEqual({
+      ...NOTHING,
+      paths: ["/a"],
+      revalidateTimes: { "/a": 0 },
+    });
   });
 });
 

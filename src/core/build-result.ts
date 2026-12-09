@@ -72,6 +72,12 @@ type RevalidateTimes = Readonly<Record<string, number>>;
  */
 type EdgeRoutes = Readonly<Record<string, string>>;
 
+/**
+ * The route that each path rendered at build time belongs to, by path: the
+ * path itself, or a route with dynamic segments whose value it is.
+ */
+type PathOwners = Readonly<Record<string, string>>;
+
 /** One `next build`, as far as classification needs it. */
 interface BuildResult {
   /**
@@ -83,6 +89,13 @@ interface BuildResult {
   readonly appRouterRoutes: readonly string[];
   /** The `basePath` of the config; empty without one. */
   readonly basePath: string;
+  /**
+   * The payloads that the client router fetches for the paths rendered at
+   * build time, from the prerender manifest of the build. A route of its own
+   * may be named like one, as `/posts/one.rsc` is beside `/posts/one`, and
+   * the build then lists the payload under the route of the path.
+   */
+  readonly dataRoutes: readonly string[];
   /** Absolute path of the build directory: `.next`, or the configured `distDir`. */
   readonly distDir: string;
   /**
@@ -108,6 +121,13 @@ interface BuildResult {
   readonly locales: readonly string[];
   readonly outputs: BuildOutputs;
   /**
+   * From the prerender manifest of the build. Next.js before 16.5 hands a
+   * rendered path named like a metadata file, such as `/downloads/icon.png`
+   * of `/downloads/[file]`, to an adapter as a plain file of its own; only
+   * this says which route it belongs to.
+   */
+  readonly pathOwners: PathOwners;
+  /**
    * Every path that Next.js rendered at build time, from the prerender
    * manifest of the build. A value may make a path look like a payload or
    * like a route with dynamic segments, as `one.rsc` makes
@@ -128,6 +148,7 @@ export type {
   BuildResult,
   EdgeRoutes,
   FunctionOutput,
+  PathOwners,
   PrerenderFallback,
   PrerenderOutput,
   RevalidateTimes,

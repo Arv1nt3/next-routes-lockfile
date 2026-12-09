@@ -46,7 +46,11 @@ const writeBuildDirectory = async (): Promise<string> => {
     writeJson(
       {
         routes: {
-          "/about": { initialRevalidateSeconds: false },
+          "/about": {
+            dataRoute: "/about.rsc",
+            initialRevalidateSeconds: false,
+            srcRoute: "/about",
+          },
           "/feed.xml": { initialRevalidateSeconds: ONE_HOUR },
         },
       },
@@ -88,12 +92,14 @@ describe(readBuild, () => {
     await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
       appRouterRoutes: ["/", "/sitemap.xml"],
       basePath: "/docs",
+      dataRoutes: ["/about.rsc"],
       distDir,
       edgeRoutes: { "pages/shop/index": "/shop" },
       emptyShells: ["/account"],
       handlerRoutes: ["/sitemap.xml"],
       locales: ["en", "fr"],
       outputs,
+      pathOwners: { "/about": "/about" },
       renderedPaths: ["/about", "/feed.xml"],
       revalidateTimes: { "/feed.xml": ONE_HOUR },
     });
@@ -115,12 +121,14 @@ describe("readBuild of a plain build", () => {
     await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
       appRouterRoutes: [],
       basePath: "",
+      dataRoutes: [],
       distDir,
       edgeRoutes: {},
       emptyShells: [],
       handlerRoutes: [],
       locales: [],
       outputs: NO_OUTPUTS,
+      pathOwners: {},
       renderedPaths: [],
       revalidateTimes: {},
     });

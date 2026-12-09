@@ -1,5 +1,5 @@
+import type { PathOwners, RevalidateTimes } from "../core/build-result.js";
 import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
-import type { RevalidateTimes } from "../core/build-result.js";
 import path from "node:path";
 import { readTextIfPresent } from "../shared/files.js";
 
@@ -9,13 +9,22 @@ const MANIFEST_FILE = "prerender-manifest.json";
 
 /** What the prerender manifest of a build says. */
 interface Prerendered {
+  /** The payloads that the client router fetches for the rendered paths. */
+  readonly dataRoutes: readonly string[];
+  /** The route each rendered path belongs to, by path. */
+  readonly owners: PathOwners;
   /** Every path rendered at build time. */
   readonly paths: readonly string[];
   /** The seconds between revalidations, by path. */
   readonly revalidateTimes: RevalidateTimes;
 }
 
-const NOTHING_PRERENDERED: Prerendered = { paths: [], revalidateTimes: {} };
+const NOTHING_PRERENDERED: Prerendered = {
+  dataRoutes: [],
+  owners: {},
+  paths: [],
+  revalidateTimes: {},
+};
 
 // The manifest holds a number of seconds for a route that revalidates and
 // `false` for one that never does. A time below zero, or one so large that it
@@ -46,15 +55,37 @@ const timeOf = ([route, entry]: Entry): readonly (readonly [
   return seconds === undefined ? [] : [[route, seconds]];
 };
 
+// A field of an entry that names a route or a path, if it does.
+const routeFieldOf = (entry: unknown, field: string): string | undefined => {
+  const value = isRecord(entry) ? entry[field] : undefined;
+  return isRouteName(value) ? value : undefined;
+};
+
+// The route a path was rendered for: the route itself, or the route with
+// dynamic segments whose value it is.
+const ownerOf = ([route, entry]: Entry): readonly (readonly [
+  string,
+  string,
+])[] => {
+  const owner = routeFieldOf(entry, "srcRoute");
+  return owner === undefined ? [] : [[route, owner]];
+};
+
+const dataRouteOf = ([, entry]: Entry): readonly string[] => {
+  const dataRoute = routeFieldOf(entry, "dataRoute");
+  return dataRoute === undefined ? [] : [dataRoute];
+};
+
 /**
- * Picks the rendered paths and their revalidation times out of a prerender
- * manifest. The manifest is written by Next.js, not by this package, so
- * nothing in it is taken for granted: whatever does not look as expected is
- * left out, such as a list where a mapping of paths belongs, or a name that is
- * not a path. Its `routes` hold the paths; the shells of routes with dynamic
- * segments are elsewhere in it.
+ * Picks the rendered paths out of a prerender manifest, with their
+ * revalidation times, the route each belongs to and the payloads of each. The
+ * manifest is written by Next.js, not by this package, so nothing in it is
+ * taken for granted: whatever does not look as expected is left out, such as
+ * a list where a mapping of paths belongs, or a name that is not a path. Its
+ * `routes` hold the paths; the shells of routes with dynamic segments are
+ * elsewhere in it.
  * @param manifest - The parsed `prerender-manifest.json` of a build.
- * @returns The paths, and the seconds between revalidations by path.
+ * @returns What the manifest says of the paths rendered at build time.
  */
 const prerenderedOf = (manifest: unknown): Prerendered => {
   const routes = isRecord(manifest) ? manifest["routes"] : undefined;
@@ -65,6 +96,10 @@ const prerenderedOf = (manifest: unknown): Prerendered => {
     isPathEntry(entry),
   );
   return {
+    dataRoutes: entries.flatMap((entry: Entry) => dataRouteOf(entry)),
+    owners: Object.fromEntries(
+      entries.flatMap((entry: Entry) => ownerOf(entry)),
+    ),
     paths: entries.map((entry: Entry) => nameOf(entry)),
     revalidateTimes: Object.fromEntries(
       entries.flatMap((entry: Entry) => timeOf(entry)),

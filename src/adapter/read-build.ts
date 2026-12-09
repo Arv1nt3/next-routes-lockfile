@@ -35,12 +35,14 @@ const readBuild = async (context: BuildContext): Promise<BuildResult> => {
   return {
     appRouterRoutes: appRoutes.routes,
     basePath: config.basePath ?? "",
+    dataRoutes: prerendered.dataRoutes,
     distDir,
     edgeRoutes,
     emptyShells,
     handlerRoutes: appRoutes.handlers,
     locales: config.i18n?.locales ?? [],
     outputs,
+    pathOwners: prerendered.owners,
     renderedPaths: prerendered.paths,
     revalidateTimes: prerendered.revalidateTimes,
   };

@@ -34,12 +34,14 @@ const buildOf = (
 ): BuildResult => ({
   appRouterRoutes: [],
   basePath,
+  dataRoutes: [],
   distDir: DIST_DIR,
   edgeRoutes: {},
   emptyShells: [],
   handlerRoutes: [],
   locales,
   outputs: { ...NO_OUTPUTS, ...outputs },
+  pathOwners: {},
   renderedPaths: [],
   revalidateTimes: {},
 });
@@ -49,9 +51,11 @@ type Facts = Partial<
   Pick<
     BuildResult,
     | "appRouterRoutes"
+    | "dataRoutes"
     | "edgeRoutes"
     | "emptyShells"
     | "handlerRoutes"
+    | "pathOwners"
     | "renderedPaths"
     | "revalidateTimes"
   >
