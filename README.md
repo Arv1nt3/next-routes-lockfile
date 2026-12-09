@@ -51,7 +51,7 @@ One line per route, sorted, with nothing in it that differs from one build to th
 
 The file is UTF-8 text and holds only what `update` writes: the first line, then one line per route. A comment below the first line is refused, because `update` writes every line from the build and would drop the comment without a word. A file in another encoding, such as UTF-16, is never written over: `check` and `update` stop and ask you to save it as UTF-8.
 
-When two branches change the file and Git cannot merge it, run `update` on the merged code. It writes the file again from the build, and keeps every `paths=*` that it can still read on either side of the conflict.
+When two branches change the file and Git cannot merge it, run `update` on the merged code. It writes the file again from the build, and keeps every `paths=*` that it can still read on either side of the conflict. A `paths=*` that only the merge base still has, between the `|||||||` and `=======` lines that Git writes with `merge.conflictStyle` set to `diff3`, is not kept: both branches took it out.
 
 The first line names the format of the file. A lockfile in a newer format than the installed version knows is never written over: `check` and `update` stop and ask you to upgrade the package.
 

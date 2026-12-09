@@ -6,11 +6,11 @@ import {
   PRICING,
 } from "./report.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
+import { keptReport, writtenReport } from "./written.js";
 import type { ParsedLockfile } from "../core/lockfile.js";
 import type { RouteDiff } from "../core/diff.js";
 import { SUBJECT } from "../build/project.fixtures.js";
 import { exitCodeOf } from "./report.js";
-import { writtenReport } from "./written.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -32,16 +32,29 @@ describe(writtenReport, () => {
     expect(exitCodeOf(report)).toBe(0);
   });
 
-  it("says that a lockfile was already up to date", () => {
+  it("says that a lockfile was written again with no route changed", () => {
     expect.hasAssertions();
 
     const before: ParsedLockfile = { ok: true, routes: [PRICING] };
 
     expect(writtenReport(SUBJECT, [PRICING], before)).toMatchObject({
       diff: NO_DIFF,
-      headline: "next-routes.lock is already up to date (1 route).",
+      headline:
+        "Wrote next-routes.lock again in the form that update writes (1 route), with no route changed. Commit it.",
       status: "ok",
     });
+  });
+
+  it("says that a lockfile left alone was already up to date", () => {
+    expect.hasAssertions();
+
+    const report = keptReport(SUBJECT, [PRICING, LEGACY]);
+
+    expect(report).toMatchObject({
+      headline: "next-routes.lock is already up to date (2 routes).",
+      status: "ok",
+    });
+    expect(exitCodeOf(report)).toBe(0);
   });
 
   it("says what changed in a lockfile that was updated", () => {

@@ -1,6 +1,8 @@
+import { failureOf } from "./errors.js";
 import fs from "node:fs/promises";
 import { isRecord } from "./guards.js";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 // The code Node.js gives an error about a path that leads to nothing.
 const NOT_FOUND = "ENOENT";
@@ -21,6 +23,34 @@ const readTextIfPresent = async (file: string): Promise<string | undefined> => {
     if (isRecord(error) && error["code"] === NOT_FOUND) {
       return undefined;
     }
+    throw error;
+  }
+};
+
+/**
+ * Writes a file in one step. The text goes to a new file beside it, which then
+ * takes its place, so a write that fails or is cut off, as on a full disk,
+ * leaves the file as it was rather than half written.
+ *
+ * The file gets the permissions of a new file. Git keeps no permission of a
+ * text file but the executable bit, which a lockfile never has.
+ * @param file - Path of the file.
+ * @param text - Its new content.
+ */
+const writeFileAtomically = async (
+  file: string,
+  text: string,
+): Promise<void> => {
+  // A name that nothing else uses, in the same folder: a rename replaces a
+  // file in one step only within one file system.
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temporary, text);
+    await fs.rename(temporary, file);
+  } catch (error) {
+    await failureOf(async () => {
+      await fs.rm(temporary);
+    });
     throw error;
   }
 };
@@ -47,4 +77,4 @@ const isDirectory = async (candidate: string): Promise<boolean> => {
  */
 const toPosix = (file: string): string => file.split(path.sep).join("/");
 
-export { isDirectory, readTextIfPresent, toPosix };
+export { isDirectory, readTextIfPresent, toPosix, writeFileAtomically };

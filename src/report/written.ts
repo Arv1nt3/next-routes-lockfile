@@ -21,12 +21,28 @@ const comparedReport = (
   diff: RouteDiff,
 ): Report => {
   const changes = countDifferences(diff);
+  // With no change, the file was written only because its lines differed
+  // from what `update` writes, as with routes in another order.
   const headline =
     changes === 0
-      ? `${subject.lockfile} is already up to date (${routes}).`
+      ? `Wrote ${subject.lockfile} again in the form that update writes (${routes}), with no route changed. Commit it.`
       : `Updated ${subject.lockfile} with ${countOf(changes, "change")}. Commit it.`;
   return { ...reportOf(subject, "ok", headline), diff };
 };
+
+/**
+ * Reports a lockfile that was left as it was, because it already held the
+ * lines that `update` would write.
+ * @param subject - What the run is about.
+ * @param routes - The routes of the build.
+ * @returns The report.
+ */
+const keptReport = (subject: Subject, routes: readonly Route[]): Report =>
+  reportOf(
+    subject,
+    "ok",
+    `${subject.lockfile} is already up to date (${countOf(routes.length, "route")}).`,
+  );
 
 /**
  * Reports a lockfile that was written.
@@ -53,4 +69,4 @@ const writtenReport = (
   );
 };
 
-export { writtenReport };
+export { keptReport, writtenReport };

@@ -16,6 +16,9 @@ const LINE_BREAK = /\r\n|\r|\n/u;
 // The last field of a lockfile line never ends in one, since a route is
 // written with its white space encoded.
 const TRAILING_BLANKS = /[ \t]+$/u;
+// The markers around the merge base of a conflict, as Git writes them.
+const MERGE_BASE_START = "|||||||";
+const MERGE_BASE_END = "=======";
 
 /**
  * Tells whether text that was read as UTF-8 came from a UTF-8 file.
@@ -39,4 +42,37 @@ const linesOf = (text: string): string[] =>
       line.replace(BYTE_ORDER_MARK, "").replace(TRAILING_BLANKS, ""),
     );
 
-export { isUtf8Text, linesOf };
+/**
+ * Tells whether two texts give the same lines, so that what an editor or Git
+ * changes without anyone seeing it, such as CRLF line endings, does not count.
+ * @param text - The content of a file.
+ * @param other - Another content.
+ * @returns True when an editor would show the same lines.
+ */
+const hasSameLines = (text: string, other: string): boolean =>
+  linesOf(text).join("\n") === linesOf(other).join("\n");
+
+/**
+ * Leaves out the merge base of each conflict. With `merge.conflictStyle` set
+ * to `diff3` or `zdiff3`, Git writes the lines as they were before both
+ * changes between a `|||||||` and a `=======` line. Neither side kept them.
+ * @param lines - The lines of a file.
+ * @returns The lines of both sides of every conflict, and all the others.
+ */
+const outsideMergeBases = (lines: readonly string[]): string[] => {
+  const kept: string[] = [];
+  let inBase = false;
+  for (const line of lines) {
+    if (line.startsWith(MERGE_BASE_START)) {
+      inBase = true;
+    } else if (line.startsWith(MERGE_BASE_END)) {
+      inBase = false;
+    }
+    if (!inBase) {
+      kept.push(line);
+    }
+  }
+  return kept;
+};
+
+export { hasSameLines, isUtf8Text, linesOf, outsideMergeBases };

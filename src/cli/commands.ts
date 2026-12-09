@@ -8,19 +8,19 @@ import {
   unreadableReport,
 } from "../report/report.js";
 import { failed, succeeded } from "../build/attempt.js";
+import { keptReport, writtenReport } from "../report/written.js";
 import {
   openRoutesOf,
   parseLockfile,
   serializeLockfile,
 } from "../core/lockfile.js";
+import { readTextIfPresent, writeFileAtomically } from "../shared/files.js";
 import type { Attempt } from "../build/attempt.js";
 import type { Recording } from "../build/record-build.js";
 import type { Report } from "../report/report.js";
 import type { Target } from "./target.js";
-import fs from "node:fs/promises";
+import { hasSameLines } from "../core/lockfile-text.js";
 import { messageOf } from "../shared/errors.js";
-import { readTextIfPresent } from "../shared/files.js";
-import { writtenReport } from "../report/written.js";
 
 const ACCESS_DETAIL =
   "Check that it is a file that this command may read and write, then run this again.";
@@ -48,7 +48,7 @@ const write = async (
   before: ParsedLockfile | undefined,
 ): Promise<Report> => {
   try {
-    await fs.writeFile(target.file, serializeLockfile(routes));
+    await writeFileAtomically(target.file, serializeLockfile(routes));
   } catch (error) {
     return failureReport(target.subject, {
       detail: ACCESS_DETAIL,
@@ -112,7 +112,13 @@ const update = async (
     read.value === undefined
       ? recording.routes
       : keepOpenPaths(openRoutesOf(read.value), recording.routes);
-  return write(target, routes, before);
+  // A file that already holds these lines is left alone. Git may have
+  // checked it out with CRLF line endings, and writing it again would
+  // change it on every run with nothing to commit.
+  return read.value !== undefined &&
+    hasSameLines(read.value, serializeLockfile(routes))
+    ? keptReport(target.subject, routes)
+    : write(target, routes, before);
 };
 
 export { check, update };

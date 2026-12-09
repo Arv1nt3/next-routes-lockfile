@@ -4,7 +4,7 @@ import type {
 } from "./lockfile-header.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { decodeRoute, encodeRoute } from "./route-encoding.js";
-import { isUtf8Text, linesOf } from "./lockfile-text.js";
+import { isUtf8Text, linesOf, outsideMergeBases } from "./lockfile-text.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -264,12 +264,13 @@ const leavesPathsOpen = (route: Route | undefined): route is Route =>
  *
  * It reads line by line and skips what it cannot read, so it also works on a
  * lockfile that as a whole cannot be read, such as one with the markers of a
- * merge conflict. A route that is open on any line counts as open.
+ * merge conflict. A route that is open on any line of either side counts as
+ * open. The merge base of a conflict does not count: both sides changed it.
  * @param text - The content of a lockfile, readable or not.
  * @returns Those routes, as their lines record them.
  */
 const openRoutesOf = (text: string): readonly Route[] =>
-  linesOf(text)
+  outsideMergeBases(linesOf(text))
     .map((line) => routeOfLine(line))
     .filter((route) => leavesPathsOpen(route));
 

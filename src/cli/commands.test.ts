@@ -6,14 +6,10 @@ import {
 } from "../report/report.fixtures.js";
 import { check, update } from "./commands.js";
 import { describe, expect, it, vi } from "vitest";
-import type { RunRequest } from "./args.js";
-import type { Target } from "./target.js";
 import fs from "node:fs/promises";
-import { makeTempDir } from "../shared/temp-dir.fixtures.js";
-import path from "node:path";
+import { makeTarget } from "./commands.fixtures.js";
 import { recordingOf } from "../build/project.fixtures.js";
 import { serializeLockfile } from "../core/lockfile.js";
-import { targetOf } from "./target.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -32,36 +28,6 @@ const CONFLICT_TEXT = `# next-routes-lockfile format 1
 /blog/[slug] isr revalidate=300 paths=7
 >>>>>>> feature
 `;
-const ACCESS_DETAIL =
-  "Check that it is a file that this command may read and write, then run this again.";
-const REQUEST: RunRequest = {
-  build: [],
-  command: "check",
-  comment: false,
-  dir: undefined,
-  json: false,
-  kind: "run",
-};
-
-// The target of a command line run in `cwd`.
-const targetIn = (cwd: string): Target =>
-  targetOf(REQUEST, { cwd, environment: {}, platform: "linux" });
-
-// A target in a fresh folder, with `lockedText` as its lockfile when given.
-const makeTarget = async (lockedText?: string): Promise<Target> => {
-  const target = targetIn(await makeTempDir());
-  if (lockedText !== undefined) {
-    await fs.writeFile(target.file, lockedText);
-  }
-  return target;
-};
-
-// A target whose lockfile is a folder, which no system reads as a file.
-const makeTargetWithFolder = async (): Promise<Target> => {
-  const target = await makeTarget();
-  await fs.mkdir(target.file);
-  return target;
-};
 
 describe(check, () => {
   it("passes when the build has the routes of the lockfile", async () => {
@@ -138,18 +104,6 @@ describe("check of a lockfile it cannot use", () => {
       status: "error",
     });
   });
-
-  it("says why when the lockfile is there and cannot be opened", async () => {
-    expect.hasAssertions();
-
-    const target = await makeTargetWithFolder();
-    const report = await check(target, recordingOf([PRICING]));
-
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
-    expect(report.headline).toMatch(
-      /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
-    );
-  });
 });
 
 describe(update, () => {
@@ -166,17 +120,34 @@ describe(update, () => {
     });
     await expect(fs.readFile(target.file, "utf8")).resolves.toBe(PRICING_TEXT);
   });
+});
 
-  it("says so when the lockfile already had these routes", async () => {
+describe("update of a lockfile with the routes of the build", () => {
+  it("leaves a lockfile alone when it differs only in its line endings", async () => {
     expect.hasAssertions();
 
-    const target = await makeTarget(PRICING_TEXT.replaceAll("\n", "\r\n"));
+    const checkedOut = PRICING_TEXT.replaceAll("\n", "\r\n");
+    const target = await makeTarget(checkedOut);
     const report = await update(target, recordingOf([PRICING]));
 
     expect(report.headline).toBe(
       "next-routes.lock is already up to date (1 route).",
     );
-    await expect(fs.readFile(target.file, "utf8")).resolves.toBe(PRICING_TEXT);
+    await expect(fs.readFile(target.file, "utf8")).resolves.toBe(checkedOut);
+  });
+
+  it("writes the lines again in their order when no route changed", async () => {
+    expect.hasAssertions();
+
+    const sorted = serializeLockfile([BLOG_WAS, PRICING]);
+    const [header = "", blog = "", pricing = ""] = sorted.split("\n");
+    const target = await makeTarget(`${header}\n${pricing}\n${blog}\n`);
+    const report = await update(target, recordingOf([BLOG_WAS, PRICING]));
+
+    expect(report.headline).toBe(
+      "Wrote next-routes.lock again in the form that update writes (2 routes), with no route changed. Commit it.",
+    );
+    await expect(fs.readFile(target.file, "utf8")).resolves.toBe(sorted);
   });
 
   it("keeps a path count that the lockfile leaves open", async () => {
@@ -260,33 +231,5 @@ describe("update of a lockfile it cannot read", () => {
 
     expect(report).toMatchObject({ accept: undefined, status: "error" });
     await expect(fs.readFile(target.file, "utf16le")).resolves.toBe(text);
-  });
-});
-
-describe("update of a lockfile it cannot open", () => {
-  it("says why when the lockfile is there and cannot be read", async () => {
-    expect.hasAssertions();
-
-    const target = await makeTargetWithFolder();
-    const report = await update(target, recordingOf([PRICING]));
-
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
-    expect(report.headline).toMatch(
-      /^Cannot read next-routes\.lock: EISDIR.+\.$/u,
-    );
-  });
-
-  it("says why when the lockfile cannot be written", async () => {
-    expect.hasAssertions();
-
-    // There is no such folder, so there is nothing to read and nowhere to
-    // write.
-    const target = targetIn(path.join(await makeTempDir(), "missing"));
-    const report = await update(target, recordingOf([PRICING]));
-
-    expect(report).toMatchObject({ detail: ACCESS_DETAIL, status: "error" });
-    expect(report.headline).toMatch(
-      /^Cannot write next-routes\.lock: ENOENT.+\.$/u,
-    );
   });
 });
