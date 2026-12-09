@@ -138,8 +138,10 @@ const addToSummary = async (
 };
 
 /**
- * Shows a report in GitHub Actions: as annotations on the lockfile and on the
- * summary page of the job. Does nothing anywhere else.
+ * Shows a report in GitHub Actions: as annotations on the lockfile when
+ * `GITHUB_ACTIONS` is `true`, and on the summary page of the job when
+ * `GITHUB_STEP_SUMMARY` names its file. Each is decided on its own, so a run
+ * that sets only the second still writes the summary.
  * @param report - The report.
  * @param lockfile - Absolute path of the lockfile.
  * @param system - Where the command line runs.

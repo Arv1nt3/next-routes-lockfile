@@ -31,6 +31,7 @@ const NOT_FOUND = 404;
 const UNAVAILABLE = 503;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
+const MISSING_HINT = `GitHub gives that answer as well for a repository, a pull request or an API address that does not exist: check that \`GITHUB_REPOSITORY\`, \`GITHUB_REF\` and \`GITHUB_API_URL\` name this pull request. ${PERMISSION_HINT}`;
 const OUTAGE_HINT =
   "GitHub could not handle the request just now. Run the job again.";
 
@@ -120,7 +121,7 @@ describe("commentOnPullRequest without a token it can send", () => {
 describe("commentOnPullRequest that GitHub refuses", () => {
   it.each<Refusal>([
     { body: {}, said: `403. ${PERMISSION_HINT}`, status: FORBIDDEN },
-    { body: {}, said: `404. ${PERMISSION_HINT}`, status: NOT_FOUND },
+    { body: {}, said: `404. ${MISSING_HINT}`, status: NOT_FOUND },
     {
       body: { message: "Resource not accessible by integration" },
       said: `403 (Resource not accessible by integration). ${PERMISSION_HINT}`,

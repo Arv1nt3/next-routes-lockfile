@@ -21,6 +21,9 @@ const RATE_LIMIT = /rate limit/iu;
 const TOKEN_HINT = `GitHub did not accept the token: it has expired, it was revoked, or it is for another GitHub server. Give the step the token of the job, \`\${{ github.token }}\`, or a new one.`;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
+// GitHub answers 404 for what the token may not see, so that a token cannot
+// learn what exists, and for what does not exist.
+const MISSING_HINT = `GitHub gives that answer as well for a repository, a pull request or an API address that does not exist: check that \`GITHUB_REPOSITORY\`, \`GITHUB_REF\` and \`GITHUB_API_URL\` name this pull request. ${PERMISSION_HINT}`;
 const OUTAGE_HINT =
   "GitHub could not handle the request just now. Run the job again.";
 const BUG_HINT = `GitHub did not take the request that next-routes-lockfile sent. Please report it at ${ISSUES_URL} with this message.`;
@@ -95,8 +98,11 @@ const hintOf = (answer: GitHubAnswer): string => {
   if (status === UNAUTHORIZED) {
     return TOKEN_HINT;
   }
-  if (status === FORBIDDEN || status === NOT_FOUND) {
+  if (status === FORBIDDEN) {
     return PERMISSION_HINT;
+  }
+  if (status === NOT_FOUND) {
+    return MISSING_HINT;
   }
   return status >= SERVER_ERROR ? OUTAGE_HINT : BUG_HINT;
 };

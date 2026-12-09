@@ -22,6 +22,7 @@ const UNAVAILABLE = 503;
 const TOKEN_HINT = `GitHub did not accept the token: it has expired, it was revoked, or it is for another GitHub server. Give the step the token of the job, \`\${{ github.token }}\`, or a new one.`;
 const PERMISSION_HINT =
   "The job needs the permission `pull-requests: write`, and a pull request from a fork does not get it.";
+const MISSING_HINT = `GitHub gives that answer as well for a repository, a pull request or an API address that does not exist: check that \`GITHUB_REPOSITORY\`, \`GITHUB_REF\` and \`GITHUB_API_URL\` name this pull request. ${PERMISSION_HINT}`;
 const OUTAGE_HINT =
   "GitHub could not handle the request just now. Run the job again.";
 const BUG_HINT =
@@ -54,7 +55,7 @@ describe(refusalOf, () => {
       said: `401 (Bad credentials). ${TOKEN_HINT}`,
     },
     { answer: answerOf(FORBIDDEN, {}), said: `403. ${PERMISSION_HINT}` },
-    { answer: answerOf(NOT_FOUND, {}), said: `404. ${PERMISSION_HINT}` },
+    { answer: answerOf(NOT_FOUND, {}), said: `404. ${MISSING_HINT}` },
     {
       answer: answerOf(SERVER_ERROR, "Bad gateway"),
       said: `500. ${OUTAGE_HINT}`,
