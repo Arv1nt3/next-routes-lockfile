@@ -77,15 +77,18 @@ describe("update", () => {
   });
 });
 
+// The lockfile with the number of paths of /blog/[slug] left open.
+const withOpenPaths = (lockfile: string): string =>
+  lockfile.replace(
+    "/blog/[slug] static paths=2\n",
+    "/blog/[slug] static paths=*\n",
+  );
+
 describe("update of a lockfile that leaves a path count open", () => {
   it("accepts the paths of the build and keeps the star", async () => {
     expect.hasAssertions();
 
-    const committed = await keepCommittedLockfile();
-    const open = committed.replace(
-      "/blog/[slug] static paths=2\n",
-      "/blog/[slug] static paths=*\n",
-    );
+    const open = withOpenPaths(await keepCommittedLockfile());
     await fs.writeFile(LOCKFILE, open);
     const run = await runCli(UPDATE);
 
@@ -93,6 +96,30 @@ describe("update of a lockfile that leaves a path count open", () => {
       code: 0,
       stdout:
         "✓ fixtures/app-router/next-routes.lock is already up to date (17 routes).\n",
+    });
+
+    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
+  });
+
+  it("keeps the star when it writes the lockfile again", async () => {
+    expect.hasAssertions();
+
+    const open = withOpenPaths(await keepCommittedLockfile());
+    // Another line that differs, so that the run has to write the file.
+    await fs.writeFile(
+      LOCKFILE,
+      open.replace("/news isr revalidate=300\n", "/news static\n"),
+    );
+    const run = await runCli(UPDATE);
+
+    expectOutcome(run, {
+      code: 0,
+      stdout: [
+        "✓ Updated fixtures/app-router/next-routes.lock with 1 change. Commit it.",
+        "",
+        "  ~ changed  /news  static -> isr revalidate=300",
+        "",
+      ].join("\n"),
     });
 
     await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
