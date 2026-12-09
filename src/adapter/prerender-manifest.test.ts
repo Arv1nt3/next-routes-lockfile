@@ -45,8 +45,8 @@ describe(prerenderedOf, () => {
   });
 
   it.each<Case>([
-    { manifest: JSON.parse("null"), what: "an empty document" },
-    { manifest: "text", what: "a text" },
+    { manifest: JSON.parse("null"), what: "a document that holds only null" },
+    { manifest: "text", what: "a document that holds only a text" },
     { manifest: {}, what: "a manifest without routes" },
     { manifest: { routes: "none" }, what: "routes that are not a mapping" },
     {

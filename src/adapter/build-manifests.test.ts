@@ -63,8 +63,8 @@ describe(edgeRoutesOf, () => {
   });
 
   it.each<Case>([
-    { manifest: JSON.parse("null"), what: "an empty document" },
-    { manifest: "text", what: "a text" },
+    { manifest: JSON.parse("null"), what: "a document that holds only null" },
+    { manifest: "text", what: "a document that holds only a text" },
     { manifest: {}, what: "a manifest without functions" },
     {
       manifest: { functions: "none" },
@@ -105,7 +105,7 @@ describe(appRoutesOf, () => {
   });
 
   it.each<Case>([
-    { manifest: JSON.parse("null"), what: "an empty document" },
+    { manifest: JSON.parse("null"), what: "a document that holds only null" },
     { manifest: ["/api/route"], what: "a list" },
     { manifest: { "/api/route": 1 }, what: "a route that is not a text" },
     { manifest: { "/api/route": "api" }, what: "a route without a slash" },
