@@ -84,3 +84,4 @@ const addressOfNothing = async (): Promise<string> => {
 };
 
 export { addressOfNothing, startLocalGitHub };
+export type { LocalGitHub, Received };
