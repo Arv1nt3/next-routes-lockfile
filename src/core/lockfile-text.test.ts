@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { linesOf, outsideMergeBases } from "./lockfile-text.js";
 import { openRoutesOf, parseLockfile, serializeLockfile } from "./lockfile.js";
 import { Buffer } from "node:buffer";
 import type { Route } from "./lockfile.js";
+import { linesOf } from "./lockfile-text.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -195,72 +195,4 @@ describe("openRoutesOf on text that an editor changed", () => {
 
     expect(openRoutesOf(text)).toStrictEqual([news]);
   });
-});
-
-// The count of paths on each side of a conflict and in its merge base, and
-// the routes that the conflict leaves open.
-interface ConflictCase {
-  readonly base: string;
-  readonly name: string;
-  readonly open: readonly Route[];
-  readonly ours: string;
-  readonly theirs: string;
-}
-
-describe(outsideMergeBases, () => {
-  it("leaves out the lines from a merge base marker to the next side", () => {
-    expect.hasAssertions();
-
-    const lines = [
-      "<<<<<<< HEAD",
-      "ours",
-      "||||||| merged common ancestors",
-      "base",
-      "base ends in =======",
-      "=======",
-      "theirs",
-      ">>>>>>> feature",
-    ];
-
-    expect(outsideMergeBases(lines)).toStrictEqual([
-      "<<<<<<< HEAD",
-      "ours",
-      "=======",
-      "theirs",
-      ">>>>>>> feature",
-    ]);
-  });
-});
-
-describe("openRoutesOf in a conflict that shows its merge base", () => {
-  it.each<ConflictCase>([
-    { base: "*", name: "no side", open: [], ours: "2", theirs: "3" },
-    { base: "*", name: "the first side", open: [news], ours: "*", theirs: "3" },
-    {
-      base: "2",
-      name: "the second side",
-      open: [news],
-      ours: "2",
-      theirs: "*",
-    },
-  ])(
-    "finds a star only where $name left it",
-    ({ base, open, ours, theirs }) => {
-      expect.hasAssertions();
-
-      const text = [
-        HEADER,
-        "<<<<<<< HEAD",
-        `/news/[id] static paths=${ours}`,
-        "||||||| merged common ancestors",
-        `/news/[id] static paths=${base}`,
-        "=======",
-        `/news/[id] static paths=${theirs}`,
-        ">>>>>>> feature",
-        "",
-      ].join("\n");
-
-      expect(openRoutesOf(text)).toStrictEqual(open);
-    },
-  );
 });

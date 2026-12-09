@@ -17,9 +17,13 @@ const LINE_BREAK = /\r\n|\r|\n/u;
 // The last field of a lockfile line never ends in one, since a route is
 // written with its white space encoded.
 const TRAILING_BLANKS = /[ \t]+$/u;
-// The markers around the merge base of a conflict, as Git writes them.
-const MERGE_BASE_START = "|||||||";
-const MERGE_BASE_END = "=======";
+// The marker that starts the merge base of a conflict, as Git writes it: a
+// run of `|` as long as the attribute `conflict-marker-size` says (7 unless
+// it is set), then the name of the base. No line of a lockfile starts with
+// `|`.
+const MERGE_BASE_START = /^\|+/u;
+// The base ends at a line of as many `=` as the start marker has `|`.
+const MERGE_BASE_END = "=";
 
 /**
  * Tells whether text that was read as UTF-8 came from a UTF-8 file.
@@ -56,20 +60,24 @@ const hasSameLines = (text: string, other: string): boolean =>
 /**
  * Leaves out the merge base of each conflict. With `merge.conflictStyle` set
  * to `diff3` or `zdiff3`, Git writes the lines as they were before both
- * changes between a `|||||||` and a `=======` line. Neither side kept them.
+ * changes between a `|||||||` and a `=======` line, or longer or shorter
+ * ones when `conflict-marker-size` is set. Neither side kept those lines.
  * @param lines - The lines of a file.
  * @returns The lines of both sides of every conflict, and all the others.
  */
 const outsideMergeBases = (lines: readonly string[]): string[] => {
   const kept: string[] = [];
-  let inBase = false;
+  // The size of the marker of the merge base the loop is in, and 0 outside
+  // one. There the line it looks for is an empty one, which changes nothing.
+  let markerSize = 0;
   for (const line of lines) {
-    if (line.startsWith(MERGE_BASE_START)) {
-      inBase = true;
-    } else if (line.startsWith(MERGE_BASE_END)) {
-      inBase = false;
+    const start = MERGE_BASE_START.exec(line)?.[0];
+    if (start !== undefined) {
+      markerSize = start.length;
+    } else if (line === MERGE_BASE_END.repeat(markerSize)) {
+      markerSize = 0;
     }
-    if (!inBase) {
+    if (markerSize === 0) {
       kept.push(line);
     }
   }
