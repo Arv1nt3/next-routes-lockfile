@@ -24,6 +24,7 @@ const examine = async (
   const plan = await planBuild({
     command: request.build,
     cwd: system.cwd,
+    platform: system.platform,
     projectDir,
   });
   if (!plan.ok) {

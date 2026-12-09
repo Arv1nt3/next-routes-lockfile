@@ -5,11 +5,11 @@ import {
   supportsAdapters,
 } from "./next-install.js";
 import { commandLineOf, commandTextOf } from "../shared/shell.js";
-import { execPath, platform } from "node:process";
 import { failed, succeeded } from "./attempt.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildCommand } from "./run-build.js";
 import type { NextInstall } from "./next-install.js";
+import { execPath } from "node:process";
 import { isDirectory } from "../shared/files.js";
 import { messageOf } from "../shared/errors.js";
 
@@ -19,6 +19,8 @@ interface BuildSubject {
   readonly command: readonly string[];
   /** Where the command line was run. */
   readonly cwd: string;
+  /** The platform it runs on, as `process.platform` names it. */
+  readonly platform: string;
   /** Absolute path of the app. */
   readonly projectDir: string;
 }
@@ -39,29 +41,50 @@ interface BuildPlan {
 const customBuildOf = (subject: BuildSubject): BuildCommand => ({
   arguments: [],
   cwd: subject.cwd,
-  file: commandLineOf(subject.command, platform),
+  file: commandLineOf(subject.command, subject.platform),
   shell: true,
   text: commandTextOf(subject.command),
 });
 
+const WINDOWS = "win32";
+// The longest path of a folder that Windows starts a program in. Starting
+// Node.js in a folder with a longer path fails with ENOENT, although Node.js
+// is there.
+const LONGEST_WORKING_FOLDER = 258;
+
+// The build could run from another folder, with the path of the app as an
+// argument, but a next.config that reads files from the current folder would
+// then read other files and record other routes without a word.
+const tooLongToStartIn = (projectDir: string): Attempt<never> =>
+  failed(
+    `Windows cannot start a program in ${projectDir}: the path of the folder has ${String(projectDir.length)} characters, and a program starts only in a folder whose path has ${String(LONGEST_WORKING_FOLDER)} at most.`,
+    "Move the app to a folder with a shorter path, or give a build command after `--` that builds it from the current folder, such as `npx next build` followed by the path of the app.",
+  );
+
 // Runs the `next` script of the app with the Node.js that runs this command
 // line, which works the same on every system and needs no shell.
 const nextBuildOf = (
-  projectDir: string,
+  subject: BuildSubject,
   install: NextInstall | undefined,
-): Attempt<BuildCommand> =>
-  install === undefined
-    ? failed(
-        `Next.js is not installed in ${projectDir}.`,
-        "Install the dependencies of the app first, for example with `npm install`, or give the folder of the app with `--dir`.",
-      )
-    : succeeded({
-        arguments: [install.bin, "build"],
-        cwd: projectDir,
-        file: execPath,
-        shell: false,
-        text: "next build",
-      });
+): Attempt<BuildCommand> => {
+  const { platform, projectDir } = subject;
+  if (install === undefined) {
+    return failed(
+      `Next.js is not installed in ${projectDir}.`,
+      "Install the dependencies of the app first, for example with `npm install`, or give the folder of the app with `--dir`.",
+    );
+  }
+  if (platform === WINDOWS && projectDir.length > LONGEST_WORKING_FOLDER) {
+    return tooLongToStartIn(projectDir);
+  }
+  return succeeded({
+    arguments: [install.bin, "build"],
+    cwd: projectDir,
+    file: execPath,
+    shell: false,
+    text: "next build",
+  });
+};
 
 const BROKEN_NEXT_DETAIL =
   "Reinstall the dependencies of the app, for example with `npm ci`, then run this again.";
@@ -138,7 +161,7 @@ const planBuild = async (
   const command =
     subject.command.length > 0
       ? succeeded(customBuildOf(subject))
-      : nextBuildOf(projectDir, install);
+      : nextBuildOf(subject, install);
   return command.ok
     ? succeeded({
         command: command.value,
