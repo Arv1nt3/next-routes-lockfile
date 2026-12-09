@@ -78,6 +78,24 @@ const findNext = async (
   }
 };
 
+// A folder that is there and cannot be looked at is a state of the machine to
+// report with the reason the system gives, not an error of this command.
+const checkFolder = async (projectDir: string): Promise<Attempt<string>> => {
+  try {
+    return (await isDirectory(projectDir))
+      ? succeeded(projectDir)
+      : failed(
+          `${projectDir} is not a folder.`,
+          "Give the folder of the Next.js app with `--dir`.",
+        );
+  } catch (error) {
+    return failed(
+      `Cannot look at the folder ${projectDir}: ${messageOf(error)}.`,
+      "Let the user that runs this command open the folder and the folders above it, or give another folder with `--dir`.",
+    );
+  }
+};
+
 const tooOld = (version: string): Attempt<never> =>
   failed(
     `This app uses Next.js ${version}, and next-routes-lockfile needs ${MINIMUM_NEXT_VERSION} or newer.`,
@@ -108,11 +126,9 @@ const planBuild = async (
   subject: BuildSubject,
 ): Promise<Attempt<BuildPlan>> => {
   const { projectDir } = subject;
-  if (!(await isDirectory(projectDir))) {
-    return failed(
-      `${projectDir} is not a folder.`,
-      "Give the folder of the Next.js app with `--dir`.",
-    );
+  const folder = await checkFolder(projectDir);
+  if (!folder.ok) {
+    return folder;
   }
   const next = await usableNextOf(projectDir);
   if (!next.ok) {

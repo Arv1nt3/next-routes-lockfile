@@ -4,12 +4,16 @@ import { isRecord } from "./guards.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-// The code Node.js gives an error about a path that leads to nothing.
+// The codes Node.js gives an error about a path that leads to nothing, and
+// about one that goes on below a file as if the file were a folder.
 const NOT_FOUND = "ENOENT";
+const NOT_A_FOLDER = "ENOTDIR";
 const NO_BYTES = 0;
 
-const isNotFound = (error: unknown): boolean =>
-  isRecord(error) && error["code"] === NOT_FOUND;
+const hasCode = (error: unknown, code: string): boolean =>
+  isRecord(error) && error["code"] === code;
+
+const isNotFound = (error: unknown): boolean => hasCode(error, NOT_FOUND);
 
 /**
  * Reads a text file that may not be there.
@@ -78,15 +82,23 @@ const writeFileAtomically = async (
 
 /**
  * Tells whether a path leads to a folder.
+ *
+ * A path that cannot be looked at, such as one in a folder that the user may
+ * not open, is an error: taking it for no folder would send the person to
+ * look for the folder instead of at its permissions.
  * @param candidate - Any path.
- * @returns False for a file and for a path that does not exist.
+ * @returns False for a file and for a path that leads to nothing.
+ * @throws {Error} When the system cannot say what the path leads to.
  */
 const isDirectory = async (candidate: string): Promise<boolean> => {
   try {
     const stats = await fs.stat(candidate);
     return stats.isDirectory();
-  } catch {
-    return false;
+  } catch (error) {
+    if (isNotFound(error) || hasCode(error, NOT_A_FOLDER)) {
+      return false;
+    }
+    throw error;
   }
 };
 

@@ -85,6 +85,35 @@ describe(isDirectory, () => {
       false,
     );
   });
+
+  it("takes a path below a file for no folder", async () => {
+    expect.hasAssertions();
+
+    // Windows says that such a path leads to nothing, other systems that the
+    // file is not a folder.
+    const looked = vi
+      .spyOn(fs, "stat")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("no"), { code: "ENOTDIR" }),
+      );
+
+    await expect(isDirectory("note.txt/app")).resolves.toBe(false);
+
+    looked.mockRestore();
+  });
+
+  it("says why it cannot look at a path", async () => {
+    expect.hasAssertions();
+
+    const denied = Object.assign(new Error("EACCES: permission denied"), {
+      code: "EACCES",
+    });
+    const looked = vi.spyOn(fs, "stat").mockRejectedValueOnce(denied);
+
+    await expect(isDirectory("locked/app")).rejects.toBe(denied);
+
+    looked.mockRestore();
+  });
 });
 
 describe(writeFileAtomically, () => {

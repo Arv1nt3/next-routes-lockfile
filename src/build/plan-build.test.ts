@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { execPath, platform } from "node:process";
 import { installNext, makeProject } from "./project.fixtures.js";
 import { commandLineOf } from "../shared/shell.js";
+import fs from "node:fs/promises";
 import { knownFailureOf } from "./next-install.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -132,7 +133,35 @@ describe("planBuild for an app that cannot be built", () => {
       ok: false,
     });
   });
+});
 
+describe("planBuild for a folder it cannot look at", () => {
+  it("says why it cannot look at the folder", async () => {
+    expect.hasAssertions();
+
+    const projectDir = path.resolve("locked", "app");
+    const looked = vi.spyOn(fs, "stat").mockRejectedValueOnce(
+      Object.assign(new Error("EACCES: permission denied"), {
+        code: "EACCES",
+      }),
+    );
+
+    await expect(
+      planBuild({ command: [], cwd: CWD, projectDir }),
+    ).resolves.toStrictEqual({
+      failure: {
+        detail:
+          "Let the user that runs this command open the folder and the folders above it, or give another folder with `--dir`.",
+        headline: `Cannot look at the folder ${projectDir}: EACCES: permission denied.`,
+      },
+      ok: false,
+    });
+
+    looked.mockRestore();
+  });
+});
+
+describe("planBuild for an app without a usable Next.js", () => {
   it("rejects an app without Next.js", async () => {
     expect.hasAssertions();
 
