@@ -29,8 +29,10 @@
   "env": {
     "node": true
   },
-  // The fixtures are Next.js apps in plain JavaScript. Next.js requires default
-  // exports there, and the rules that need types have none to work with.
+  // The fixtures are Next.js apps in plain JavaScript, where Next.js requires
+  // default exports and the rules that need types have none to work with, and
+  // `fixtures/typescript`, which its own compilation checks against the types
+  // of Next.js that the program of the repository leaves out.
   "ignorePatterns": ["fixtures/**"],
   "rules": {
     // Options: how a rule is applied. Every one of these rules stays an error.

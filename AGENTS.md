@@ -16,7 +16,7 @@ All block: npm audit, Prettier, `tsc` with every strictness option, oxlint with 
 
 When a gate complains, change the code. Never add a comment that switches a check off, a skipped or focused test, `any`, or an exclusion. An exception goes in the configuration with a reason, and only after a maintainer agrees.
 
-`npx oxlint --fix` sorts object keys by itself. Imports are sorted by hand: one of several names before one of a single name, then by the first name, capitals first. A file holds at most 300 lines and 10 imports, and a function at most 50 lines of code, a `describe` callback included, so split a module or a test file before it grows past them. A number other than 0, in tests too, gets a named constant.
+`npx oxlint --fix` sorts object keys by itself. Imports are sorted by hand: one of several names before one of a single name, then by the first name, capitals first. A file holds at most 300 lines and imports from at most 10 modules, a module imported only for types included, and a function at most 50 lines of code, a `describe` callback included, so split a module or a test file before it grows past them. A number other than 0, in tests too, gets a named constant.
 
 Write a `for` loop instead of `reduce`, `undefined` instead of `null`, names of at least two characters, and helpers at module scope rather than inside another function. A parameter cannot be a `ReadonlyMap`: pass a lookup function instead.
 
