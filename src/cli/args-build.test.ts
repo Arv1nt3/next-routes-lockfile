@@ -88,6 +88,30 @@ describe("parseInvocation empty build command", () => {
   });
 });
 
+describe("parseInvocation build command without a program", () => {
+  it.each<CommandLine>([
+    { argv: ["check", "--", "", "--webpack"] },
+    { argv: ["update", "--", "  ", "build"] },
+    { argv: ["check", "", "run", "build"] },
+  ])("rejects $argv, whose first word is empty", ({ argv }) => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(argv, "linux")).toStrictEqual({
+      kind: "invalid",
+      problem:
+        "The build command starts with an empty word, so it names no program to run. A variable that is not set gives such a word. Give the program first, for example `-- npm run build`.",
+    });
+  });
+
+  it("runs a build command whose later words are empty", () => {
+    expect.hasAssertions();
+
+    expect(
+      parseInvocation(["check", "--", "npm", "", "run"], "linux"),
+    ).toMatchObject({ build: ["npm", "", "run"], kind: "run" });
+  });
+});
+
 describe("parseInvocation second command", () => {
   it.each<RejectedCommandLine>([
     {

@@ -52,6 +52,15 @@ describe(parseInvocation, () => {
       parseInvocation(["check", "--dir", "one", "--dir", "two"], "linux"),
     ).toMatchObject({ dir: "two" });
   });
+
+  it("takes a folder whose name starts with a hyphen after an equals sign", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["check", "--dir=-site"], "linux")).toMatchObject({
+      dir: "-site",
+      kind: "run",
+    });
+  });
 });
 
 describe("parseInvocation --comment", () => {
@@ -131,10 +140,20 @@ describe("parseInvocation problems", () => {
     });
   });
 
+  it("reports a wrong option before it answers a request for help", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["--help", "--watch"], "linux")).toStrictEqual({
+      kind: "invalid",
+      problem: "Unknown option `--watch`.",
+    });
+  });
+});
+
+describe("parseInvocation --dir without a folder", () => {
   it.each<CommandLine>([
     { argv: ["check", "--dir"] },
     { argv: ["check", "--dir="] },
-    { argv: ["check", "--dir", "--json"] },
   ])("rejects $argv, which names no folder", ({ argv }) => {
     expect.hasAssertions();
 
@@ -145,14 +164,21 @@ describe("parseInvocation problems", () => {
     });
   });
 
-  it("reports a wrong option before it answers a request for help", () => {
-    expect.hasAssertions();
+  it.each<CommandLine>([
+    { argv: ["check", "--dir", "--json"] },
+    { argv: ["check", "--dir", "-site"] },
+  ])(
+    "rejects $argv, and says how to name a folder like an option",
+    ({ argv }) => {
+      expect.hasAssertions();
 
-    expect(parseInvocation(["--help", "--watch"], "linux")).toStrictEqual({
-      kind: "invalid",
-      problem: "Unknown option `--watch`.",
-    });
-  });
+      expect(parseInvocation(argv, "linux")).toStrictEqual({
+        kind: "invalid",
+        problem:
+          "`--dir` needs the folder of the app, for example `--dir apps/web`. A folder whose name starts with `-` goes after `=`, as in `--dir=-site`.",
+      });
+    },
+  );
 });
 
 describe("usage text", () => {

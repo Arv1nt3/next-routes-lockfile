@@ -32,6 +32,8 @@ interface OptionToken {
   /** The option as it was typed, for example `-h` for `help`. */
   readonly rawName: string;
   readonly value: string | undefined;
+  /** Whether the value was written in the same word, after `=`. */
+  readonly inlineValue: boolean | undefined;
 }
 
 type Token =
@@ -62,6 +64,12 @@ const CUT_BUILD_COMMAND =
   "The build command has a line break, which cmd.exe, where the build runs on Windows, cannot pass on. Put the command in a script, for example `build.cmd`, and give that as the build command.";
 const EMPTY_BUILD_COMMAND =
   "The build command is empty. Give it after `--`, for example `-- npm run build`, or leave it out to build with `next build`.";
+const NO_PROGRAM =
+  "The build command starts with an empty word, so it names no program to run. A variable that is not set gives such a word. Give the program first, for example `-- npm run build`.";
+const DIR_NEEDED =
+  "`--dir` needs the folder of the app, for example `--dir apps/web`.";
+const DIR_AFTER_EQUALS =
+  " A folder whose name starts with `-` goes after `=`, as in `--dir=-site`.";
 const FLAGS: ReadonlySet<string> = new Set([
   "comment",
   "help",
@@ -138,8 +146,21 @@ const splitAtBuildCommand = (argv: readonly string[]): Words => {
   };
 };
 
-const isUsablePath = (value: string | undefined): boolean =>
-  value !== undefined && value !== "" && !value.startsWith(OPTION_PREFIX);
+// A word after `--dir` that starts with `-` is far more likely the next
+// option than a folder. One written after `=` can only be the folder.
+const isUsablePath = ({ inlineValue, value }: OptionToken): boolean =>
+  value !== undefined &&
+  value !== "" &&
+  (inlineValue === true || !value.startsWith(OPTION_PREFIX));
+
+const dirProblem = (option: OptionToken): string | undefined => {
+  if (isUsablePath(option)) {
+    return undefined;
+  }
+  return option.value?.startsWith(OPTION_PREFIX) === true
+    ? `${DIR_NEEDED}${DIR_AFTER_EQUALS}`
+    : DIR_NEEDED;
+};
 
 // The word of the command line that holds an option. `parseArgs` reads
 // `-h=1` as the three options `-h`, `-=` and `-1`, and only the whole word is
@@ -153,9 +174,7 @@ const optionProblem = (
   words: readonly string[],
 ): string | undefined => {
   if (option.name === "dir") {
-    return isUsablePath(option.value)
-      ? undefined
-      : "`--dir` needs the folder of the app, for example `--dir apps/web`.";
+    return dirProblem(option);
   }
   if (!FLAGS.has(option.name)) {
     return `Unknown option \`${wordOf(option, words)}\`.`;
@@ -197,6 +216,9 @@ const buildCommandProblem = (
     return EMPTY_BUILD_COMMAND;
   }
   const program = build?.[0];
+  if (program !== undefined && isBlank(program)) {
+    return NO_PROGRAM;
+  }
   return !separated && isCommand(program)
     ? `\`${program}\` after \`${command}\` is a second command, and only one can run. If the build command is a program named \`${program}\`, put \`--\` in front of it (in PowerShell, \`'--'\`).`
     : undefined;
