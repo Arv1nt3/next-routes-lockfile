@@ -74,12 +74,23 @@ jobs:
       - name: Refuse a version that is already released
         env:
           GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           VERSION: ${{ steps.package.outputs.version }}
-        # Only a 404 means that there is no tag. Any other failure leaves the
-        # question open, and the run stops instead of guessing.
+        # Only a 404 means that there is no tag, or no release. Any other
+        # failure leaves the question open, and the run stops instead of
+        # guessing. A tag without a release is a run that stopped between the
+        # two: that run finishes the release, while a new one would test
+        # another commit.
         run: |
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/tag.err"; then
-            echo "::error::v${VERSION} is already released. Raise the version in a pull request first."
+            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/release.err"; then
+              echo "::error::v${VERSION} is already released. Raise the version in a pull request first."
+            elif grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
+              echo "::error::v${VERSION} has a tag but no GitHub release. The run of this workflow that made the tag stopped before the release: open it in ${RUNS} and run its failed jobs again."
+            else
+              cat "${RUNNER_TEMP}/release.err"
+              echo "::error::GitHub could not say whether v${VERSION} has a release, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
+            fi
             exit 1
           elif ! grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
             cat "${RUNNER_TEMP}/tag.err"
@@ -94,6 +105,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           NAME: ${{ steps.package.outputs.name }}
+          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           VERSION: ${{ steps.package.outputs.version }}
         # npm answers E404 for a package or a version that it does not have.
         # Any other failure stops the run.
@@ -105,7 +117,7 @@ jobs:
               exit 1
             fi
           elif [ -n "${found}" ]; then
-            echo "::error::npm already has ${NAME}@${VERSION}, but there is no tag v${VERSION}. An earlier run published the package and stopped before the release. Open that run and run its failed jobs again."
+            echo "::error::npm already has ${NAME}@${VERSION}, but there is no tag v${VERSION}. An earlier run published the package and stopped before the release: open it in ${RUNS} and run its failed jobs again."
             exit 1
           fi
 
@@ -285,14 +297,24 @@ jobs:
             exit 1
           fi
       # The notes are the pull requests merged since the release before,
-      # grouped as .github/release.yml says.
+      # grouped as .github/release.yml says. GitHub may have created the
+      # release on an earlier attempt whose answer was lost: run again, the
+      # job finds it and is done.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.guard.outputs.version }}
-        run: >
-          gh release create "${TAG}"
-          --repo "${GITHUB_REPOSITORY}"
-          --verify-tag
-          --title "${TAG}"
-          --generate-notes
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --silent 2> "${RUNNER_TEMP}/release.err"; then
+            echo "::notice::The release ${TAG} exists already. An earlier attempt of this job created it."
+            exit 0
+          elif ! grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
+            cat "${RUNNER_TEMP}/release.err"
+            echo "::error::GitHub could not say whether the release ${TAG} exists, so none was created. Run this job again; if it fails the same way, read the error above."
+            exit 1
+          fi
+          gh release create "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "${TAG}" \
+            --generate-notes
