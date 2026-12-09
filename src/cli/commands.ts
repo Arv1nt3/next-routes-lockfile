@@ -1,4 +1,3 @@
-import type { ParsedLockfile, Route } from "../core/lockfile.js";
 import { countDifferences, diffRoutes, keepOpenPaths } from "../core/diff.js";
 import {
   driftReport,
@@ -19,16 +18,20 @@ import type { Target } from "./target.js";
 import { hasSameLines } from "../core/lockfile-text.js";
 import { unreadableReport } from "../report/unreadable.js";
 
-// Writes the lockfile and reports it, or reports why it could not be written.
-const write = async (
+// Compares the routes of a build with the text of a lockfile.
+const compare = (
   target: Target,
-  routes: readonly Route[],
-  before: ParsedLockfile | undefined,
-): Promise<Report> => {
-  const failure = await writeLockfile(target, serializeLockfile(routes));
-  return failure === undefined
-    ? writtenReport(target.subject, routes, before)
-    : failureReport(target.subject, failure);
+  text: string,
+  recording: Recording,
+): Report => {
+  const locked = parseLockfile(text);
+  if (!locked.ok) {
+    return unreadableReport(target.subject, locked.problem);
+  }
+  const diff = diffRoutes(locked.routes, recording.routes);
+  return countDifferences(diff) === 0
+    ? matchReport(target.subject, recording.routes.length)
+    : driftReport(target.subject, diff, text);
 };
 
 /**
@@ -45,14 +48,39 @@ const check = async (target: Target, recording: Recording): Promise<Report> => {
   if (read.value === undefined) {
     return missingReport(target.subject);
   }
-  const locked = parseLockfile(read.value);
-  if (!locked.ok) {
-    return unreadableReport(target.subject, locked.problem);
+  // Bytes that are not UTF-8 give no text, only the problem.
+  return typeof read.value === "string"
+    ? compare(target, read.value, recording)
+    : unreadableReport(target.subject, read.value);
+};
+
+// Writes the routes of a build over the text of a lockfile, if there is one.
+const rewrite = async (
+  target: Target,
+  text: string | undefined,
+  recording: Recording,
+): Promise<Report> => {
+  const before = text === undefined ? undefined : parseLockfile(text);
+  if (before?.ok === false && before.problem.kind !== "content") {
+    return unreadableReport(target.subject, before.problem);
   }
-  const diff = diffRoutes(locked.routes, recording.routes);
-  return countDifferences(diff) === 0
-    ? matchReport(target.subject, recording.routes.length)
-    : driftReport(target.subject, diff, read.value);
+  // A person wrote `paths=*` on a line, so writing the file again keeps it,
+  // also when other lines of the file cannot be read.
+  const routes =
+    text === undefined
+      ? recording.routes
+      : keepOpenPaths(openRoutesOf(text), recording.routes);
+  const written = serializeLockfile(routes);
+  // A file that already holds these lines is left alone. Git may have
+  // checked it out with CRLF line endings, and writing it again would
+  // change it on every run with nothing to commit.
+  if (text !== undefined && hasSameLines(text, written)) {
+    return keptReport(target.subject, routes);
+  }
+  const failure = await writeLockfile(target, written);
+  return failure === undefined
+    ? writtenReport(target.subject, routes, before)
+    : failureReport(target.subject, failure);
 };
 
 /**
@@ -74,24 +102,11 @@ const update = async (
   if (!read.ok) {
     return failureReport(target.subject, read.failure);
   }
-  const before =
-    read.value === undefined ? undefined : parseLockfile(read.value);
-  if (before?.ok === false && before.problem.kind !== "content") {
-    return unreadableReport(target.subject, before.problem);
-  }
-  // A person wrote `paths=*` on a line, so writing the file again keeps it,
-  // also when other lines of the file cannot be read.
-  const routes =
-    read.value === undefined
-      ? recording.routes
-      : keepOpenPaths(openRoutesOf(read.value), recording.routes);
-  // A file that already holds these lines is left alone. Git may have
-  // checked it out with CRLF line endings, and writing it again would
-  // change it on every run with nothing to commit.
-  return read.value !== undefined &&
-    hasSameLines(read.value, serializeLockfile(routes))
-    ? keptReport(target.subject, routes)
-    : write(target, routes, before);
+  const text = read.value;
+  // Bytes that are not UTF-8 give no text, only the problem.
+  return typeof text === "object"
+    ? unreadableReport(target.subject, text)
+    : rewrite(target, text, recording);
 };
 
 export { check, update };

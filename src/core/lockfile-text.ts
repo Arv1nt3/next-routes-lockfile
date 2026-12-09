@@ -1,15 +1,15 @@
+import type { LockfileProblem } from "./lockfile-header.js";
+
 // Some editors, and Windows PowerShell 5.1, start a UTF-8 file with this mark.
 // It says nothing about the content, so the file is read as if it were not
 // there.
 // Each side of a merge conflict may come from a file that started with one,
 // so it is left out at the start of every line, not only of the first.
 const BYTE_ORDER_MARK = /^﻿/u;
-// What reading as UTF-8 gives for each byte that is not part of UTF-8 text.
-// `update` never writes the character itself (it encodes it in a route), so
-// wherever it stands the file was not UTF-8. A UTF-16 file also holds a NUL
-// byte beside every ASCII character.
-const REPLACEMENT_CHARACTER = "�";
+// A UTF-16 file holds a NUL byte beside every ASCII character. Those bytes
+// are UTF-8 too, so only this tells such a file from UTF-8 text.
 const NUL = "\u0000";
+const FIRST_LINE = 1;
 // Git may rewrite line endings on checkout, and old Mac editors end a line in
 // a carriage return alone.
 const LINE_BREAK = /\r\n|\r|\n/u;
@@ -26,13 +26,21 @@ const MERGE_BASE_START = /^\|+/u;
 const MERGE_BASE_END = "=";
 
 /**
+ * Why a lockfile that is not UTF-8 text is refused. Line numbers are
+ * one-based, as editors show them, and the problem is the whole file.
+ */
+const NOT_UTF8: LockfileProblem = {
+  kind: "encoding",
+  line: FIRST_LINE,
+  reason: "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8",
+};
+
+/**
  * Tells whether text that was read as UTF-8 came from a UTF-8 file.
  * @param text - The content of a file, read as UTF-8.
- * @returns False for a file in another encoding, such as UTF-16, and for one
- *   with any byte that is not UTF-8.
+ * @returns False for a file in UTF-16, whose bytes are UTF-8 too.
  */
-const isUtf8Text = (text: string): boolean =>
-  !text.includes(REPLACEMENT_CHARACTER) && !text.includes(NUL);
+const isUtf8Text = (text: string): boolean => !text.includes(NUL);
 
 /**
  * Splits text into lines as an editor shows them: without a byte order mark,
@@ -84,4 +92,4 @@ const outsideMergeBases = (lines: readonly string[]): string[] => {
   return kept;
 };
 
-export { hasSameLines, isUtf8Text, linesOf, outsideMergeBases };
+export { hasSameLines, isUtf8Text, linesOf, NOT_UTF8, outsideMergeBases };

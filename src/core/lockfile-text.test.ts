@@ -8,8 +8,6 @@ vi.setConfig({ testTimeout: 1000 });
 
 const HEADER = "# next-routes-lockfile format 1";
 const BYTE_ORDER_MARK = "\uFEFF";
-// An e with an acute accent in Latin-1: a byte that UTF-8 never has alone.
-const LATIN1_E_ACUTE = 0xe9;
 const NOT_UTF8 = {
   ok: false,
   problem: {
@@ -76,33 +74,15 @@ describe("parseLockfile text that is not UTF-8", () => {
     ).toStrictEqual(NOT_UTF8);
   });
 
-  it("rejects a file that starts with bytes that are not UTF-8", () => {
-    expect.hasAssertions();
-
-    expect(parseLockfile(`\uFFFD${HEADER}\n/ static\n`)).toStrictEqual(
-      NOT_UTF8,
-    );
-  });
-
-  it("rejects a file with a byte that is not UTF-8 anywhere in it", () => {
-    expect.hasAssertions();
-
-    const text = Buffer.concat([
-      Buffer.from(`${HEADER}\n/caf`),
-      Buffer.from([LATIN1_E_ACUTE]),
-      Buffer.from(" static\n"),
-    ]).toString("utf8");
-
-    expect(parseLockfile(text)).toStrictEqual(NOT_UTF8);
-  });
-
-  it("writes a route whose name holds that character so it reads back", () => {
+  // Only the bytes of a file tell whether it is UTF-8, so the text of one
+  // may hold the replacement character as any other.
+  it("reads back a route whose name holds the replacement character", () => {
     expect.hasAssertions();
 
     const route = { ...home, route: "/\uFFFD" };
     const text = serializeLockfile([route]);
 
-    expect(text).toBe(`${HEADER}\n/%EF%BF%BD static\n`);
+    expect(text).toBe(`${HEADER}\n/\uFFFD static\n`);
     expect(parseLockfile(text)).toStrictEqual({ ok: true, routes: [route] });
   });
 });

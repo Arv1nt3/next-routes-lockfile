@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isDirectory,
   readTextIfPresent,
+  readUtf8IfPresent,
   sizeIfPresent,
   toPosix,
 } from "./files.js";
@@ -36,6 +37,42 @@ describe(readTextIfPresent, () => {
     const folder = await makeTempDir();
 
     await expect(readTextIfPresent(folder)).rejects.toThrow("EISDIR");
+  });
+});
+
+describe(readUtf8IfPresent, () => {
+  // An e with an acute accent in Latin-1: a byte that UTF-8 never has alone.
+  const LATIN1_E_ACUTE = 0xe9;
+
+  it("reads UTF-8 text as it is, a byte order mark and a replacement character included", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "note.txt");
+    await fs.writeFile(file, "﻿kept �\n");
+
+    await expect(readUtf8IfPresent(file)).resolves.toBe("﻿kept �\n");
+  });
+
+  it("refuses a byte that is not UTF-8", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "note.txt");
+    await fs.writeFile(file, Uint8Array.of(LATIN1_E_ACUTE));
+
+    await expect(readUtf8IfPresent(file)).rejects.toMatchObject({
+      code: "ERR_ENCODING_INVALID_ENCODED_DATA",
+    });
+  });
+
+  it("gives nothing for a file that is not there, and fails for a folder", async () => {
+    expect.hasAssertions();
+
+    const folder = await makeTempDir();
+
+    await expect(
+      readUtf8IfPresent(path.join(folder, "missing.txt")),
+    ).resolves.toBeUndefined();
+    await expect(readUtf8IfPresent(folder)).rejects.toThrow("EISDIR");
   });
 });
 

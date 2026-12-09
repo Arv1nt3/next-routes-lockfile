@@ -2,9 +2,14 @@ import type {
   LockfileProblem,
   LockfileProblemKind,
 } from "./lockfile-header.js";
+import {
+  NOT_UTF8,
+  isUtf8Text,
+  linesOf,
+  outsideMergeBases,
+} from "./lockfile-text.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
 import { decodeRoute, encodeRoute } from "./route-encoding.js";
-import { isUtf8Text, linesOf, outsideMergeBases } from "./lockfile-text.js";
 
 /** How a route is rendered. */
 type RouteMode = "dynamic" | "isr" | "ppr" | "static";
@@ -53,8 +58,6 @@ const FIRST_ROUTE_LINE = FIRST_ROUTE_INDEX + FIRST_LINE;
 const COMMENT_PREFIX = "#";
 const NO_COMMENTS =
   "a lockfile keeps no comments, since update writes every line of it from the build";
-const NOT_UTF8 =
-  "the file is not UTF-8 text, as a lockfile must be; save it as UTF-8";
 const PATH_COUNT_EXPECTED = `expected a number of paths up to ${String(Number.MAX_SAFE_INTEGER)}, or *`;
 const ESCAPE_EXPECTED =
   'expected every "%" in a route to start an escape, such as %20 for a space or %25 for "%" itself';
@@ -246,7 +249,7 @@ const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
  */
 const parseLockfile = (text: string): ParsedLockfile => {
   if (!isUtf8Text(text)) {
-    return fail(FIRST_LINE, NOT_UTF8, "encoding");
+    return { ok: false, problem: NOT_UTF8 };
   }
   const lines = linesOf(text);
   const problem =

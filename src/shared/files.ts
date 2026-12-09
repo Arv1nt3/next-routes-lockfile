@@ -12,6 +12,9 @@ const NOT_A_FOLDER = "ENOTDIR";
 const NO_BYTES = 0;
 // The number of names of a file that no hard link shares.
 const ONE_NAME = 1;
+// Throws for bytes that are not UTF-8. A byte order mark stays in the text, as
+// when Node.js reads a file as UTF-8.
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 const hasCode = (error: unknown, code: string): boolean =>
   isRecord(error) && error["code"] === code;
@@ -30,6 +33,27 @@ const isNotFound = (error: unknown): boolean => hasCode(error, NOT_FOUND);
 const readTextIfPresent = async (file: string): Promise<string | undefined> => {
   try {
     return await fs.readFile(file, "utf8");
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Reads a file that may not be there and must be UTF-8 text, as
+ * {@link readTextIfPresent} does, but refuses a byte that is not UTF-8
+ * instead of reading a replacement character for it. A file can hold that
+ * character too, so only the bytes tell the two apart.
+ * @param file - Path of the file.
+ * @returns Its text, or undefined when there is no such file.
+ * @throws {TypeError} With the code `ERR_ENCODING_INVALID_ENCODED_DATA` when a
+ *   byte of the file is not UTF-8.
+ */
+const readUtf8IfPresent = async (file: string): Promise<string | undefined> => {
+  try {
+    return UTF8.decode(await fs.readFile(file));
   } catch (error) {
     if (isNotFound(error)) {
       return undefined;
@@ -145,6 +169,7 @@ const toPosix = (file: string): string => file.split(path.sep).join("/");
 export {
   isDirectory,
   readTextIfPresent,
+  readUtf8IfPresent,
   sizeIfPresent,
   toPosix,
   writeFileAtomically,

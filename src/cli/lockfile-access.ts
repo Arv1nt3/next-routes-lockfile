@@ -1,10 +1,15 @@
 import { failed, succeeded } from "../build/attempt.js";
-import { readTextIfPresent, writeFileAtomically } from "../shared/files.js";
+import { readUtf8IfPresent, writeFileAtomically } from "../shared/files.js";
 import type { Attempt } from "../build/attempt.js";
 import type { Failure } from "../report/report.js";
+import type { LockfileProblem } from "../core/lockfile.js";
+import { NOT_UTF8 } from "../core/lockfile-text.js";
 import type { Target } from "./target.js";
+import { isRecord } from "../shared/guards.js";
 import { messageOf } from "../shared/errors.js";
 
+// What Node.js says about bytes that are not text of the encoding asked for.
+const NOT_TEXT = "ERR_ENCODING_INVALID_ENCODED_DATA";
 const READ_DETAIL =
   "Check that it is a file that this command may read, then run this again.";
 // The file is written beside itself first and then moved into place, so the
@@ -17,15 +22,20 @@ const WRITE_DETAIL =
  * opened, such as a folder with that name, is something for its owner to put
  * right, so it is a failure with a next step, not an error nobody expected.
  * @param target - The lockfile to read.
- * @returns Its text, undefined when there is no lockfile, or why it cannot be
- *   read.
+ * @returns Its text, the problem of a file that is not UTF-8 text, undefined
+ *   when there is no lockfile, or why it cannot be read.
  */
 const readLockfile = async (
   target: Target,
-): Promise<Attempt<string | undefined>> => {
+): Promise<Attempt<string | LockfileProblem | undefined>> => {
   try {
-    return succeeded(await readTextIfPresent(target.file));
+    return succeeded(await readUtf8IfPresent(target.file));
   } catch (error) {
+    // A file in another encoding may be a lockfile all the same, so it is not
+    // a file this command cannot open but one it must not write over.
+    if (isRecord(error) && error["code"] === NOT_TEXT) {
+      return succeeded(NOT_UTF8);
+    }
     return failed(
       `Cannot read ${target.subject.lockfile}: ${messageOf(error)}.`,
       READ_DETAIL,
