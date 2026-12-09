@@ -133,14 +133,16 @@ describe("acceptCommandOf on Windows, for words that double quotes change", () =
     { typed: "'$HOME'", word: "$HOME" },
     { typed: `'say "hi"'`, word: 'say "hi"' },
     { typed: "'a`b'", word: "a`b" },
-    { typed: "100%", word: "100%" },
+    { typed: "'100%'", word: "100%" },
     { typed: "'50% off'", word: "50% off" },
+    { typed: "'%PATH%'", word: "%PATH%" },
     { typed: "'wow!'", word: "wow!" },
     { typed: "'a^b'", word: "a^b" },
+    { typed: "'it''s $5'", word: "it's $5" },
     { typed: String.raw`'my dir\'`, word: "my dir\\" },
     { typed: String.raw`'\\server\share'`, word: String.raw`\\server\share` },
   ])(
-    "keeps single quotes for $word, which double quotes would change",
+    "writes $word for PowerShell, as no quoting works in every shell",
     ({ typed, word }) => {
       expect.hasAssertions();
 

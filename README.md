@@ -281,7 +281,7 @@ A build command of several words is a program and its arguments, and each word r
 npx next-routes-lockfile check --dir apps/web -- "cd apps/web && npm run build"
 ```
 
-On Windows the build command runs in `cmd.exe`, which cannot pass on a line break, so a command with one is refused there: put it in a script and give the script as the build command. The command that a report prints for accepting a change is quoted for the system the check ran on, with double quotes and a quoted `"--"` on Windows, so it can be pasted into PowerShell and into `cmd.exe`.
+On Windows the build command runs in `cmd.exe`, which cannot pass on a line break, so a command with one is refused there: put it in a script and give the script as the build command. The command that a report prints for accepting a change is quoted for the system the check ran on. On Windows a word goes in double quotes and `--` is written `"--"`, so the command can be pasted into PowerShell, `cmd.exe` and Git Bash. A word that these shells read differently even in double quotes, one with `"`, `$`, `` ` ``, `%`, `!` or `^` in it, two backslashes in a row or one at its end, is written for PowerShell instead: in single quotes, with a single quote doubled. Windows PowerShell 5.1 still changes such a word when it has a double quote in it or ends in a backslash; PowerShell 7 passes it on as it is.
 
 The build has to run on this machine and really build the app, with the environment that the command starts it in. A run whose build reports no routes says what the usual causes are:
 

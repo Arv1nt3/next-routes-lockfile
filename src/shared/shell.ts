@@ -34,13 +34,19 @@ const quoteWord = (word: string): string =>
     ? word
     : `'${word.replaceAll(SINGLE_QUOTE, QUOTED_SINGLE_QUOTE)}'`;
 
+// PowerShell reads everything in single quotes as it is, and a single quote
+// in them is written twice.
+const quotePowerShellWord = (word: string): string =>
+  `'${word.replaceAll(SINGLE_QUOTE, SINGLE_QUOTE + SINGLE_QUOTE)}'`;
+
 /**
  * Writes a word for a person to type into a shell of a platform.
  *
- * On Windows that shell can be `cmd.exe`, PowerShell or Git Bash, and
+ * On Windows that shell can be PowerShell, `cmd.exe` or Git Bash, and
  * `cmd.exe` does not read single quotes. Double quotes work in all three
- * for a word that holds nothing they treat differently inside them. Any
- * other word keeps the single quotes, which PowerShell and Git Bash read.
+ * for a word that holds nothing they treat differently inside them. No
+ * quoting works in all three for any other word, so it is written for
+ * PowerShell, the shell that Windows and its terminals open by default.
  * @param word - Any text.
  * @param platform - The platform, as `process.platform` names it.
  * @returns The word, quoted where a shell would not read it as it is.
@@ -52,7 +58,9 @@ const typedWordOf = (word: string, platform: string): string => {
   if (PLAIN_TYPED_WINDOWS_WORD.test(word)) {
     return word;
   }
-  return UNEVEN_IN_DOUBLE_QUOTES.test(word) ? quoteWord(word) : `"${word}"`;
+  return UNEVEN_IN_DOUBLE_QUOTES.test(word)
+    ? quotePowerShellWord(word)
+    : `"${word}"`;
 };
 
 // The way Windows programs read their command line: in double quotes, a quote
