@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isDirectory,
   readTextIfPresent,
+  sizeIfPresent,
   toPosix,
   writeFileAtomically,
 } from "./files.js";
@@ -36,6 +37,37 @@ describe(readTextIfPresent, () => {
     const folder = await makeTempDir();
 
     await expect(readTextIfPresent(folder)).rejects.toThrow("EISDIR");
+  });
+});
+
+describe(sizeIfPresent, () => {
+  // "kept\n" in UTF-8.
+  const KEPT_SIZE = 5;
+
+  it("gives the size of a file in bytes", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "note.txt");
+    await fs.writeFile(file, "kept\n");
+
+    await expect(sizeIfPresent(file)).resolves.toBe(KEPT_SIZE);
+  });
+
+  it("gives 0 for a file that is not there", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "missing.txt");
+
+    await expect(sizeIfPresent(file)).resolves.toBe(0);
+  });
+
+  it("fails for a path that cannot be looked at", async () => {
+    expect.hasAssertions();
+
+    // No system takes a NUL character in a path.
+    await expect(sizeIfPresent("note\0.txt")).rejects.toMatchObject({
+      code: "ERR_INVALID_ARG_VALUE",
+    });
   });
 });
 

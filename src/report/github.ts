@@ -1,4 +1,6 @@
 import type { Finding, Report } from "./report.js";
+import { sizeIfPresent, toPosix } from "../shared/files.js";
+import { Buffer } from "node:buffer";
 import type { Place } from "./markdown.js";
 import type { System } from "../cli/system.js";
 import fs from "node:fs/promises";
@@ -6,11 +8,14 @@ import path from "node:path";
 import { reasonOf } from "../shared/errors.js";
 import { settingOf } from "../shared/environment.js";
 import { summarize } from "./markdown.js";
-import { toPosix } from "../shared/files.js";
 
 const NOTHING = "";
-// GitHub takes 1024 KiB of summary from one step and drops a longer one.
+// GitHub takes 1024 KiB of summary from one step and drops all of it when it
+// is longer. Every report of a step adds to the same file, so each one has to
+// fit in what the reports before it left.
 const SUMMARY_ROOM = 1_048_576;
+const NO_ROOM_LEFT =
+  "Could not add this report to the summary of the job: the reports before it in this step leave too little of the 1 MiB that GitHub takes from a step. Run each check in a step of its own.";
 
 // GitHub reads a workflow command up to the end of the line, and splits its
 // properties at `,` and `:`. These characters are sent in their escaped form.
@@ -114,10 +119,16 @@ const repositoryPlaceOf = (
 // check did.
 const addToSummary = async (
   summaryFile: string,
-  markdown: string,
+  markdownIn: (room: number) => string,
   system: System,
 ): Promise<void> => {
   try {
+    const room = SUMMARY_ROOM - (await sizeIfPresent(summaryFile));
+    const markdown = markdownIn(room);
+    if (Buffer.byteLength(markdown) > room) {
+      system.stderr.write(warningOf(NO_ROOM_LEFT));
+      return;
+    }
     await fs.appendFile(summaryFile, markdown);
   } catch (error) {
     system.stderr.write(
@@ -147,7 +158,7 @@ const publishToGitHub = async (
   if (summaryFile !== undefined) {
     await addToSummary(
       summaryFile,
-      summarize(report, place, SUMMARY_ROOM),
+      (room) => summarize(report, place, room),
       system,
     );
   }

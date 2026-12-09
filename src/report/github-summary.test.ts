@@ -26,6 +26,13 @@ const MANY_ROUTES = 30_000;
 // The lockfile of the job, from the root of its repository.
 const FILE = "apps/web/next-routes.lock";
 const PLACE = { file: FILE, folder: "apps/web" };
+// The room that an earlier report of the same step left.
+const LEFT_OVER = 5000;
+const EARLIER = "x".repeat(SUMMARY_ROOM - LEFT_OVER);
+// Less room than the shortest report takes.
+const ALMOST_NOTHING = 10;
+
+const sizeOf = (text: string): number => new TextEncoder().encode(text).length;
 
 // A job for an app in a folder of its repository. Its summary goes to a file
 // of its own, as in GitHub Actions.
@@ -96,6 +103,50 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
 
     expect(job.recorded.errors()).toMatch(
       /^::warning title=next-routes-lockfile::Could not write the summary of the job\. E[A-Z]+: .+[^.]\.\n$/u,
+    );
+  });
+});
+
+describe("publishToGitHub after other reports of the same step", () => {
+  it("fits in what the reports before it in the step left", async () => {
+    expect.hasAssertions();
+
+    const job = await startJob();
+    await fs.writeFile(job.summaryFile, EARLIER);
+    const report = driftOfMany(MANY_ROUTES);
+    await publishToGitHub(report, job.lockfile, job.recorded.system);
+    const summary = await fs.readFile(job.summaryFile, "utf8");
+
+    expect(sizeOf(summary)).toBeLessThanOrEqual(SUMMARY_ROOM);
+    expect(summary).toBe(EARLIER + summarize(report, PLACE, LEFT_OVER));
+    expect(job.recorded.errors()).toBe("");
+  });
+
+  it("fills the summary of the step to the last byte", async () => {
+    expect.hasAssertions();
+
+    const job = await startJob();
+    const report = summarize(MATCH_REPORT, PLACE, SUMMARY_ROOM);
+    const earlier = "x".repeat(SUMMARY_ROOM - sizeOf(report));
+    await fs.writeFile(job.summaryFile, earlier);
+    await publishToGitHub(MATCH_REPORT, job.lockfile, job.recorded.system);
+
+    await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(
+      earlier + report,
+    );
+  });
+
+  it("warns, and adds nothing, when the reports before it left no room", async () => {
+    expect.hasAssertions();
+
+    const job = await startJob();
+    const earlier = "x".repeat(SUMMARY_ROOM - ALMOST_NOTHING);
+    await fs.writeFile(job.summaryFile, earlier);
+    await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
+
+    await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(earlier);
+    expect(job.recorded.errors()).toBe(
+      "::warning title=next-routes-lockfile::Could not add this report to the summary of the job: the reports before it in this step leave too little of the 1 MiB that GitHub takes from a step. Run each check in a step of its own.\n",
     );
   });
 });

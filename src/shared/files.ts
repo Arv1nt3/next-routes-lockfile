@@ -6,6 +6,10 @@ import { randomUUID } from "node:crypto";
 
 // The code Node.js gives an error about a path that leads to nothing.
 const NOT_FOUND = "ENOENT";
+const NO_BYTES = 0;
+
+const isNotFound = (error: unknown): boolean =>
+  isRecord(error) && error["code"] === NOT_FOUND;
 
 /**
  * Reads a text file that may not be there.
@@ -20,8 +24,25 @@ const readTextIfPresent = async (file: string): Promise<string | undefined> => {
   try {
     return await fs.readFile(file, "utf8");
   } catch (error) {
-    if (isRecord(error) && error["code"] === NOT_FOUND) {
+    if (isNotFound(error)) {
       return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Gives the size of a file that may not be there yet.
+ * @param file - Path of the file.
+ * @returns Its size in bytes, 0 when there is no such file.
+ */
+const sizeIfPresent = async (file: string): Promise<number> => {
+  try {
+    const stats = await fs.stat(file);
+    return stats.size;
+  } catch (error) {
+    if (isNotFound(error)) {
+      return NO_BYTES;
     }
     throw error;
   }
@@ -77,4 +98,10 @@ const isDirectory = async (candidate: string): Promise<boolean> => {
  */
 const toPosix = (file: string): string => file.split(path.sep).join("/");
 
-export { isDirectory, readTextIfPresent, toPosix, writeFileAtomically };
+export {
+  isDirectory,
+  readTextIfPresent,
+  sizeIfPresent,
+  toPosix,
+  writeFileAtomically,
+};

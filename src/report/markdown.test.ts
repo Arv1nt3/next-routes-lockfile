@@ -2,7 +2,6 @@ import { DRIFT_REPORT, MATCH_REPORT } from "./report.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import { driftReport, failureReport } from "./report.js";
 import { joinSections, renderPrompt } from "./render.js";
-import { Buffer } from "node:buffer";
 import type { Report } from "./report.js";
 import { SUBJECT } from "../build/project.fixtures.js";
 import { routeOf } from "../core/classify.fixtures.js";
@@ -17,11 +16,6 @@ const HEADING = "### next-routes-lockfile: <code>next-routes&#46;lock</code>";
 const ROOMY = Number.MAX_SAFE_INTEGER;
 const TABLE_HEAD =
   "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
-const LINE_BREAK = 1;
-const SECTION_BREAK = 2;
-const TWO_ROWS = 2;
-
-const sizeOf = (text: string): number => Buffer.byteLength(text);
 
 const rowOf = (route: string): string =>
   `| added | <code>${route}</code> |  | <code>static</code> |`;
@@ -36,14 +30,6 @@ const reportOfAdded = (routes: readonly string[]): Report =>
     },
     "",
   );
-
-// Three routes whose rows have the same size.
-const THREE = reportOfAdded(["/a", "/b", "/c"]);
-const ROW_SIZE = sizeOf(rowOf("/a")) + LINE_BREAK;
-// The size of the report without a row and without its prompt.
-const FRAME_SIZE = sizeOf(summarize(THREE, AT_ROOT, 0));
-const ROOM_FOR_TWO =
-  FRAME_SIZE + sizeOf(TABLE_HEAD) + SECTION_BREAK + TWO_ROWS * ROW_SIZE;
 
 describe(summarize, () => {
   it("shows the changes as a table with the command to accept them", () => {
@@ -135,62 +121,5 @@ describe("summarize with text that Markdown would read as syntax", () => {
     expect(summary).toContain(`\n\n\`\`\`\`sh\n${accept}\n\`\`\`\`\n\n`);
     expect(summary).toContain("\n\n````text\n`next-routes-lockfile check`");
     expect(summary).toContain("\n````\n\n</details>\n\n");
-  });
-});
-
-describe("summarize for a place that takes only so much", () => {
-  it("gives the whole report when it is exactly as long as allowed", () => {
-    expect.hasAssertions();
-
-    const whole = summarize(THREE, AT_ROOT, ROOMY);
-
-    expect(whole).toContain("<summary>Prompt for a coding agent</summary>");
-    expect(summarize(THREE, AT_ROOT, sizeOf(whole))).toBe(whole);
-  });
-
-  it("leaves out the prompt first", () => {
-    expect.hasAssertions();
-
-    const whole = summarize(THREE, AT_ROOT, ROOMY);
-    const shorter = summarize(THREE, AT_ROOT, sizeOf(whole) - LINE_BREAK);
-
-    expect(shorter).not.toContain("Prompt for a coding agent");
-    expect(shorter).not.toContain("too long");
-    expect(shorter).toContain(
-      [TABLE_HEAD, rowOf("/a"), rowOf("/b"), rowOf("/c")].join("\n"),
-    );
-  });
-
-  it("then shows the rows that fit and says how many it left out", () => {
-    expect.hasAssertions();
-
-    const summary = summarize(THREE, AT_ROOT, ROOM_FOR_TWO);
-
-    expect(sizeOf(summary)).toBeLessThanOrEqual(ROOM_FOR_TWO);
-    expect(summary).toContain(
-      `${[TABLE_HEAD, rowOf("/a"), rowOf("/b")].join("\n")}\n\nThis report is too long for GitHub, so it leaves out 1 route. The output of the command lists every route that differs.\n\n`,
-    );
-    expect(summary).not.toContain(rowOf("/c"));
-  });
-
-  it("leaves out a row that is one byte too long", () => {
-    expect.hasAssertions();
-
-    const summary = summarize(THREE, AT_ROOT, ROOM_FOR_TWO - LINE_BREAK);
-
-    expect(summary).toContain(
-      `${[TABLE_HEAD, rowOf("/a")].join("\n")}\n\nThis report is too long for GitHub, so it leaves out 2 routes.`,
-    );
-    expect(summary).not.toContain(rowOf("/b"));
-  });
-
-  it("shows no table when not one row fits", () => {
-    expect.hasAssertions();
-
-    const summary = summarize(THREE, AT_ROOT, 0);
-
-    expect(summary).toContain("so it leaves out 3 routes.");
-    expect(summary).not.toContain("| Change |");
-    expect(summary).toContain("```sh\nnpx next-routes-lockfile update\n```");
   });
 });

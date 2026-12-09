@@ -10,14 +10,13 @@ import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
+import { largestPassing } from "../shared/numbers.js";
 
 const TABLE_HEAD =
   "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
 const NOTHING = "";
 const LINE_BREAK = "\n";
 const SECTION_BREAK = "\n\n";
-// What `findIndex` gives when no element was found.
-const NOT_FOUND = -1;
 // Four spaces start a block that Markdown shows as it is.
 const CODE_BLOCK = /^ {4}/u;
 // A line break, and the indent after it, that does not start an item of a
@@ -141,10 +140,19 @@ const acceptBlock = (accept: string, folder: string): string => {
     : `Run it in ${code(folder)}:${SECTION_BREAK}${block}`;
 };
 
+const HEADING = "### next-routes-lockfile";
+
+const headingOf = (place: Place): string => `${HEADING}: ${code(place.file)}`;
+
+// The blank line at the end keeps a report that is added after this one, in
+// the same summary, from running into it.
+const ended = (sections: readonly (string | undefined)[]): string =>
+  `${joinSections(sections)}${LINE_BREAK}`;
+
 const compose = (report: Report, place: Place, shown: Shown): string => {
   const { leftOut, prompt, rows } = shown;
-  const sections = joinSections([
-    `### next-routes-lockfile: ${code(place.file)}`,
+  return ended([
+    headingOf(place),
     `**${escapeMarkdown(headlineIn(report, place.file))}**`,
     rows.length > 0 ? [TABLE_HEAD, ...rows].join(LINE_BREAK) : NOTHING,
     leftOut > 0 ? leftOutNote(leftOut) : NOTHING,
@@ -154,21 +162,50 @@ const compose = (report: Report, place: Place, shown: Shown): string => {
       : acceptBlock(report.accept, place.folder),
     prompt === undefined ? undefined : promptBlock(prompt),
   ]);
-  // The blank line at the end keeps a report that is added after this one,
-  // in the same summary, from running into it.
-  return `${sections}${LINE_BREAK}`;
 };
 
 const sizeOf = (text: string): number => Buffer.byteLength(text);
 
-// Counts the rows that fit in a number of bytes, one line each.
-const countFitting = (rows: readonly string[], room: number): number => {
-  let used = 0;
-  const firstOver = rows.findIndex((line) => {
-    used += sizeOf(line) + LINE_BREAK.length;
-    return used > room;
-  });
-  return firstOver === NOT_FOUND ? rows.length : firstOver;
+const TOO_LONG =
+  "This report is too long for GitHub. The output of the command has all of it.";
+
+// What is left when even the parts that do not grow with the app are too
+// long, such as the details of an error: the headline, and where to read the
+// rest. A headline or a path too long for that leaves them out too.
+const shortForm = (report: Report, place: Place, room: number): string => {
+  const named = ended([
+    headingOf(place),
+    `**${escapeMarkdown(headlineIn(report, place.file))}**`,
+    TOO_LONG,
+  ]);
+  return sizeOf(named) <= room
+    ? named
+    : ended([
+        HEADING,
+        `**${escapeMarkdown(headlineOf(report.status, TOO_LONG, plainly))}**`,
+      ]);
+};
+
+// The report without its prompt, with as many rows as fit. With every row it
+// needs no note of what it leaves out, so it can fit where one row less and
+// the note do not. Below that, each row makes the report longer, and the most
+// rows that fit can be found by halving.
+const withoutPrompt = (
+  report: Report,
+  place: Place,
+  fits: (text: string) => boolean,
+): string => {
+  const rows = rowsOf(report.diff);
+  const withRows = (count: number): string =>
+    compose(report, place, {
+      leftOut: rows.length - count,
+      prompt: undefined,
+      rows: rows.slice(0, count),
+    });
+  const complete = withRows(rows.length);
+  return fits(complete)
+    ? complete
+    : withRows(largestPassing(rows.length, (count) => fits(withRows(count))));
 };
 
 /**
@@ -178,36 +215,26 @@ const countFitting = (rows: readonly string[], room: number): number => {
  * GitHub takes neither of them beyond a size, and a change in a root layout
  * can make every route of a large app differ at once. A report that is too
  * long loses its prompt first, then the rows that do not fit, and says how
- * many it left out.
+ * many it left out. One that is too long even so says only that, and how the
+ * run ended.
  * @param report - The report.
  * @param place - Where the report is about, in the repository.
- * @param room - The size in bytes that the Markdown may have.
+ * @param room - The size in bytes that the Markdown may have. A room smaller
+ *   than the shortest form of a report gets that form all the same.
  * @returns The Markdown.
  */
 const summarize = (report: Report, place: Place, room: number): string => {
-  const rows = rowsOf(report.diff);
+  const fits = (text: string): boolean => sizeOf(text) <= room;
   const whole = compose(report, place, {
     leftOut: 0,
     prompt: renderPrompt(report),
-    rows,
+    rows: rowsOf(report.diff),
   });
-  if (sizeOf(whole) <= room) {
+  if (fits(whole)) {
     return whole;
   }
-  const frame = compose(report, place, {
-    leftOut: rows.length,
-    prompt: undefined,
-    rows: [],
-  });
-  const fitting = countFitting(
-    rows,
-    room - sizeOf(frame) - TABLE_HEAD.length - SECTION_BREAK.length,
-  );
-  return compose(report, place, {
-    leftOut: rows.length - fitting,
-    prompt: undefined,
-    rows: rows.slice(0, fitting),
-  });
+  const shown = withoutPrompt(report, place, fits);
+  return fits(shown) ? shown : shortForm(report, place, room);
 };
 
 export { summarize };

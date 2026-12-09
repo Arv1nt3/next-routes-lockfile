@@ -123,7 +123,7 @@ On a terminal the result is in colour. In a pipe, a file or a CI log it is the s
 
 In GitHub Actions, `check` also puts an error annotation on the lines of the lockfile that no longer hold, and writes a table of the differences to the job summary, under a heading that names the lockfile by its path in the repository. Under the table, folded away, is the same report as a prompt that you can hand to a coding agent. It needs no token for that. GitHub shows ten annotations of a step, so a run in which more routes differ annotates nine of them and says in the tenth how many more there are. It writes a comment on the pull request only when you ask for it, with [`--comment` or the action](#github-action).
 
-GitHub takes a job summary of up to 1024 KiB and a comment of up to 65,536 characters. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. The output of the command always lists every route.
+GitHub takes up to 1024 KiB of job summary from one step, counting every report that the step writes there, and a comment of up to 65,536 characters. A report that is longer leaves out the prompt first and then the rows that do not fit, and says how many routes it left out. One that is too long even without a table, such as one with a very long error, keeps only its headline. The output of the command always has the whole report.
 
 ## Usage
 

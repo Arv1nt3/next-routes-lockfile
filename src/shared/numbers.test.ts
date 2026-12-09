@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { largestOf, smallestOf } from "./numbers.js";
+import { largestOf, largestPassing, smallestOf } from "./numbers.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -30,6 +30,40 @@ describe(largestOf, () => {
   it("holds for more values than a call takes arguments", () => {
     expect.hasAssertions();
     expect(largestOf([...padding, LARGEST], SMALLEST)).toBe(LARGEST);
+  });
+});
+
+describe(largestPassing, () => {
+  const LIMIT = 1_000_000;
+  // Halving a range of a million takes about twenty questions.
+  const QUESTIONS = 21;
+
+  it("finds the largest value that passes", () => {
+    expect.hasAssertions();
+    expect(largestPassing(LARGEST, (value) => value <= MIDDLE)).toBe(MIDDLE);
+  });
+
+  it("gives the limit when every value passes", () => {
+    expect.hasAssertions();
+    expect(largestPassing(LARGEST, () => true)).toBe(LARGEST);
+  });
+
+  it("gives 0 when no value passes", () => {
+    expect.hasAssertions();
+    expect(largestPassing(LARGEST, () => false)).toBe(0);
+  });
+
+  it("asks about only a few of the values", () => {
+    expect.hasAssertions();
+
+    const asked: number[] = [];
+    const found = largestPassing(LIMIT, (value) => {
+      asked.push(value);
+      return value <= BOUND;
+    });
+
+    expect(found).toBe(BOUND);
+    expect(asked.length).toBeLessThanOrEqual(QUESTIONS);
   });
 });
 
