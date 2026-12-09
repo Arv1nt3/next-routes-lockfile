@@ -86,6 +86,28 @@ jobs:
       - run: npm run build
       - run: npm run test:integration
 
+  macos:
+    # The same on macOS, whose file system takes names that differ only in
+    # case for one name, and whose temporary folder lies behind a link.
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run test:integration
+
   oldest-node:
     # The oldest Node.js that package.json lets the package run on. The tools
     # of this repository need a newer one, so the package is built with the
@@ -331,7 +353,7 @@ jobs:
     # that is added above needs only its name in `needs` here, and no change
     # to the rules.
     name: Required checks
-    needs: [check, windows, oldest-node, action, versions, next]
+    needs: [check, windows, macos, oldest-node, action, versions, next]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
