@@ -1,5 +1,5 @@
+import { ADVISORY_URL, ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import type { BuildExit, RunBuild } from "./run-build.js";
-import { ISSUES_URL, LIMITATIONS_URL } from "../shared/links.js";
 import { PROJECT_DIR, record } from "./recorded-build.fixtures.js";
 import {
   SNAPSHOT_FILE_VARIABLE,
@@ -218,7 +218,7 @@ describe("recordBuild defects", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: `This is a bug. Please report it at ${ISSUES_URL} with the details of the error:`,
+        detail: `This is a bug. Please report it at ${ISSUES_URL} with the details of the error below, after you take out what is private, such as paths and settings of your app. Report a problem that touches security at ${ADVISORY_URL} instead, where only the maintainers read it. The details of the error:`,
         evidence: "    TypeError: boom\n\n        at record",
         headline:
           "next-routes-lockfile could not record the routes of this build.",

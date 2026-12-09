@@ -1,6 +1,6 @@
+import { ADVISORY_URL, ISSUES_URL } from "../shared/links.js";
 import { describe, expect, it, vi } from "vitest";
 import type { Environment } from "../shared/environment.js";
-import { ISSUES_URL } from "../shared/links.js";
 import type { RecordedSystem } from "./system.fixtures.js";
 import type { RunBuild } from "../build/run-build.js";
 import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
@@ -34,7 +34,7 @@ describe("run that meets an error it did not expect", () => {
 
     await expect(run(["check"], app.system)).resolves.toBe(EXIT_ERROR);
     expect(app.errors()).toContain(
-      `✗ next-routes-lockfile ran into an unexpected error.\n\nThis is a bug. Please report it at ${ISSUES_URL} with the details of the error:\n\n    `,
+      `✗ next-routes-lockfile ran into an unexpected error.\n\nThis is a bug. Please report it at ${ISSUES_URL} with the details of the error below, after you take out what is private, such as paths and settings of your app. Report a problem that touches security at ${ADVISORY_URL} instead, where only the maintainers read it. The details of the error:\n\n    `,
     );
     expect(app.errors()).toContain("EISDIR");
     expect(app.output()).toBe("");

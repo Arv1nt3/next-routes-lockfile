@@ -1,4 +1,4 @@
-import { ISSUES_URL, LIMITATIONS_URL } from "./links.js";
+import { ADVISORY_URL, ISSUES_URL, LIMITATIONS_URL } from "./links.js";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -47,5 +47,13 @@ describe("the links in messages", () => {
     expect(manifest).toMatchObject({
       homepage: LIMITATIONS_URL.replace(hash, "#readme"),
     });
+  });
+
+  it("send a problem of security where the issue forms send it", async () => {
+    expect.hasAssertions();
+
+    await expect(
+      readRootFile(".github/ISSUE_TEMPLATE/config.yml"),
+    ).resolves.toContain(`url: ${ADVISORY_URL}\n`);
   });
 });

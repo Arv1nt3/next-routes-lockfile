@@ -11,4 +11,11 @@ const ISSUES_URL = "https://github.com/Arv1nt3/next-routes-lockfile/issues";
 const LIMITATIONS_URL =
   "https://github.com/Arv1nt3/next-routes-lockfile#limitations";
 
-export { ISSUES_URL, LIMITATIONS_URL };
+/**
+ * Where a problem of security is reported, so that only the maintainers read
+ * it.
+ */
+const ADVISORY_URL =
+  "https://github.com/Arv1nt3/next-routes-lockfile/security/advisories/new";
+
+export { ADVISORY_URL, ISSUES_URL, LIMITATIONS_URL };

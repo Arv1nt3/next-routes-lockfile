@@ -1,7 +1,7 @@
+import { ADVISORY_URL, ISSUES_URL } from "../shared/links.js";
 import type { Failure, Report, Status } from "./report.js";
 import { codeSpan, quoteBlock } from "./quoting.js";
 import { columnsOf, padToColumns } from "./columns.js";
-import { ISSUES_URL } from "../shared/links.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { encodeRoute } from "../core/route-encoding.js";
@@ -206,7 +206,7 @@ const describeUsageError = (
  * @returns The failure.
  */
 const defectOf = (headline: string, details: string): Failure => ({
-  detail: `This is a bug. Please report it at ${ISSUES_URL} with the details of the error:`,
+  detail: `This is a bug. Please report it at ${ISSUES_URL} with the details of the error below, after you take out what is private, such as paths and settings of your app. Report a problem that touches security at ${ADVISORY_URL} instead, where only the maintainers read it. The details of the error:`,
   evidence: quoteBlock(details.trimEnd()),
   headline,
 });

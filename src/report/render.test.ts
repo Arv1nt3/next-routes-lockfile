@@ -217,7 +217,7 @@ describe(describeBug, () => {
     const text = describeBug(new Error("disk on fire"), marking);
 
     expect(text).toContain(
-      "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n\nThis is a bug. Please report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with the details of the error:\n\n    Error: disk on fire\n        at ",
+      "<failure>✗ next-routes-lockfile ran into an unexpected error.</failure>\n\nThis is a bug. Please report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with the details of the error below, after you take out what is private, such as paths and settings of your app. Report a problem that touches security at https://github.com/Arv1nt3/next-routes-lockfile/security/advisories/new instead, where only the maintainers read it. The details of the error:\n\n    Error: disk on fire\n        at ",
     );
     expect(text).toMatch(/\S\n$/u);
   });
