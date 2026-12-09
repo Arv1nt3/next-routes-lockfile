@@ -15,9 +15,10 @@ import {
   renderText,
 } from "./render.js";
 import { describe, expect, it, vi } from "vitest";
+import { driftReport, missingReport } from "./report.js";
 import type { Paint } from "./render.js";
 import { SUBJECT } from "../build/project.fixtures.js";
-import { missingReport } from "./report.js";
+import { routeOf } from "../core/classify.fixtures.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -62,6 +63,24 @@ describe(renderText, () => {
 
     expect(renderText(MATCH_REPORT, plainly)).toBe(
       "✓ next-routes.lock matches this build (2 routes).\n",
+    );
+  });
+
+  it("lines up how routes render after a route whose letters are two columns wide", () => {
+    expect.hasAssertions();
+
+    const report = driftReport(
+      SUBJECT,
+      {
+        added: [routeOf("/ブログ", "static"), routeOf("/blog", "dynamic")],
+        changed: [],
+        removed: [],
+      },
+      "",
+    );
+
+    expect(renderText(report, plainly)).toContain(
+      "  + added    /ブログ  static\n  + added    /blog    dynamic\n",
     );
   });
 });

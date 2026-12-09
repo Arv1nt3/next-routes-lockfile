@@ -1,4 +1,5 @@
 import type { Failure, Report, Status } from "./report.js";
+import { columnsOf, padToColumns } from "./columns.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { inspect } from "node:util";
@@ -134,17 +135,17 @@ const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
   })),
 ];
 
-// The routes are padded to the longest one, so that how they render lines up
-// in a column of its own.
+// The routes are padded to the widest one on a terminal, so that how they
+// render lines up in a column of its own, also after a route in Japanese.
 const changeLines = (diff: RouteDiff, paint: Paint): readonly string[] => {
   const changes = changesOf(diff);
   const width = largestOf(
-    changes.map((change) => change.route.length),
+    changes.map((change) => columnsOf(change.route)),
     0,
   );
   return changes.map(
     ({ label, rendering, route, tone }) =>
-      `  ${paint(label, tone)}  ${route.padEnd(width)}  ${rendering}`,
+      `  ${paint(label, tone)}  ${padToColumns(route, width)}  ${rendering}`,
   );
 };
 
