@@ -4,6 +4,7 @@ import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
+import { largestOf } from "../shared/numbers.js";
 
 const TABLE_HEAD =
   "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
@@ -47,9 +48,9 @@ const code = (text: string): string => `<code>${escapeMarkdown(text)}</code>`;
 // that run would end the block early.
 const fenced = (text: string, language: string): string => {
   const runs = text.match(BACKTICKS) ?? [];
-  const length = Math.max(
+  const length = largestOf(
+    runs.map((run) => run.length + ONE_MORE),
     SHORTEST_FENCE,
-    ...runs.map((run) => run.length + ONE_MORE),
   );
   const fence = BACKTICK.repeat(length);
   return `${fence}${language}\n${text}\n${fence}`;

@@ -1,6 +1,7 @@
 import type { BuildResult, PrerenderOutput } from "./build-result.js";
 import type { Revalidate, Route, RouteMode } from "./lockfile.js";
 import { hasDynamicSegment, isPublicRoute, pathTestOf } from "./route-names.js";
+import { largestOf, smallestOf } from "../shared/numbers.js";
 import type { Router } from "./route-names.js";
 import { listingOf } from "./listing.js";
 
@@ -61,9 +62,10 @@ const revalidateOf = (
   const seconds = intervalsOf(evidence, build).filter(
     (value) => typeof value === "number",
   );
-  return seconds.length === 0
+  const [first] = seconds;
+  return first === undefined
     ? undefined
-    : { max: Math.max(...seconds), min: Math.min(...seconds) };
+    : { max: largestOf(seconds, first), min: smallestOf(seconds, first) };
 };
 
 // With Cache Components every prerender is marked partially static, so the

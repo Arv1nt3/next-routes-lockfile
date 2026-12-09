@@ -2,6 +2,7 @@ import type { Report, Status } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
 import { inspect } from "node:util";
+import { largestOf } from "../shared/numbers.js";
 
 /**
  * What a piece of the text report means. A terminal shows each meaning in a
@@ -102,7 +103,10 @@ const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
 // in a column of its own.
 const changeLines = (diff: RouteDiff, paint: Paint): readonly string[] => {
   const changes = changesOf(diff);
-  const width = Math.max(0, ...changes.map((change) => change.route.length));
+  const width = largestOf(
+    changes.map((change) => change.route.length),
+    0,
+  );
   return changes.map(
     ({ label, rendering, route, tone }) =>
       `  ${paint(label, tone)}  ${route.padEnd(width)}  ${rendering}`,
