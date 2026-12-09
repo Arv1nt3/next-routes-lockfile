@@ -4,6 +4,7 @@ import { columnsOf, padToColumns } from "./columns.js";
 import { ISSUES_URL } from "../shared/links.js";
 import type { RouteDiff } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
+import { encodeRoute } from "../core/route-encoding.js";
 import { inspect } from "node:util";
 import { largestOf } from "../shared/numbers.js";
 
@@ -64,23 +65,25 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
 // Paints nothing: for text that is read as it is, wherever it ends up.
 const plainly: Paint = (text) => text;
 
+// A route is shown as the lockfile writes it, so that a name with a line
+// break or a tab stays on its own line, in its column.
 const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
   ...diff.changed.map(({ now, was }): ChangeLine => ({
     label: "~ changed",
     rendering: `${describeRendering(was)} -> ${describeRendering(now)}`,
-    route: was.route,
+    route: encodeRoute(was.route),
     tone: "changed",
   })),
   ...diff.added.map((route): ChangeLine => ({
     label: "+ added  ",
     rendering: describeRendering(route),
-    route: route.route,
+    route: encodeRoute(route.route),
     tone: "added",
   })),
   ...diff.removed.map((route): ChangeLine => ({
     label: "- removed",
     rendering: describeRendering(route),
-    route: route.route,
+    route: encodeRoute(route.route),
     tone: "removed",
   })),
 ];

@@ -1,13 +1,18 @@
-// A lockfile line separates its fields with spaces, so a route is written
-// with its white space percent-encoded. `%` is encoded too, so that every
-// name reads back as it was: a page at `/a b` is written `/a%20b`, and a page
-// whose name really is `/a%20b` is written `/a%2520b`.
-const ENCODED = /[\s%]/gu;
+// A lockfile line separates its fields with spaces and ends at a line break,
+// so a route is written with its white space and its control characters
+// percent-encoded: a line then shows every character it holds, on a terminal
+// as in a review. `%` is encoded too, so that every name reads back as it
+// was: a page at `/a b` is written `/a%20b`, and a page whose name really is
+// `/a%20b` is written `/a%2520b`.
+const ENCODED = /[\s%\p{Cc}]/gu;
 
 /**
- * Writes the name of a route the way a lockfile line holds it.
+ * Writes the name of a route the way a lockfile line holds it. A report shows
+ * routes so too, which keeps each on one line and finds its line in the
+ * lockfile.
  * @param route - The route as Next.js names it.
- * @returns The name with `%` and white space percent-encoded.
+ * @returns The name with `%`, white space and control characters
+ *   percent-encoded.
  */
 const encodeRoute = (route: string): string =>
   route.replaceAll(ENCODED, (character) => encodeURIComponent(character));

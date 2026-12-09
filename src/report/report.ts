@@ -3,6 +3,7 @@ import type { Command } from "../cli/args.js";
 import type { Route } from "../core/lockfile.js";
 import { countDifferences } from "../core/diff.js";
 import { describeRendering } from "../core/lockfile.js";
+import { encodeRoute } from "../core/route-encoding.js";
 import { routeLinesOf } from "../core/lockfile-lines.js";
 
 /**
@@ -137,23 +138,24 @@ const reportOf = (
   status,
 });
 
+// A route is named as the lockfile writes it, as on the line annotated.
 const findingsOf = (
   diff: RouteDiff,
   lineOf: (route: string) => number | undefined,
 ): readonly Finding[] => [
   ...diff.changed.map(({ now, was }) => ({
     line: lineOf(was.route),
-    message: `${was.route} is recorded as "${describeRendering(was)}" and now renders as "${describeRendering(now)}".`,
+    message: `${encodeRoute(was.route)} is recorded as "${describeRendering(was)}" and now renders as "${describeRendering(now)}".`,
     title: "Route renders differently",
   })),
   ...diff.added.map((route) => ({
     line: undefined,
-    message: `${route.route} renders as "${describeRendering(route)}" and is not recorded yet.`,
+    message: `${encodeRoute(route.route)} renders as "${describeRendering(route)}" and is not recorded yet.`,
     title: "Route added",
   })),
   ...diff.removed.map((route) => ({
     line: lineOf(route.route),
-    message: `${route.route} is recorded as "${describeRendering(route)}", but the build no longer has it.`,
+    message: `${encodeRoute(route.route)} is recorded as "${describeRendering(route)}", but the build no longer has it.`,
     title: "Route removed",
   })),
 ];

@@ -170,6 +170,18 @@ describe("revalidation times that are not whole seconds", () => {
   });
 });
 
+describe("routes with control characters in their names", () => {
+  it("writes them encoded, so the line shows all it holds", () => {
+    expect.hasAssertions();
+
+    const route: Route = { ...home, route: "/a\u001B[31mb\u007F\u0085" };
+
+    expect(serializeLockfile([route])).toBe(
+      `${HEADER}\n/a%1B[31mb%7F%C2%85 static\n`,
+    );
+  });
+});
+
 describe("routes with white space in their names", () => {
   it("writes the white space encoded, so the route stays one field", () => {
     expect.hasAssertions();
@@ -181,7 +193,7 @@ describe("routes with white space in their names", () => {
     );
   });
 
-  it.each(["/my page", "/my%20page", "/50%", "/a　b", "/%25"])(
+  it.each(["/my page", "/my%20page", "/50%", "/a　b", "/%25", "/a\u0001b"])(
     "reads %s back as it was",
     (name) => {
       expect.hasAssertions();

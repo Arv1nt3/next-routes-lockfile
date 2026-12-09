@@ -4,6 +4,7 @@ import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
+import { encodeRoute } from "../core/route-encoding.js";
 import { fenceFor } from "./quoting.js";
 import { largestPassing } from "../shared/numbers.js";
 
@@ -62,22 +63,29 @@ const unwrap = (text: string): string =>
 
 const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
 
+// A route is shown as the lockfile writes it: HTML would show a line break
+// or a tab in it as a space.
 const rowsOf = (diff: RouteDiff): readonly string[] => [
   ...diff.changed.map(({ now, was }) =>
     row([
       "changed",
-      code(was.route),
+      code(encodeRoute(was.route)),
       code(describeRendering(was)),
       code(describeRendering(now)),
     ]),
   ),
   ...diff.added.map((route) =>
-    row(["added", code(route.route), NOTHING, code(describeRendering(route))]),
+    row([
+      "added",
+      code(encodeRoute(route.route)),
+      NOTHING,
+      code(describeRendering(route)),
+    ]),
   ),
   ...diff.removed.map((route) =>
     row([
       "removed",
-      code(route.route),
+      code(encodeRoute(route.route)),
       code(describeRendering(route)),
       NOTHING,
     ]),

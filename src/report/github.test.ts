@@ -53,7 +53,7 @@ describe(annotate, () => {
     const report = driftReport(SUBJECT, diff, "");
 
     expect(annotate(report, "apps/a,b:c/next-routes.lock")).toBe(
-      '::error file=apps/a%2Cb%3Ac/next-routes.lock,title=Route added::/a%25b%0D renders as "static" and is not recorded yet.\n',
+      '::error file=apps/a%2Cb%3Ac/next-routes.lock,title=Route added::/a%2525b%250D renders as "static" and is not recorded yet.\n',
     );
   });
 });
