@@ -142,6 +142,29 @@ jobs:
           npm pack --pack-destination "${RUNNER_TEMP}/package"
           tarballs=("${RUNNER_TEMP}"/package/*.tgz)
           echo "tarball=${tarballs[0]}" >> "${GITHUB_OUTPUT}"
+      - name: Use both entries of the package in a project that installed it
+        # The steps below run the command and the adapter from the packed
+        # file. This one loads the main entry as a CommonJS next.config does,
+        # the adapter entry as Next.js does, and type-checks the files of
+        # fixtures/typescript against the installed package. The project sits
+        # in node_modules, so that Next.js and TypeScript come from the
+        # checkout and only the package comes from the packed file.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          consumer=node_modules/.consumer
+          mkdir "${consumer}"
+          cp fixtures/typescript/*.ts fixtures/typescript/tsconfig.json "${consumer}"
+          echo '{ "private": true, "type": "module" }' > "${consumer}/package.json"
+          npm install --prefix "${consumer}" --no-save --no-package-lock --no-audit --no-fund --ignore-scripts "${TARBALL}"
+          cd "${consumer}"
+          exports="$(node --eval 'process.stdout.write(Object.keys(require("next-routes-lockfile")).sort().join(" "))')"
+          echo "Exports: ${exports}"
+          test "${exports}" = "diffRoutes parseLockfile serializeLockfile withRoutesLockfile"
+          adapter="$(node --input-type=module --eval 'const { default: adapter } = await import("next-routes-lockfile/adapter"); process.stdout.write(adapter.name)')"
+          echo "Adapter: ${adapter}"
+          test "${adapter}" = "next-routes-lockfile"
+          node ../typescript/bin/tsc --project .
       - name: Check an app whose routes match its lockfile
         uses: ./
         with:
