@@ -27,9 +27,10 @@ const POWERSHELL_SINGLE_QUOTES = /['‘’‚‛]/gu;
 const LINE_BREAK = /[\n\r]/u;
 
 /**
- * Writes a word so that a POSIX shell reads it back as that one word.
- * PowerShell reads the result the same way, unless the word holds a single
- * quote.
+ * Writes a word so that a POSIX shell reads it back as that one word. Other
+ * shells may read it otherwise: PowerShell takes a bare `,` or a leading `@`
+ * as syntax, and `cmd.exe` takes no single quotes. `typedWordOf` writes words
+ * for the shells of Windows.
  * @param word - Any text.
  * @returns The word, in single quotes when a shell would not read it as it is.
  */

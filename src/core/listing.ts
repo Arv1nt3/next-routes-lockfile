@@ -137,7 +137,8 @@ const routesOfStaticFiles = (
 // is prerendered as `/`.
 //
 // A prerender with an empty shell prerenders nothing: the whole page waits
-// for the request, and Next.js lists the route as rendered on request.
+// for the request, so the route is rendered on request, even where the route
+// table of Next.js marks a route with dynamic segments as partly prerendered.
 //
 // The payloads of a prerender are those of the router of its function.
 const prerendersByRoute = (

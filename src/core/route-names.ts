@@ -56,8 +56,9 @@ const isPagesRouterRoute = (name: string): boolean =>
  * The Pages Router fetches `/_next/data/<build id>/*.json`, and nothing else
  * it lists is a payload: a page may well be named `/guide.rsc` or
  * `/books.segments/chapter`. The App Router fetches `.rsc` and the payloads
- * of the segments of a page, and none of its routes starts with `/_next`, as
- * a folder whose name starts with `_` is not part of a route.
+ * of the segments of a page. A folder whose name starts with `_` is not part
+ * of a route, so a route of the App Router starts with `/_next` only when its
+ * folder writes the underscore as `%5F`, and the manifests then list it.
  *
  * A route of the App Router may be named like a payload too, as
  * `app/guide.rsc` is, and a value may make a path look like one, as `one.rsc`

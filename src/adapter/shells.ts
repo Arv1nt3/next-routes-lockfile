@@ -34,9 +34,10 @@ const isEmptyFile = async (file: string): Promise<boolean> => {
  * With Cache Components a route may leave its whole page to the request: one
  * without a `Suspense` boundary below the `<html>` element, or one that opts
  * out of its static shell. Next.js still reports a prerender for it, with a
- * shell that is an empty file, and its own route table lists the route as
- * rendered on request. Newer versions say so in the output; the file says it
- * in every supported version.
+ * shell that is an empty file. Its own route table lists such a route as
+ * rendered on request, except a route with dynamic segments, which it still
+ * marks as partly prerendered. Newer versions say in the output that the
+ * shell is empty; the file says it in every supported version.
  * @param prerenders - The prerenders of a build.
  * @returns The ids of those whose shell is empty.
  */
