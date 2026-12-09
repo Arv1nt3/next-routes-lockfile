@@ -70,7 +70,9 @@ describe("loadAdapter around an adapter that is a function", () => {
     const config = { reactStrictMode: true };
     const { modifyConfig } = adapter;
     assert(typeof modifyConfig === "function");
-    const modified: unknown = Reflect.apply(modifyConfig, adapter, [config]);
+    const modified: unknown = await Reflect.apply(modifyConfig, adapter, [
+      config,
+    ]);
     await adapter.onBuildComplete(context);
 
     expect(adapter.name).toBe("Deploy");

@@ -130,7 +130,9 @@ describe("loadAdapter around an adapter that is more than a plain object", () =>
     const { modifyConfig } = adapter;
     assert(typeof modifyConfig === "function");
     // Next.js calls a hook as a method of the adapter it loaded.
-    const modified: unknown = Reflect.apply(modifyConfig, adapter, [config]);
+    const modified: unknown = await Reflect.apply(modifyConfig, adapter, [
+      config,
+    ]);
     await adapter.onBuildComplete(context);
 
     expect(adapter.name).toBe("class-adapter");

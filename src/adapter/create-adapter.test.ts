@@ -65,6 +65,7 @@ describe("loadAdapter outside a run", () => {
 
     expect(adapter.name).toBe("next-routes-lockfile");
     expect(adapter["modifyConfig"]).toBeUndefined();
+    expect(adapter["getCapabilities"]).toBeUndefined();
     await expect(adapter.onBuildComplete(context)).resolves.toBeUndefined();
   });
 

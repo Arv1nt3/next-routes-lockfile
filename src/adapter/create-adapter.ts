@@ -12,6 +12,7 @@ import { isRecord } from "../shared/guards.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { recordRoutes } from "./record-routes.js";
+import { withFields } from "../shared/objects.js";
 
 /**
  * A Next.js adapter that records the routes of a build. Everything else it is
@@ -115,18 +116,58 @@ const memberOf = (inner: object, name: string | symbol): unknown => {
     : member;
 };
 
+// An adapter may hand the end of the build to another one: its
+// `modifyConfig` returns a config whose `adapterPath` names that adapter, and
+// Next.js loads that one when the build is complete. The config keeps naming
+// this adapter, so that the routes are still recorded, and the adapter it
+// named ends the build. A config that names no adapter leaves none to end it.
+const modifyConfigOf = (
+  inner: object,
+  place: Place,
+  handOff: (adapter: object) => void,
+): unknown => {
+  const hook = memberOf(inner, "modifyConfig");
+  if (!isHook(hook)) {
+    return hook;
+  }
+  return async (
+    config: object,
+    ...rest: readonly unknown[]
+  ): Promise<unknown> => {
+    const own: unknown = Reflect.get(config, "adapterPath");
+    const modified: unknown = await hook(config, ...rest);
+    if (!isRecord(modified) || modified["adapterPath"] === own) {
+      return modified;
+    }
+    const named = modified["adapterPath"];
+    handOff(
+      typeof named === "string" ? await loadInner(named, place) : NO_ADAPTER,
+    );
+    return withFields(modified, { adapterPath: own });
+  };
+};
+
 // The wrapped adapter is consulted on every read, not copied: a copy would
 // miss what it inherits and what it sets later. The proxy stands on an object
 // of its own, because a proxy of the adapter itself could not answer
 // `onBuildComplete` differently when the adapter is frozen.
-const wrap = (inner: object, recording: Recording | undefined): Adapter => {
+const wrap = (
+  inner: object,
+  recording: Recording | undefined,
+  place: Place,
+): Adapter => {
+  // The adapter whose hooks end the build.
+  let finisher = inner;
+  const handOff = (adapter: object): void => {
+    finisher = adapter;
+  };
   const own: Adapter = {
     name: ADAPTER_NAME,
     onBuildComplete: async (context: BuildContext): Promise<void> => {
       if (recording !== undefined) {
         await recordRoutes(context, recording);
       }
-      const hook = memberOf(inner, "onBuildComplete");
+      const hook = memberOf(finisher, "onBuildComplete");
       if (isHook(hook)) {
         await hook(context);
       }
@@ -137,7 +178,10 @@ const wrap = (inner: object, recording: Recording | undefined): Adapter => {
       if (name === "onBuildComplete") {
         return target.onBuildComplete;
       }
-      const member = memberOf(inner, name);
+      if (name === "modifyConfig") {
+        return modifyConfigOf(inner, place, handOff);
+      }
+      const member = memberOf(finisher, name);
       return name === "name" ? (member ?? target.name) : member;
     },
   });
@@ -163,7 +207,7 @@ const loadAdapter = async (
   const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
   const inner =
     specifier === undefined ? NO_ADAPTER : await loadInner(specifier, place);
-  return wrap(inner, recording);
+  return wrap(inner, recording, place);
 };
 
 export { loadAdapter };
