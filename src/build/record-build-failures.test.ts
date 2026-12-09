@@ -15,7 +15,7 @@ import { serializeLockfile } from "../core/lockfile.js";
 vi.setConfig({ testTimeout: 5000 });
 
 // What to do about any build that failed, Next.js being one cause of it.
-const FIX_IT = `This command failed:\n\n    next build\n\nFix the build and run this again. If this command passes when you run it yourself, Next.js cannot build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`;
+const FIX_IT = `This command failed:\n\n    next build\n\nThe first error that the build printed says why. Fix the build and run this again. If the command passes when you run it yourself and fails again here, Next.js may be unable to build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`;
 
 // A build that ends with an error of its own.
 const failingBuild: RunBuild = async () => {

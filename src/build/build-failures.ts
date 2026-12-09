@@ -28,7 +28,7 @@ const buildFailed = <Value>(plan: BuildPlan): Attempt<Value> =>
   failed(
     "The build failed, so its routes could not be recorded.",
     [
-      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nFix the build and run this again. If this command passes when you run it yourself, Next.js cannot build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`,
+      `This command failed:\n\n${quoteBlock(plan.command.text)}\n\nThe first error that the build printed says why. Fix the build and run this again. If the command passes when you run it yourself and fails again here, Next.js may be unable to build this app with an adapter attached, as happens with some apps: ${LIMITATIONS_URL}`,
       ...(plan.knownFailure === undefined ? [] : [plan.knownFailure]),
     ].join(PARAGRAPH_BREAK),
   );
