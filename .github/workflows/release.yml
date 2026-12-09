@@ -95,8 +95,8 @@ jobs:
         env:
           NAME: ${{ steps.package.outputs.name }}
           VERSION: ${{ steps.package.outputs.version }}
-        # npm answers E404 for a package it does not have, and nothing for a
-        # version it does not have. Any other failure stops the run.
+        # npm answers E404 for a package or a version that it does not have.
+        # Any other failure stops the run.
         run: |
           if ! found="$(npm view "${NAME}@${VERSION}" version 2> npm-view.err)"; then
             if ! grep --quiet "E404" npm-view.err; then
@@ -125,6 +125,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,9 +137,16 @@ jobs:
           package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
-      # The package is built by its prepack script.
-      - run: mkdir "${RUNNER_TEMP}/package"
-      - run: npm pack --pack-destination "${RUNNER_TEMP}/package"
+      # The package is built by its prepack script. Its digest goes to the
+      # publish, which publishes only this file.
+      - name: Pack the package
+        id: pack
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --pack-destination "${RUNNER_TEMP}/package"
+          tarballs=("${RUNNER_TEMP}"/package/*.tgz)
+          digest="$(openssl dgst -sha512 -binary "${tarballs[0]}" | base64 --wrap=0)"
+          echo "integrity=sha512-${digest}" >> "${GITHUB_OUTPUT}"
       # Shows a tarball that npm would refuse before anyone approves the
       # publish, which runs the same command for real, with provenance.
       - name: Try the publish
@@ -154,7 +163,8 @@ jobs:
   publish:
     name: Publish to npm
     needs: [guard, pack]
-    # npm accepts a publish without a token only from a GitHub-hosted runner.
+    # npm accepts a publish without a token only from a GitHub-hosted runner,
+    # which has jq.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
@@ -175,22 +185,53 @@ jobs:
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - run: npm install --global "npm@${NPM_VERSION}"
+      # The file is the one that the job before packed, and it holds the
+      # package and the version that the guard checked.
+      - name: Check the file to publish
+        id: file
+        shell: bash
+        env:
+          NAME: ${{ needs.guard.outputs.name }}
+          PACKED: ${{ needs.pack.outputs.integrity }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          tarballs=(package/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+            echo "::error::The artifact holds ${#tarballs[@]} files that end in .tgz, and the publish takes exactly one. Run the whole workflow again."
+            exit 1
+          fi
+          # Written with ./ so that npm reads a file. package/name.tgz would
+          # be the shorthand of a repository on GitHub, which npm refuses.
+          tarball="./${tarballs[0]}"
+          integrity="sha512-$(openssl dgst -sha512 -binary "${tarball}" | base64 --wrap=0)"
+          if [ "${integrity}" != "${PACKED}" ]; then
+            echo "::error::The file to publish has the digest ${integrity}, and the job that packed it gave ${PACKED}. Run the whole workflow again."
+            exit 1
+          fi
+          inside="$(tar --extract --to-stdout --file "${tarball}" package/package.json | jq --raw-output '.name + "@" + .version')"
+          if [ "${inside}" != "${NAME}@${VERSION}" ]; then
+            echo "::error::The file to publish holds ${inside}, and the guard checked ${NAME}@${VERSION}. Run the whole workflow again."
+            exit 1
+          fi
+          {
+            echo "tarball=${tarball}"
+            echo "integrity=${integrity}"
+          } >> "${GITHUB_OUTPUT}"
       # A run can publish and then stop before the release. Run again, it
       # finds its own file on npm and goes on, because npm never takes the
       # same version twice. A different file under that version stops it.
       - name: Publish, unless npm has this file already
         shell: bash
         env:
+          INTEGRITY: ${{ steps.file.outputs.integrity }}
           NAME: ${{ needs.guard.outputs.name }}
+          TARBALL: ${{ steps.file.outputs.tarball }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
-          tarballs=(package/*.tgz)
-          # Written with ./ so that npm reads a file. package/name.tgz would
-          # be the shorthand of a repository on GitHub, which npm refuses.
-          tarball="./${tarballs[0]}"
-          integrity="sha512-$(openssl dgst -sha512 -binary "${tarball}" | base64 --wrap=0)"
-          # npm answers E404 for a package it does not have, and nothing for
-          # a version it does not have. Any other failure stops the job.
+          tarball="${TARBALL}"
+          integrity="${INTEGRITY}"
+          # npm answers E404 for a package or a version that it does not
+          # have. Any other failure stops the job.
           if ! published="$(npm view "${NAME}@${VERSION}" dist.integrity 2> npm-view.err)"; then
             if ! grep --quiet "E404" npm-view.err; then
               cat npm-view.err
@@ -218,15 +259,40 @@ jobs:
       # Creates the tag and the release.
       contents: write
     steps:
-      # The notes are the pull requests merged since the release before,
-      # grouped as .github/release.yml says.
-      - name: Create the tag and the release
+      # The tag names the commit that every job of this run tested and that
+      # npm now has. A tag of that name may have been made while the run
+      # waited, by an earlier attempt of this job or by someone else: it is
+      # taken only when it names the same commit.
+      - name: Create the tag
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.guard.outputs.version }}
+          TAG: v${{ needs.guard.outputs.version }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
+            exit 0
+          fi
+          if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')"; then
+            echo "::error::GitHub did not create the tag ${TAG}, and there is no such tag. Read the errors above, then run this job again."
+            exit 1
+          fi
+          read -r type commit <<< "${object}"
+          # An annotated tag points at a tag object, which names the commit.
+          if [ "${type}" = "tag" ]; then
+            commit="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${commit}" --jq '.object.sha')"
+          fi
+          if [ "${commit}" != "${GITHUB_SHA}" ]; then
+            echo "::error::The tag ${TAG} names the commit ${commit}, and this run tested and published ${GITHUB_SHA}. Someone made the tag while the run waited. Remove that tag, then run this job again."
+            exit 1
+          fi
+      # The notes are the pull requests merged since the release before,
+      # grouped as .github/release.yml says.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.guard.outputs.version }}
         run: >
-          gh release create "v${VERSION}"
+          gh release create "${TAG}"
           --repo "${GITHUB_REPOSITORY}"
-          --target "${GITHUB_SHA}"
-          --title "v${VERSION}"
+          --verify-tag
+          --title "${TAG}"
           --generate-notes
