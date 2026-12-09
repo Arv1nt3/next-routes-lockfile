@@ -1,3 +1,4 @@
+import { hasInvisible, quoted } from "../shared/quoted.js";
 import { largestOf } from "../shared/numbers.js";
 
 const BLOCK_INDENT = "    ";
@@ -10,8 +11,6 @@ const SHORTEST_SPAN = 1;
 // A name that Markdown would change at an end of a code span without a space
 // there.
 const PADDED = /^[\s`]|[\s`]$/u;
-// A character that does not show as itself, such as a line break or a tab.
-const CONTROL = /\p{Cc}/u;
 
 /**
  * Sets text that comes from outside, such as a command or the words of an
@@ -41,13 +40,14 @@ const fenceFor = (text: string, shortest: number): string => {
  * Writes a name that comes from outside, such as a folder, so that each of
  * its characters shows. Unquoted, a line break would split the name in two,
  * and two of them would end a paragraph of Markdown. So a name with a line
- * break, a tab or another control character is written in double quotes with
- * escapes, as JSON writes a string and as Git quotes such a path.
+ * break, a tab, a zero-width space or another character that does not show
+ * as itself is written in double quotes with escapes, as JSON writes a
+ * string and as Git quotes such a path.
  * @param name - The name.
  * @returns The name as it is, or quoted.
  */
 const visibly = (name: string): string =>
-  CONTROL.test(name) ? JSON.stringify(name) : name;
+  hasInvisible(name) ? quoted(name) : name;
 
 /**
  * Sets a name that comes from outside, such as a folder, between backticks.

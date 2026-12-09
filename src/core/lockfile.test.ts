@@ -180,6 +180,20 @@ describe("routes with control characters in their names", () => {
       `${HEADER}\n/a%1B[31mb%7F%C2%85 static\n`,
     );
   });
+
+  it("writes format characters encoded, so a review shows them", () => {
+    expect.hasAssertions();
+
+    const route: Route = { ...home, route: "/a\u{200B}b\u{202E}c\u{AD}" };
+
+    expect(serializeLockfile([route])).toBe(
+      `${HEADER}\n/a%E2%80%8Bb%E2%80%AEc%C2%AD static\n`,
+    );
+    expect(parseLockfile(serializeLockfile([route]))).toStrictEqual({
+      ok: true,
+      routes: [route],
+    });
+  });
 });
 
 describe("routes with white space in their names", () => {
@@ -193,19 +207,23 @@ describe("routes with white space in their names", () => {
     );
   });
 
-  it.each(["/my page", "/my%20page", "/50%", "/a　b", "/%25", "/a\u0001b"])(
-    "reads %s back as it was",
-    (name) => {
-      expect.hasAssertions();
+  it.each([
+    "/my page",
+    "/my%20page",
+    "/50%",
+    "/a\u{3000}b",
+    "/%25",
+    "/a\u0001b",
+  ])("reads %s back as it was", (name) => {
+    expect.hasAssertions();
 
-      const route: Route = { ...home, route: name };
+    const route: Route = { ...home, route: name };
 
-      expect(parseLockfile(serializeLockfile([route]))).toStrictEqual({
-        ok: true,
-        routes: [route],
-      });
-    },
-  );
+    expect(parseLockfile(serializeLockfile([route]))).toStrictEqual({
+      ok: true,
+      routes: [route],
+    });
+  });
 
   it("keeps a page named with a space apart from one named with its escape", () => {
     expect.hasAssertions();
@@ -221,7 +239,9 @@ describe("routes with white space in their names", () => {
     );
     expect(parseLockfile(written)).toStrictEqual({ ok: true, routes });
   });
+});
 
+describe("routes with a % that starts no escape", () => {
   it.each(["/50%", "/a%zz", "/a%C3"])(
     "refuses %s, whose % starts no escape",
     (name) => {

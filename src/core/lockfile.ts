@@ -99,8 +99,9 @@ const serializeRoute = (route: Route): string =>
 
 /**
  * Renders routes as lockfile text. Lines are sorted, so the same routes always
- * give the same bytes. `%` and white space in the name of a route are
- * percent-encoded, and {@link parseLockfile} reads the name back as it was.
+ * give the same bytes. `%`, white space, control characters and format
+ * characters in the name of a route are percent-encoded, and
+ * {@link parseLockfile} reads the name back as it was.
  * @param routes - The routes of one build, in any order.
  * @returns The lockfile text, ending in a newline.
  */

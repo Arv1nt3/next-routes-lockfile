@@ -37,6 +37,14 @@ describe(visibly, () => {
       expect(visibly(name)).toBe(JSON.stringify(name));
     },
   );
+
+  it("escapes what JSON leaves as it is", () => {
+    expect.hasAssertions();
+
+    expect(visibly("apps/\u007F\u0085\u{200B}\u{2028}web")).toBe(
+      String.raw`"apps/\u007f\u0085\u200b\u2028web"`,
+    );
+  });
 });
 
 describe(codeSpan, () => {

@@ -1,9 +1,12 @@
+import { quoted } from "../shared/quoted.js";
+
 /**
  * What kind of problem keeps a lockfile from being read:
  * - `content`: a line is not what a lockfile holds, as with the markers of a
  *   merge conflict. Writing the file again repairs it.
- * - `encoding`: the file is not UTF-8 text. It may be a lockfile that an
- *   editor saved in another encoding, so it must not be written over.
+ * - `encoding`: the file is not UTF-8 text, or holds a NUL character, as a
+ *   file in UTF-16 does. It may be a lockfile that an editor saved in another
+ *   encoding, so it must not be written over.
  * - `format`: a newer version of next-routes-lockfile wrote the file. What it
  *   recorded is unknown here, so it must not be written over.
  */
@@ -35,10 +38,10 @@ const formatOf = (line: string): string | undefined =>
 const isNewerFormat = (format: string | undefined): format is string =>
   Number(format?.match(FORMAT_NAME)?.[0]) > FORMAT_VERSION;
 
-// Text from the file is quoted the way JSON does it, so that a control
-// character in it cannot change what a terminal or a log shows.
+// Text from the file is quoted, so that a character in it that does not show
+// as itself cannot change what a terminal or a log shows.
 const describeFormat = (format: string): string =>
-  `unsupported lockfile format ${JSON.stringify(format)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
+  `unsupported lockfile format ${quoted(format)}; this version of next-routes-lockfile reads format ${String(FORMAT_VERSION)}`;
 
 /**
  * Finds the header of a format newer than this version reads. A file that a
