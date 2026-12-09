@@ -64,14 +64,16 @@ const saidBy = (body: unknown): string => {
   return said === "" ? "" : ` (${said})`;
 };
 
-// GitHub answers 403 or 429 to a token that went over a limit. A primary
-// limit sets `x-ratelimit-remaining` to 0, and a secondary one says so in its
-// message and may ask, in `retry-after`, for how many seconds to wait.
+// GitHub answers 429 or 403 to a token that went over a limit. A 429 means
+// nothing else. A 403 is a limit only when it says so: a primary limit sets
+// `x-ratelimit-remaining` to 0, and a secondary one says so in its message
+// and may ask, in `retry-after`, for how many seconds to wait.
 const isRateLimited = ({ body, headers, status }: GitHubAnswer): boolean =>
-  (status === FORBIDDEN || status === TOO_MANY_REQUESTS) &&
-  (headers["retry-after"] !== undefined ||
-    headers["x-ratelimit-remaining"] === "0" ||
-    RATE_LIMIT.test(messageIn(body)));
+  status === TOO_MANY_REQUESTS ||
+  (status === FORBIDDEN &&
+    (headers["retry-after"] !== undefined ||
+      headers["x-ratelimit-remaining"] === "0" ||
+      RATE_LIMIT.test(messageIn(body))));
 
 const waitOf = (headers: Headers): string => {
   // A header that is not there reads as `undefined`, which has no digits.

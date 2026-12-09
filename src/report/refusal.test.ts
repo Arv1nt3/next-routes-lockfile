@@ -138,6 +138,24 @@ describe("refusalOf for a token that sent too many requests", () => {
   });
 });
 
+// A 429 is a limit whatever comes with it.
+describe("refusalOf for a 429 alone", () => {
+  it.each<RefusalCase>([
+    {
+      answer: answerOf(TOO_MANY_REQUESTS, { message: "Too Many Requests" }),
+      said: `429 (Too Many Requests). ${LIMITED} ${A_MINUTE}`,
+    },
+    {
+      answer: answerOf(TOO_MANY_REQUESTS, ""),
+      said: `429. ${LIMITED} ${A_MINUTE}`,
+    },
+  ])("says $said without the headers of a limit", ({ answer, said }) => {
+    expect.hasAssertions();
+
+    expect(refusalOf(answer)).toBe(`GitHub answered ${said}`);
+  });
+});
+
 describe("refusalOf with the reasons that GitHub lists", () => {
   it.each<RefusalCase>([
     {
