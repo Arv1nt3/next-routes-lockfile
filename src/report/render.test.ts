@@ -3,8 +3,8 @@ import {
   DRIFT_REPORT,
   MATCH_REPORT,
 } from "./report.fixtures.js";
-import { describe, expect, it, vi } from "vitest";
 import {
+  codeSpan,
   describeBug,
   describeUsageError,
   joinSections,
@@ -14,6 +14,7 @@ import {
   renderPrompt,
   renderText,
 } from "./render.js";
+import { describe, expect, it, vi } from "vitest";
 import type { Paint } from "./render.js";
 import { SUBJECT } from "../build/project.fixtures.js";
 import { missingReport } from "./report.js";
@@ -208,5 +209,26 @@ describe(quoteBlock, () => {
     expect(quoteBlock("TypeError: boom\n\n  at record\n")).toBe(
       "    TypeError: boom\n\n      at record\n",
     );
+  });
+});
+
+// A name, and the code span that Markdown shows as that name.
+interface SpanCase {
+  readonly span: string;
+  readonly text: string;
+}
+
+describe(codeSpan, () => {
+  it.each<SpanCase>([
+    { span: "`apps/web`", text: "apps/web" },
+    { span: "``a`b``", text: "a`b" },
+    { span: "`` `a ``", text: "`a" },
+    { span: "``` a`` ```", text: "a``" },
+    { span: "`  a `", text: " a" },
+    { span: "` a  `", text: "a " },
+  ])("sets $text apart as $span", ({ span, text }) => {
+    expect.hasAssertions();
+
+    expect(codeSpan(text)).toBe(span);
   });
 });

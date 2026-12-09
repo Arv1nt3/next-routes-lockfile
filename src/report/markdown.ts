@@ -1,10 +1,15 @@
-import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
+import {
+  fenceFor,
+  headlineOf,
+  joinSections,
+  plainly,
+  renderPrompt,
+} from "./render.js";
 import { Buffer } from "node:buffer";
 import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
 import { countOf } from "./report.js";
 import { describeRendering } from "../core/lockfile.js";
-import { largestOf } from "../shared/numbers.js";
 
 const TABLE_HEAD =
   "| Change | Route | Recorded | This build |\n| --- | --- | --- | --- |";
@@ -24,10 +29,7 @@ const BREAK_INSIDE = /\n(?!\s*- )\s*/gu;
 // GitHub shows it as the character and never reads it as syntax.
 const NOT_PLAIN = /[^\d ,/=A-Za-z✓✗-]/gu;
 
-const BACKTICK = "`";
-const BACKTICKS = /`+/gu;
 const SHORTEST_FENCE = 3;
-const ONE_MORE = 1;
 
 /**
  * Writes text that comes from outside, such as the name of a route or a line
@@ -44,15 +46,8 @@ const escapeMarkdown = (text: string): string =>
 
 const code = (text: string): string => `<code>${escapeMarkdown(text)}</code>`;
 
-// A fence has to be longer than every run of backticks in what it holds, or
-// that run would end the block early.
 const fenced = (text: string, language: string): string => {
-  const runs = text.match(BACKTICKS) ?? [];
-  const length = largestOf(
-    runs.map((run) => run.length + ONE_MORE),
-    SHORTEST_FENCE,
-  );
-  const fence = BACKTICK.repeat(length);
+  const fence = fenceFor(text, SHORTEST_FENCE);
   return `${fence}${language}\n${text}\n${fence}`;
 };
 

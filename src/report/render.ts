@@ -35,6 +35,13 @@ const SECTION_BREAK = "\n\n";
 const BLOCK_INDENT = "    ";
 // The start of every line that has something on it.
 const LINE_START = /^(?=.)/gmu;
+const BACKTICK = "`";
+const BACKTICK_RUNS = /`+/gu;
+const ONE_MORE = 1;
+const SHORTEST_SPAN = 1;
+// A name that Markdown would change at an end of a code span without a space
+// there.
+const PADDED = /^[\s`]|[\s`]$/u;
 
 // A run that ends with exit code 0 gets a check mark, every other run a cross.
 const PASSED = "✓";
@@ -74,6 +81,34 @@ const joinSections = (sections: readonly (string | undefined)[]): string => {
  */
 const quoteBlock = (text: string): string =>
   text.replaceAll(LINE_START, BLOCK_INDENT);
+
+/**
+ * Gives a run of backticks longer than every run in a text, so that Markdown
+ * does not end a code span or a fenced block inside the text.
+ * @param text - What the backticks enclose.
+ * @param shortest - The fewest backticks to give.
+ * @returns The backticks.
+ */
+const fenceFor = (text: string, shortest: number): string => {
+  const runs = text.match(BACKTICK_RUNS) ?? [];
+  const lengths = runs.map((run) => run.length + ONE_MORE);
+  return BACKTICK.repeat(largestOf(lengths, shortest));
+};
+
+/**
+ * Sets a name that comes from outside, such as a folder, between backticks.
+ * Markdown shows what a code span holds as it is, so a name that has
+ * backticks of its own gets more of them around it, and a space inside each
+ * end when it starts or ends with a backtick or a space, which Markdown takes
+ * off again.
+ * @param text - The name.
+ * @returns The name in a code span.
+ */
+const codeSpan = (text: string): string => {
+  const fence = fenceFor(text, SHORTEST_SPAN);
+  const padding = PADDED.test(text) ? " " : "";
+  return `${fence}${padding}${text}${padding}${fence}`;
+};
 
 // Paints nothing: for text that is read as it is, wherever it ends up.
 const plainly: Paint = (text) => text;
@@ -216,8 +251,10 @@ const describeBug = (error: unknown, paint: Paint): string =>
 
 export {
   ISSUES_URL,
+  codeSpan,
   describeBug,
   describeUsageError,
+  fenceFor,
   headlineOf,
   joinSections,
   plainly,

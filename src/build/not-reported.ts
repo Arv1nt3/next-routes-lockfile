@@ -1,9 +1,9 @@
+import { codeSpan, quoteBlock } from "../report/render.js";
 import { readTextIfPresent, toPosix } from "../shared/files.js";
 import type { Attempt } from "./attempt.js";
 import { failed } from "./attempt.js";
 import { otherBuildsFileOf } from "../shared/environment.js";
 import path from "node:path";
-import { quoteBlock } from "../report/render.js";
 
 /** What a run asked a build for. */
 interface Asked {
@@ -43,8 +43,10 @@ const nameOf = (folder: string, cwd: string): string => {
   return first === UP || path.isAbsolute(relative) ? folder : toPosix(relative);
 };
 
+// A report may end up in Markdown, where a folder named with a backtick
+// would otherwise end the code span and turn the rest of the name into text.
 const placeOf = (name: string): string =>
-  name === HERE ? "the current folder" : `\`${name}\``;
+  name === HERE ? "the current folder" : codeSpan(name);
 
 // A build command may build one app twice, and then lists it twice.
 const foldersOf = (notes: string): readonly string[] => [

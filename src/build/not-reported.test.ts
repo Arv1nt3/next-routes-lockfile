@@ -108,3 +108,18 @@ describe("notReported for a build of other apps", () => {
     });
   });
 });
+
+describe("notReported for a report that ends up in Markdown", () => {
+  it("keeps a folder named with backticks in one code span", async () => {
+    expect.hasAssertions();
+
+    const snapshotFile = await snapshotBeside([WEB]);
+    const asked = { cwd: CWD, projectDir: path.join(CWD, "a``b`") };
+
+    await expect(notReported(snapshotFile, asked)).resolves.toMatchObject({
+      failure: {
+        detail: builtOthers("``` a``b` ```", ["apps/web"]),
+      },
+    });
+  });
+});
