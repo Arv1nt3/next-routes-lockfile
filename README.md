@@ -80,7 +80,14 @@ The lockfile says what the route table of `next build` says, in a form that can 
 
 - A page that the table marks `○` with a time in its Revalidate column is `isr`, because it is rendered again.
 - Metadata files are routes, so `/favicon.ico` has a line. The table leaves that one out.
-- A metadata file in a folder below a dynamic segment has the name Next.js serves it under, with a dash for the segment: `/shop/-/icon.png` for `app/shop/[id]/icon.png`. Next.js 16.2 builds a `sitemap.js` in such a folder differently: it renders it on request and lists it by its folder. There the line is `/shop/[id]/sitemap.xml dynamic`, and it changes with the upgrade to Next.js 16.3 or newer, which prerenders the file.
+- A metadata file in a folder below a dynamic segment has the name Next.js serves it under, with a dash for the segment: `/shop/-/icon.png` for `app/shop/[id]/icon.png`.
+
+A few lines change with the upgrade from Next.js 16.2 to 16.3 or newer, because 16.3 prerenders what 16.2 renders on request, and the table of each version says so too:
+
+- A `sitemap.js` in a folder below a dynamic segment: Next.js 16.2 lists it by its folder, so `/shop/[id]/sitemap.xml dynamic` becomes `/shop/-/sitemap.xml static`.
+- In an app with Cache Components, an image that a file such as `opengraph-image.js` generates: `dynamic` becomes `static`.
+
+After such an upgrade, `update` records the new lines.
 
 ## When a route changes
 
