@@ -67,11 +67,16 @@ const QUOTE = "[\"'`]";
 // before it, or on a line of its own.
 const MEMBER_START = String.raw`(?<=(?:[{,]|^)\s*)`;
 
+// An address: its scheme, `://`, and what follows up to a space or a quote.
+const ADDRESS = String.raw`[A-Za-z][\w+.-]*:\/\/(?:(?!${QUOTE})\S)*`;
+
 // The comments in which a word can stand: one that runs to the end of its
 // line, or one of code or of HTML that has not ended yet. Slashes after a
 // colon start no comment: they are part of an address such as `https://` or
-// `file:///`.
-const LINE_COMMENT = String.raw`(?<![:/])\/\/[^\n]*`;
+// `file:///`. Nor do slashes in the rest of an address, whose path can hold
+// two in a row, as in `https://example.test/a//b`. A comment after the
+// address still starts after its space or quote.
+const LINE_COMMENT = String.raw`(?<![:/])(?<!${ADDRESS})\/\/[^\n]*`;
 const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*`;
 const HTML_COMMENT = String.raw`<!--(?:(?!-->)[\s\S])*`;
 const HASH_COMMENT = String.raw`#[^\n]*`;

@@ -131,6 +131,12 @@ const IN_EVERY_FILE: readonly Case[] = [
   ...COVERAGE_COMMENTS,
   // An address in a comment leaves it a comment.
   { marker: PRETTIER, text: `// https://example.test/ ${PRETTIER}` },
+  // A comment after an address that holds two slashes in a row.
+  {
+    marker: PRETTIER,
+    text: `const link = "https://example.test/a//b"; // ${PRETTIER}`,
+  },
+  { marker: PRETTIER, text: `https://example.test/a//b // ${PRETTIER}` },
 ];
 
 const ESLINT = dashed(["eslint", "disable"]);
@@ -211,6 +217,11 @@ const HARMLESS_ELSEWHERE: readonly Placed[] = [
     file: "src/a.ts",
     text: `const link = "https://example.test/${PRETTIER}";`,
   },
+  {
+    file: "src/a.ts",
+    text: `const asset = "https://example.test/archive//${PRETTIER}.txt";`,
+  },
+  { file: "README.md", text: `See https://example.test/a//${PRETTIER}.` },
   { file: "README.md", text: `See <file:///srv/${PRETTIER}>.` },
   { file: ".github/workflows/ci.yml", text: `      - run: echo ${PRETTIER}` },
   { file: "docs/a.yml.md", text: `# ${PRETTIER}` },
