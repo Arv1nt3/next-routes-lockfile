@@ -204,13 +204,12 @@ const shortForm = (report: Report, place: Place, room: number): string => {
 // the note do not. Below that, each row makes the report longer, and the most
 // rows that fit can be found by halving.
 const withoutPrompt = (
-  report: Report,
-  place: Place,
+  rows: readonly string[],
+  drafted: (shown: Shown) => string,
   fits: (text: string) => boolean,
 ): string => {
-  const rows = rowsOf(report.diff);
   const withRows = (count: number): string =>
-    compose(report, place, {
+    drafted({
       leftOut: rows.length - count,
       prompt: undefined,
       rows: rows.slice(0, count),
@@ -238,15 +237,19 @@ const withoutPrompt = (
  */
 const summarize = (report: Report, place: Place, room: number): string => {
   const fits = (text: string): boolean => sizeOf(text) <= room;
-  const whole = compose(report, place, {
+  // The rows are written once: a change in a layout can change every route
+  // of a large app, and a report that is too long is written again with some.
+  const rows = rowsOf(report.diff);
+  const drafted = (shown: Shown): string => compose(report, place, shown);
+  const whole = drafted({
     leftOut: 0,
     prompt: renderPrompt(report, place.folder),
-    rows: rowsOf(report.diff),
+    rows,
   });
   if (fits(whole)) {
     return whole;
   }
-  const shown = withoutPrompt(report, place, fits);
+  const shown = withoutPrompt(rows, drafted, fits);
   return fits(shown) ? shown : shortForm(report, place, room);
 };
 

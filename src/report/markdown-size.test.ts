@@ -19,6 +19,8 @@ const THREE_ROWS = 3;
 // A route long enough that its row takes more room than the note of what a
 // report leaves out.
 const LONG_NAME = 150;
+const ONE_READ = 1;
+const TWO_READS = 2;
 // GitHub takes no comment longer than this.
 const COMMENT_ROOM = 65_536;
 
@@ -175,5 +177,31 @@ describe("summarize when the parts that are always shown do not fit", () => {
     expect(
       rooms.filter((room) => sizeOf(summarize(LONG, AT_ROOT, room)) > room),
     ).toStrictEqual([]);
+  });
+});
+
+describe("summarize of a report too long for its prompt", () => {
+  it("writes the row of each route once", () => {
+    expect.hasAssertions();
+
+    let reads = 0;
+    const counted = {
+      ...routeOf("/one", "static"),
+      get route(): string {
+        reads += ONE_READ;
+        return "/one";
+      },
+    };
+    const report = driftReport(
+      SUBJECT,
+      { added: [counted], changed: [], removed: [] },
+      "",
+    );
+    const room = sizeOf(completeOf(report));
+    reads = 0;
+    summarize(report, AT_ROOT, room);
+
+    // Once for the row, once for the prompt.
+    expect(reads).toBe(TWO_READS);
   });
 });

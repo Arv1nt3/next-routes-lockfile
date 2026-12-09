@@ -32,11 +32,12 @@ const NO_COLOURS = 1;
 
 // The environment a terminal is asked about its colours with. By no-color.org
 // an empty `NO_COLOR` does not count, as Node.js 24 and newer agree, but
-// Node.js 22 takes it for a request to leave colours out.
-const colourSettings = (): NodeJS.ProcessEnv => {
-  const { NO_COLOR: noColour, ...others } = process.env;
-  return noColour === "" ? others : process.env;
-};
+// Node.js 22 takes it for a request to leave colours out. Only then is the
+// environment copied.
+const colourSettings = (): NodeJS.ProcessEnv =>
+  process.env["NO_COLOR"] === ""
+    ? { ...process.env, NO_COLOR: undefined }
+    : process.env;
 
 // Decided here, by the rules of Node.js, and not left to `styleText`: only
 // its newer versions look at the stream, and the oldest that this package
@@ -98,13 +99,16 @@ const outputOf = (name: StreamName): Output => {
   // Node.js would end the process and print the stack of that event.
   let watched = false;
   let failed = false;
+  // The settings and the stream stay as they are for the whole run, so the
+  // question is asked once, not for every piece of text.
+  const colours = showsColours(name);
   const fail = (error: unknown): void => {
     failed = true;
     reportFailedWrite(name, error);
   };
   return {
     paint: (text, tone) =>
-      showsColours(name)
+      colours
         ? styleText(FORMATS[tone], text, { validateStream: false })
         : text,
     write: (text): void => {

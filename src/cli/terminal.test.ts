@@ -46,6 +46,7 @@ type ColourDepth = (environment?: Environment) => number;
 
 const COLOURS_256 = 8;
 const NO_COLOURS = 1;
+const ONCE = 1;
 
 // What a terminal of Node.js 22 answers: every `NO_COLOR` counts, an empty
 // one too.
@@ -187,6 +188,47 @@ describe("outputOf and an empty NO_COLOR", () => {
     vi.stubEnv("NO_COLOR", "1");
 
     expect(outputOf("stdout").paint("text", "failure")).toBe("text");
+  });
+});
+
+describe("outputOf and the questions it asks a terminal", () => {
+  it("asks once, whatever it paints", () => {
+    expect.hasAssertions();
+
+    const depth = vi.fn<ColourDepth>(() => COLOURS_256);
+    withoutColourSettings();
+    makeTerminal("stdout", depth);
+    const output = outputOf("stdout");
+    output.paint("one", "failure");
+    output.paint("two", "note");
+
+    expect(depth).toHaveBeenCalledTimes(ONCE);
+  });
+
+  it("asks with the environment of the process, not a copy of it", () => {
+    expect.hasAssertions();
+
+    const depth = vi.fn<ColourDepth>(() => COLOURS_256);
+    withoutColourSettings();
+    makeTerminal("stdout", depth);
+    outputOf("stdout");
+
+    expect(depth.mock.calls[0]?.[0]).toBe(process.env);
+  });
+
+  it("asks with every other variable when NO_COLOR is empty", () => {
+    expect.hasAssertions();
+
+    const depth = vi.fn<ColourDepth>(() => COLOURS_256);
+    withoutColourSettings();
+    makeTerminal("stdout", depth);
+    vi.stubEnv("NO_COLOR", "");
+    outputOf("stdout");
+
+    expect(depth.mock.calls[0]?.[0]).toStrictEqual({
+      ...process.env,
+      NO_COLOR: undefined,
+    });
   });
 });
 
