@@ -263,10 +263,62 @@ jobs:
         with:
           dir: fixtures/app-router
           package: ${{ steps.damaged.outputs.tarball }}
-      # Exit code 2: the run could not tell, before any build. The output
-      # alone is not enough: a step that set it and passed would let the job
-      # go on.
-      - name: Expect all four to have failed with exit code 2
+      - name: Pack a package whose command prints another version
+        id: other-version
+        # The packed file with another version in its package.json. It
+        # installs and starts, and its command prints the version that it
+        # was built with.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          mkdir "${RUNNER_TEMP}/other-version" "${RUNNER_TEMP}/other-version-package"
+          tar --extract --gzip --file "${TARBALL}" --directory "${RUNNER_TEMP}/other-version"
+          node --eval 'const fs = require("node:fs"); const file = process.argv[1]; const manifest = JSON.parse(fs.readFileSync(file, "utf8")); manifest.version = "0.0.1"; fs.writeFileSync(file, JSON.stringify(manifest));' "${RUNNER_TEMP}/other-version/package/package.json"
+          tarball="${RUNNER_TEMP}/other-version-package/next-routes-lockfile.tgz"
+          tar --create --gzip --file "${tarball}" --directory "${RUNNER_TEMP}/other-version" package
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package whose command prints another version
+        id: version-differs
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.other-version.outputs.tarball }}
+      - name: Pack a package whose command stops with a code of its own
+        id: own-code
+        # The command prints the version of its package and, asked to check,
+        # exits with 42, which the real command never does: it stands for
+        # node failing or a signal stopping the check. test fails when the
+        # command is moved, so that the move changes this step too.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          mkdir "${RUNNER_TEMP}/own-code" "${RUNNER_TEMP}/own-code-package"
+          tar --extract --gzip --file "${TARBALL}" --directory "${RUNNER_TEMP}/own-code"
+          command="${RUNNER_TEMP}/own-code/package/dist/bin.js"
+          test -f "${command}"
+          cat > "${command}" <<'COMMAND'
+          import fs from "node:fs";
+          const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+          if (process.argv.includes("--version")) {
+            console.log(version);
+          } else {
+            process.exitCode = 42;
+          }
+          COMMAND
+          tarball="${RUNNER_TEMP}/own-code-package/next-routes-lockfile.tgz"
+          tar --create --gzip --file "${tarball}" --directory "${RUNNER_TEMP}/own-code" package
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package whose command stops with a code of its own
+        id: stopped
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.own-code.outputs.tarball }}
+      # Exit code 2: the run could not tell. The output alone is not enough:
+      # a step that set it and passed would let the job go on.
+      - name: Expect each of them to have failed with exit code 2
         run: |
           test "${WRONG_INPUT_OUTCOME}" = "failure"
           test "${WRONG_INPUT}" = "2"
@@ -276,6 +328,10 @@ jobs:
           test "${NO_COMMAND}" = "2"
           test "${NO_START_OUTCOME}" = "failure"
           test "${NO_START}" = "2"
+          test "${VERSION_DIFFERS_OUTCOME}" = "failure"
+          test "${VERSION_DIFFERS}" = "2"
+          test "${STOPPED_OUTCOME}" = "failure"
+          test "${STOPPED}" = "2"
         env:
           WRONG_INPUT: ${{ steps.wrong-input.outputs.exit-code }}
           WRONG_INPUT_OUTCOME: ${{ steps.wrong-input.outcome }}
@@ -285,6 +341,23 @@ jobs:
           NO_COMMAND_OUTCOME: ${{ steps.no-command.outcome }}
           NO_START: ${{ steps.no-start.outputs.exit-code }}
           NO_START_OUTCOME: ${{ steps.no-start.outcome }}
+          VERSION_DIFFERS: ${{ steps.version-differs.outputs.exit-code }}
+          VERSION_DIFFERS_OUTCOME: ${{ steps.version-differs.outcome }}
+          STOPPED: ${{ steps.stopped.outputs.exit-code }}
+          STOPPED_OUTCOME: ${{ steps.stopped.outcome }}
+      # What the install step of the action prints for an input it does not
+      # take, which a later step cannot read from the log of that step. The
+      # error names the input, escaped so that its line break and percent
+      # sign stay inside the one annotation.
+      - name: Expect the error about an input to be one escaped annotation
+        run: |
+          script="$(node --input-type=module --eval 'import fs from "node:fs"; import { parse } from "yaml"; const { runs } = parse(fs.readFileSync("action.yml", "utf8")); process.stdout.write(runs.steps.find((step) => step.id === "install").run);')"
+          comment=$'yes 100%\r\n::warning::not an annotation of the action'
+          status=0
+          said="$(INPUT_COMMENT="${comment}" INPUT_PACKAGE=unused GITHUB_OUTPUT="${RUNNER_TEMP}/wrong-input" bash -c "${script}" 2>&1)" || status=$?
+          test "${status}" = "2"
+          test "${said}" = '::error::The input comment of the action is "yes 100%25%0D%0A::warning::not an annotation of the action", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out.'
+          test "$(cat "${RUNNER_TEMP}/wrong-input")" = "exit-code=2"
 
   versions:
     # The versions of Next.js that the next job builds, read from npm on each
