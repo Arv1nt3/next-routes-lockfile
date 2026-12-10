@@ -14,7 +14,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` is the whole gate. CI runs this command on every supported line of Node.js, and adds what one machine does not cover: the unit and integration tests on Windows and macOS, the integration tests with other versions of Next.js (on a pull request the oldest supported one, the newest patch of every minor version since and the canary; on `main` and for a release every release since the oldest supported one, and the canary), and a run of the GitHub Action on the package as the commit builds it.
+`npm run check` is the whole gate. CI runs this command on the Node.js of `.node-version` and on the newest releases of Node.js 24 and 22, and runs the integration tests on Node.js 22.12.0, the oldest release that `engines` in `package.json` allows. CI adds what one machine does not cover: the unit and integration tests on Windows and macOS, the integration tests with other versions of Next.js (on a pull request the oldest supported one, the newest patch of every minor version since and the canary; on `main` and for a release every release since the oldest supported one, and the canary), and a run of the GitHub Action on the package as the commit builds it.
 
 ## The gate
 
@@ -88,7 +88,7 @@ A route that Next.js renders the same way must get the same line on every suppor
 
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
-- Every dependency is pinned to an exact version.
+- Every development dependency is pinned to an exact version. The peer dependency `next` is optional and stays `*`, so that npm installs the package beside any Next.js, a canary included; the command checks the version of Next.js when it runs.
 - Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in both workflows and under [Setup](#setup), and a test fails while they differ.
 - `overrides` in `package.json` pins the `minimatch` that Stryker uses, because the version Stryker asks for has a known vulnerability that fails `npm run audit`. A maintainer keeps that pin current, and removes it once Stryker depends on a fixed version itself.
 - Comments explain why, not what.

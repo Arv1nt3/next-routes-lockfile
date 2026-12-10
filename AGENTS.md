@@ -25,7 +25,7 @@ Write a `for` loop instead of `reduce`, `undefined` instead of `null`, names of 
 - Source is in `src`, ESM, with `.js` in import paths. `scripts` and `integration` use `.ts` in import paths.
 - Folders of `src`: `core` (lockfile, comparison, classification), `adapter` (runs inside `next build`), `build` (starts the build), `report` (output), `cli` (the command), `shared`.
 - `src/bin.ts`, `src/adapter.ts` and `src/index.ts` are thin entry points. Logic goes in modules with unit tests next to them (`*.test.ts`, helpers in `*.fixtures.ts`).
-- No runtime dependencies. Every dependency is pinned to an exact version.
+- No runtime dependencies. Every development dependency is pinned to an exact version; the optional peer `next` stays `*`, so the package installs beside a canary.
 - Code in `src`, `scripts` and `integration` is async: `node:fs/promises`, no `*Sync` calls.
 - Use only build data that exists since Next.js 16.2.0, so a route that renders the same way gets the same line on every Next.js version: the adapter outputs, and the manifests in the build directory for what they leave out.
 - A user-facing message says what happened, why it matters and the exact command to run next.
