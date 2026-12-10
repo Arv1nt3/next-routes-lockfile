@@ -62,7 +62,18 @@ jobs:
           package-manager-cache: false
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
-      - run: npm run check
+      - name: Run every gate
+        if: matrix.node == ''
+        run: npm run check
+      # The other gates read the source, not run it, and the mutation tests
+      # kill the same mutants on any Node.js: they run once, above. What can
+      # differ from one Node.js to another is how the code runs.
+      - name: Run the tests on this Node.js
+        if: matrix.node != ''
+        run: |
+          npm run test:unit
+          npm run build
+          npm run test:integration
 
   windows:
     # The unit tests, and real builds of the fixture apps, whose paths and
@@ -362,11 +373,14 @@ jobs:
   versions:
     # The versions of Next.js that the next job builds, read from npm on each
     # run, so that a new release is built without a change here. A pull
-    # request and the nightly run build the oldest supported release, the
-    # newest patch of every minor version since, and the canary. A push to
-    # main, a release and a run started by hand build every release since
-    # the oldest supported one, and the canary. GitHub runs at most 256 jobs
-    # of one matrix: past that, one job builds several releases in turn.
+    # request and a push to main build the oldest supported release, the
+    # newest patch of every minor version since, and the canary. The nightly
+    # run, a release and a run started by hand build every release since the
+    # oldest supported one, and the canary: so each change to main is built
+    # with every release within a day, and GitHub, which runs 20 jobs of an
+    # account at once, does not queue each merge behind 30 builds. GitHub
+    # runs at most 256 jobs of one matrix: past that, one job builds several
+    # releases in turn.
     name: Versions of Next.js
     # On a hosted runner, which has jq.
     runs-on: ubuntu-latest
@@ -393,7 +407,7 @@ jobs:
       - name: Pick the versions to build
         id: pick
         env:
-          MODE: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule') && 'some' || 'all' }}
+          MODE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'some' || 'all' }}
         run: |
           mapfile -t published < "${RUNNER_TEMP}/next-versions.txt"
           next="$(node scripts/next-matrix.ts "${MODE}" "${published[@]}")"

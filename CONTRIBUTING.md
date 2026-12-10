@@ -14,7 +14,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` is the whole gate. CI runs this command on the Node.js of `.node-version` and on the newest releases of Node.js 24 and 22, and runs the integration tests on Node.js 22.12.0, the oldest release that `engines` in `package.json` allows. CI adds what one machine does not cover: the unit and integration tests on Windows and macOS, the integration tests with other versions of Next.js (on a pull request the oldest supported one, the newest patch of every minor version since and the canary; on `main` and for a release every release since the oldest supported one, and the canary), and a run of the GitHub Action on the package as the commit builds it.
+`npm run check` is the whole gate. CI runs this command on the Node.js of `.node-version`, runs the unit and integration tests on the newest releases of Node.js 24 and 22, and runs the integration tests on Node.js 22.12.0, the oldest release that `engines` in `package.json` allows. CI adds what one machine does not cover: the unit and integration tests on Windows and macOS, the integration tests with other versions of Next.js (on a pull request and on `main` the oldest supported one, the newest patch of every minor version since and the canary; every night and for a release every release since the oldest supported one, and the canary), and a run of the GitHub Action on the package as the commit builds it.
 
 ## The gate
 
