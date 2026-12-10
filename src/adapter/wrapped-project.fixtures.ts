@@ -32,6 +32,8 @@ interface WrappedProject {
 }
 
 const SNAPSHOT_NAME = "snapshot.lock";
+// The ID that Next.js gives each build of these projects.
+const BUILD_ID = "build-1";
 
 // A place with no app and no adapter in it, so that a test finds there only
 // what it names itself.
@@ -50,6 +52,7 @@ const moduleOf = (source: string): InnerModule => ({
 
 // What Next.js reports about the build of an app with one page.
 const contextOf = (projectDir: string): BuildContext => ({
+  buildId: BUILD_ID,
   config: {},
   distDir: path.join(projectDir, ".next"),
   outputs: buildOf({ appPages: functionsOf("/") }).outputs,
@@ -84,6 +87,7 @@ const wrapProject = async (inner: InnerModule): Promise<WrappedProject> => {
 };
 
 export {
+  BUILD_ID,
   NOWHERE,
   SNAPSHOT_NAME,
   contextOf,

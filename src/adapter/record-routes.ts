@@ -2,6 +2,7 @@ import {
   failureFileOf,
   otherBuildsFileOf,
   partialBuildFileOf,
+  recordedBuildFileOf,
   staticExportFileOf,
 } from "../shared/environment.js";
 import type { BuildContext } from "./read-build.js";
@@ -28,11 +29,13 @@ interface Recording {
 
 // What a build of the app ended in: its routes, a note that it is a static
 // export or built only part of the app, or why its routes could not be
-// recorded. Each is a file of its own beside the snapshot.
+// recorded. Each is a file of its own beside the snapshot, and so is the
+// note of the build that the snapshot comes from.
 const outcomeFilesOf = (snapshotFile: string): string[] => [
   snapshotFile,
   failureFileOf(snapshotFile),
   partialBuildFileOf(snapshotFile),
+  recordedBuildFileOf(snapshotFile),
   staticExportFileOf(snapshotFile),
 ];
 
@@ -66,6 +69,23 @@ const isSameDirectory = async (
   return first === second;
 };
 
+// Writes the routes of a build of the whole app, and notes which build they
+// come from. A later build in the same folder that is not recorded leaves
+// another ID there, which the command line can then tell. A folder may have
+// a line break in its name, so the note is JSON.
+const writeRoutes = async (
+  context: BuildContext,
+  snapshotFile: string,
+): Promise<void> => {
+  const routes = classifyRoutes(await readBuild(context));
+  await writeOutcome(snapshotFile, snapshotFile, serializeLockfile(routes));
+  const { buildId, distDir } = context;
+  await fs.writeFile(
+    recordedBuildFileOf(snapshotFile),
+    JSON.stringify({ buildId, distDir }),
+  );
+};
+
 // A static export lists its pages as files of its own folder, and no route
 // that a lockfile can hold. Only a note says so: a snapshot without routes
 // would read as an app that has none left. The same goes for a build of part
@@ -84,8 +104,7 @@ const writeSnapshot = async (
     await writeOutcome(snapshotFile, partialBuildFileOf(snapshotFile), partial);
     return;
   }
-  const routes = classifyRoutes(await readBuild(context));
-  await writeOutcome(snapshotFile, snapshotFile, serializeLockfile(routes));
+  await writeRoutes(context, snapshotFile);
 };
 
 // A build of another app leaves its folder beside the snapshot. When the app

@@ -83,6 +83,7 @@ describe(readBuild, () => {
     const distDir = await writeBuildDirectory();
     const outputs = outputsOf(distDir);
     const context: BuildContext = {
+      buildId: "build-1",
       config: { basePath: "/docs", i18n: { locales: ["en", "fr"] } },
       distDir,
       outputs,
@@ -112,6 +113,7 @@ describe("readBuild of a plain build", () => {
 
     const distDir = await makeTempDir();
     const context: BuildContext = {
+      buildId: "build-1",
       config: {},
       distDir,
       outputs: NO_OUTPUTS,

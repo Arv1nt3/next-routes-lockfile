@@ -5,6 +5,11 @@ import { readPrerendered } from "./prerender-manifest.js";
 
 /** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
 interface BuildContext {
+  /**
+   * The ID that Next.js gave this build, which it also writes to the file
+   * `BUILD_ID` of the build directory.
+   */
+  readonly buildId: string;
   readonly config: {
     readonly basePath?: string | undefined;
     readonly i18n?: { readonly locales: readonly string[] } | null | undefined;

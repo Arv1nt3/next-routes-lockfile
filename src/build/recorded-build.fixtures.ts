@@ -1,7 +1,7 @@
 import type { BuildCommand, RunBuild } from "./run-build.js";
 import type { Attempt } from "./attempt.js";
 import type { Environment } from "../shared/environment.js";
-import type { Recording } from "./record-build.js";
+import type { Recording } from "./read-recording.js";
 import path from "node:path";
 import { recordBuild } from "./record-build.js";
 

@@ -1,8 +1,8 @@
-import { codeSpan, quoteBlock } from "../report/quoting.js";
+import { ADAPTER_URL, LIMITATIONS_URL } from "../shared/links.js";
+import { codeSpan, quoteBlock, visibly } from "../report/quoting.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildExit } from "./run-build.js";
 import type { BuildPlan } from "./plan-build.js";
-import { LIMITATIONS_URL } from "../shared/links.js";
 import { defectOf } from "../report/render.js";
 import { failed } from "./attempt.js";
 import { reasonOf } from "../shared/errors.js";
@@ -102,4 +102,25 @@ const staticExport = <Value>(): Attempt<Value> =>
     STATIC_EXPORT_DETAIL,
   );
 
-export { buildFailed, notStarted, partialBuild, recordingBug, staticExport };
+/**
+ * Reports a build command that built the app again after the build whose
+ * routes were recorded, with nothing to record the later build. The routes
+ * of the build that the command left are then unknown, and the earlier ones
+ * may differ from them.
+ * @param distDir - The build directory that both builds used.
+ * @returns The failed attempt.
+ */
+const laterBuild = <Value>(distDir: string): Attempt<Value> =>
+  failed(
+    "The build command built the app again without recording its routes, so the routes of its last build are unknown.",
+    `The build directory ${codeSpan(visibly(distDir))} holds a later build than the one whose routes were recorded. That later build ran without the adapter of next-routes-lockfile: its next.config may set an adapter of its own, which \`withRoutesLockfile\` wraps, or the command may have put back a build from a cache. Give this command a build command that builds the app once, or wrap that adapter: ${ADAPTER_URL}`,
+  );
+
+export {
+  buildFailed,
+  laterBuild,
+  notStarted,
+  partialBuild,
+  recordingBug,
+  staticExport,
+};

@@ -83,6 +83,17 @@ const staticExportFileOf = (snapshotFile: string): string =>
 const partialBuildFileOf = (snapshotFile: string): string =>
   `${snapshotFile}.partial`;
 
+/**
+ * Names the file that says which build the snapshot comes from: the ID that
+ * Next.js gave it and the folder it was built in. A later build of the app in
+ * the same folder that was not recorded leaves another ID there, which the
+ * command line can then tell.
+ * @param snapshotFile - The file the snapshot was meant for.
+ * @returns The path of the file beside it.
+ */
+const recordedBuildFileOf = (snapshotFile: string): string =>
+  `${snapshotFile}.build`;
+
 export {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
@@ -93,6 +104,7 @@ export {
   failureFileOf,
   otherBuildsFileOf,
   partialBuildFileOf,
+  recordedBuildFileOf,
   settingOf,
   staticExportFileOf,
 };

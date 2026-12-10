@@ -1,4 +1,5 @@
 import {
+  BUILD_ID,
   NOWHERE,
   SNAPSHOT_NAME,
   contextOf,
@@ -8,6 +9,7 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   partialBuildFileOf,
+  recordedBuildFileOf,
   staticExportFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
@@ -96,9 +98,20 @@ describe("loadAdapter for a build command that builds the app twice", () => {
     await buildExport(run);
     await buildServer(run);
 
-    await expect(filesOf(run)).resolves.toStrictEqual([SNAPSHOT_NAME]);
+    const note = recordedBuildFileOf(run.snapshotFile);
+
+    await expect(filesOf(run)).resolves.toStrictEqual([
+      SNAPSHOT_NAME,
+      path.basename(note),
+    ]);
     await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
       HOME_PAGE_SNAPSHOT,
+    );
+    await expect(fs.readFile(note, "utf8")).resolves.toBe(
+      JSON.stringify({
+        buildId: BUILD_ID,
+        distDir: path.join(run.projectDir, ".next"),
+      }),
     );
   });
 

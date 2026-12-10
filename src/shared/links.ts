@@ -12,10 +12,17 @@ const LIMITATIONS_URL =
   "https://github.com/Arv1nt3/next-routes-lockfile#limitations";
 
 /**
+ * How an adapter that next.config sets keeps running beside the one of
+ * next-routes-lockfile.
+ */
+const ADAPTER_URL =
+  "https://github.com/Arv1nt3/next-routes-lockfile#apps-that-already-use-an-adapter";
+
+/**
  * Where a problem of security is reported, so that only the maintainers read
  * it.
  */
 const ADVISORY_URL =
   "https://github.com/Arv1nt3/next-routes-lockfile/security/advisories/new";
 
-export { ADVISORY_URL, ISSUES_URL, LIMITATIONS_URL };
+export { ADAPTER_URL, ADVISORY_URL, ISSUES_URL, LIMITATIONS_URL };

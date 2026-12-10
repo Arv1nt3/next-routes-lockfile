@@ -1,5 +1,5 @@
 import type { BuildExit, RunBuild } from "./run-build.js";
-import type { Recording } from "./record-build.js";
+import type { Recording } from "./read-recording.js";
 import type { Route } from "../core/lockfile.js";
 import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
 import type { Subject } from "../report/report.js";

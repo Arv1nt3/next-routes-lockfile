@@ -8,7 +8,7 @@ import {
 import { keptReport, writtenReport } from "../report/written.js";
 import { parseLockfile, serializeLockfile } from "../core/lockfile.js";
 import { readLockfile, writeLockfile } from "./lockfile-access.js";
-import type { Recording } from "../build/record-build.js";
+import type { Recording } from "../build/read-recording.js";
 import type { Report } from "../report/report.js";
 import type { Target } from "./target.js";
 import { hasSameLines } from "../core/lockfile-text.js";

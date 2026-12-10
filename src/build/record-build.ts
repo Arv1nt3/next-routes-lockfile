@@ -5,35 +5,17 @@ import {
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
-  failureFileOf,
-  partialBuildFileOf,
   settingOf,
-  staticExportFileOf,
 } from "../shared/environment.js";
 import type { BuildExit, RunBuild } from "./run-build.js";
-import {
-  buildFailed,
-  notStarted,
-  partialBuild,
-  recordingBug,
-  staticExport,
-} from "./build-failures.js";
-import type { Asked } from "./not-reported.js";
+import { buildFailed, notStarted } from "./build-failures.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
 import type { Environment } from "../shared/environment.js";
-import type { Route } from "../core/lockfile.js";
-import { notReported } from "./not-reported.js";
-import { parseLockfile } from "../core/lockfile.js";
+import type { Recording } from "./read-recording.js";
 import path from "node:path";
-import { readTextIfPresent } from "../shared/files.js";
-import { succeeded } from "./attempt.js";
+import { readRecording } from "./read-recording.js";
 import { withScratchDir } from "./scratch-dir.js";
-
-/** The routes of a finished build. */
-interface Recording {
-  readonly routes: readonly Route[];
-}
 
 /** What a build runs with. */
 interface BuildSession {
@@ -49,50 +31,6 @@ type BuildEnd = BuildExit | { readonly error: unknown };
 const PASSED: BuildExit = 0;
 
 const SNAPSHOT_NAME = "routes.lock";
-
-// An app may have no routes left, such as one whose last page was removed.
-// That is a set of routes like any other, and the lockfile decides whether it
-// changed.
-const toRecording = (text: string): Attempt<Recording> => {
-  const parsed = parseLockfile(text);
-  return parsed.ok
-    ? succeeded({ routes: parsed.routes })
-    : recordingBug(
-        `line ${String(parsed.problem.line)}: ${parsed.problem.reason}`,
-      );
-};
-
-// A note that the build wrote in place of its routes, if it wrote one: why
-// they could not be recorded, or that the build has none that the lockfile
-// holds.
-const noteOf = async (
-  snapshotFile: string,
-): Promise<Attempt<Recording> | undefined> => {
-  const trouble = await readTextIfPresent(failureFileOf(snapshotFile));
-  if (trouble !== undefined) {
-    return recordingBug(trouble);
-  }
-  const partial = await readTextIfPresent(partialBuildFileOf(snapshotFile));
-  if (partial !== undefined) {
-    return partialBuild(partial);
-  }
-  const exported = await readTextIfPresent(staticExportFileOf(snapshotFile));
-  return exported === undefined ? undefined : staticExport();
-};
-
-const readRecording = async (
-  snapshotFile: string,
-  asked: Asked,
-): Promise<Attempt<Recording>> => {
-  const note = await noteOf(snapshotFile);
-  if (note !== undefined) {
-    return note;
-  }
-  const text = await readTextIfPresent(snapshotFile);
-  return text === undefined
-    ? notReported(snapshotFile, asked)
-    : toRecording(text);
-};
 
 // An adapter that was already set with `NEXT_ADAPTER_PATH` keeps running: the
 // adapter of next-routes-lockfile loads it and hands every hook on to it.
@@ -165,4 +103,3 @@ const recordBuild = async (
 };
 
 export { recordBuild };
-export type { Recording };
