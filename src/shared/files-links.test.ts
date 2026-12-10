@@ -102,6 +102,21 @@ describe("writeFileAtomically and a link to a file that is not there yet", () =>
   });
 });
 
+describe("writeFileAtomically and a link to an absolute path", () => {
+  it("makes the file at that path", async () => {
+    expect.hasAssertions();
+
+    const directory = await makeTempDir();
+    const link = path.join(directory, "note.txt");
+    const target = path.join(await fs.realpath(await makeTempDir()), "a.txt");
+    const calls = await writeThroughLink(link, target);
+
+    await expect(fs.readFile(target, "utf8")).resolves.toBe("new\n");
+    await expect(fs.readdir(directory)).resolves.toStrictEqual([]);
+    expect(calls).toStrictEqual([[link], [target]]);
+  });
+});
+
 describe("writeFileAtomically and a link whose target goes past a link to a folder", () => {
   it("has the system find the folder of the target", async () => {
     expect.hasAssertions();
