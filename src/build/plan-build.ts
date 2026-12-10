@@ -6,11 +6,11 @@ import {
 } from "./next-install.js";
 import { commandLineOf, commandTextOf } from "../shared/shell.js";
 import { failed, succeeded } from "./attempt.js";
+import { isDirectory, toPosix } from "../shared/files.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildCommand } from "./run-build.js";
 import type { NextInstall } from "./next-install.js";
 import { execPath } from "node:process";
-import { isDirectory } from "../shared/files.js";
 import { messageOf } from "../shared/errors.js";
 
 /** The app to build, and how the user asked to build it. */
@@ -23,6 +23,11 @@ interface BuildSubject {
   readonly platform: string;
   /** Absolute path of the app. */
   readonly projectDir: string;
+  /**
+   * Writes the command line of this run again, for the app in the folder
+   * `dir` built with the words of `build`, as the user would type it.
+   */
+  readonly rerun: (dir: string, build: readonly string[]) => string;
 }
 
 /** How an app is built, and what is known about the Next.js that builds it. */
@@ -54,12 +59,26 @@ const LONGEST_WORKING_FOLDER = 258;
 
 // The build could run from another folder, with the path of the app as an
 // argument, but a next.config that reads files from the current folder would
-// then read other files and record other routes without a word.
-const tooLongToStartIn = (projectDir: string): Attempt<never> =>
-  failed(
+// then read other files and record other routes without a word. So the
+// person is shown the command that does it, with the Next.js of the app and
+// full paths, which work from any folder.
+const tooLongToStartIn = (
+  subject: BuildSubject,
+  install: NextInstall,
+): Attempt<never> => {
+  const { projectDir } = subject;
+  const app = toPosix(projectDir);
+  const rerun = subject.rerun(app, [
+    "node",
+    toPosix(install.bin),
+    "build",
+    app,
+  ]);
+  return failed(
     `Windows cannot start a program in ${projectDir}: the path of the folder has ${String(projectDir.length)} characters, and a program starts only in a folder whose path has ${String(LONGEST_WORKING_FOLDER)} at most.`,
-    "Move the app to a folder with a shorter path, or give a build command after `--` that builds it from the current folder, such as `npx next build` followed by the path of the app.",
+    `Move the app to a folder with a shorter path, or build it from a folder with a shorter path, with a build command that starts the Next.js of the app: \`${rerun}\`.`,
   );
+};
 
 // Runs the `next` script of the app with the Node.js that runs this command
 // line, which works the same on every system and needs no shell.
@@ -75,7 +94,7 @@ const nextBuildOf = (
     );
   }
   if (platform === WINDOWS && projectDir.length > LONGEST_WORKING_FOLDER) {
-    return tooLongToStartIn(projectDir);
+    return tooLongToStartIn(subject, install);
   }
   return succeeded({
     arguments: [install.bin, "build"],

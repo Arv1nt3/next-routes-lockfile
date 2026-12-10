@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { execPath, platform } from "node:process";
-import { installNext, makeProject } from "./project.fixtures.js";
+import { installNext, makeProject, rerun } from "./project.fixtures.js";
 import { commandLineOf } from "../shared/shell.js";
 import fs from "node:fs/promises";
 import { knownFailureOf } from "./next-install.js";
@@ -24,7 +24,7 @@ describe(planBuild, () => {
     expect.hasAssertions();
 
     const projectDir = await makeNewerProject();
-    const subject = { command: [], cwd: CWD, platform, projectDir };
+    const subject = { command: [], cwd: CWD, platform, projectDir, rerun };
     const command = {
       arguments: [
         path.join(projectDir, "node_modules", "next", "dist", "bin", "next"),
@@ -57,6 +57,7 @@ describe("planBuild for a Next.js with a known failure", () => {
         cwd: CWD,
         platform,
         projectDir: await makeProject(),
+        rerun,
       };
 
       await expect(planBuild(subject)).resolves.toMatchObject({
@@ -77,6 +78,7 @@ describe("planBuild with a build command of the user", () => {
       cwd: CWD,
       platform,
       projectDir: await makeNewerProject(),
+      rerun,
     };
     const command = {
       arguments: [],
@@ -101,6 +103,7 @@ describe("planBuild with a build command of the user", () => {
       cwd: CWD,
       platform,
       projectDir: await makeProject(),
+      rerun,
     };
     const line = commandLineOf(command, platform);
 
@@ -123,6 +126,7 @@ describe("planBuild with a build command and no Next.js in the app", () => {
       cwd: CWD,
       platform,
       projectDir: await makeTempDir(),
+      rerun,
     };
 
     await expect(planBuild(subject)).resolves.toMatchObject({
@@ -137,7 +141,7 @@ describe("planBuild for an app that cannot be built", () => {
     expect.hasAssertions();
 
     const projectDir = path.join(await makeTempDir(), "missing");
-    const subject = { command: [], cwd: CWD, platform, projectDir };
+    const subject = { command: [], cwd: CWD, platform, projectDir, rerun };
 
     await expect(planBuild(subject)).resolves.toStrictEqual({
       failure: {
@@ -161,7 +165,7 @@ describe("planBuild for a folder it cannot look at", () => {
     );
 
     await expect(
-      planBuild({ command: [], cwd: CWD, platform, projectDir }),
+      planBuild({ command: [], cwd: CWD, platform, projectDir, rerun }),
     ).resolves.toStrictEqual({
       failure: {
         detail:
@@ -180,7 +184,7 @@ describe("planBuild for an app without a usable Next.js", () => {
     expect.hasAssertions();
 
     const projectDir = await makeTempDir();
-    const subject = { command: [], cwd: CWD, platform, projectDir };
+    const subject = { command: [], cwd: CWD, platform, projectDir, rerun };
 
     await expect(planBuild(subject)).resolves.toStrictEqual({
       failure: {
@@ -204,7 +208,7 @@ describe("planBuild for an app without a usable Next.js", () => {
       await installNext(projectDir, '{"version":"15.5.4"}');
 
       await expect(
-        planBuild({ command, cwd: CWD, platform, projectDir }),
+        planBuild({ command, cwd: CWD, platform, projectDir, rerun }),
       ).resolves.toStrictEqual({
         failure: {
           detail:
@@ -232,7 +236,7 @@ describe("planBuild for an app whose Next.js cannot be read", () => {
       const manifest = path.join(packageDir, "package.json");
 
       await expect(
-        planBuild({ command, cwd: CWD, platform, projectDir }),
+        planBuild({ command, cwd: CWD, platform, projectDir, rerun }),
       ).resolves.toStrictEqual({
         failure: {
           detail:

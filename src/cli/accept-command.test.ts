@@ -1,6 +1,6 @@
+import { acceptCommandOf, rerunOf } from "./accept-command.js";
 import { describe, expect, it, vi } from "vitest";
 import type { RunRequest } from "./args.js";
-import { acceptCommandOf } from "./accept-command.js";
 import { parseInvocation } from "./args.js";
 import path from "node:path";
 
@@ -170,6 +170,39 @@ describe("acceptCommandOf on Windows, for words that double quotes change", () =
       );
     },
   );
+});
+
+describe(rerunOf, () => {
+  const APP = "D:/a b/app";
+  const BUILD = [
+    "node",
+    `${APP}/node_modules/next/dist/bin/next`,
+    "build",
+    APP,
+  ];
+
+  it("writes the same command with the folder and build command given", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, build: ["npm", "run", "build"], dir: "web" };
+    const environment = { npm_config_user_agent: "pnpm/10.0.0 node/v26.0.0" };
+
+    expect(
+      rerunOf(request, { environment, platform: "linux" })(APP, BUILD),
+    ).toBe(
+      `pnpm exec next-routes-lockfile check --dir 'D:/a b/app' -- node 'D:/a b/app/node_modules/next/dist/bin/next' build 'D:/a b/app'`,
+    );
+  });
+
+  it("quotes the words as a shell of Windows reads them", () => {
+    expect.hasAssertions();
+
+    const request = { ...REQUEST, command: "update" as const };
+
+    expect(rerunOf(request, WINDOWS)(APP, BUILD)).toBe(
+      `npx next-routes-lockfile update --dir "D:/a b/app" "--" node "D:/a b/app/node_modules/next/dist/bin/next" build "D:/a b/app"`,
+    );
+  });
 });
 
 // PowerShell takes the typographic quotes of text copied from a document for

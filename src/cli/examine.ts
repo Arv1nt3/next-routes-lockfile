@@ -6,6 +6,7 @@ import type { Target } from "./target.js";
 import { failureReport } from "../report/report.js";
 import { planBuild } from "../build/plan-build.js";
 import { recordBuild } from "../build/record-build.js";
+import { rerunOf } from "./accept-command.js";
 
 /**
  * Builds an app and compares its routes with the lockfile, or records them.
@@ -26,6 +27,7 @@ const examine = async (
     cwd: system.cwd,
     platform: system.platform,
     projectDir,
+    rerun: rerunOf(request, system),
   });
   if (!plan.ok) {
     return failureReport(target.subject, plan.failure);

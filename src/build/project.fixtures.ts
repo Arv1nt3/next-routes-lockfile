@@ -17,6 +17,11 @@ const SUBJECT: Subject = {
 
 const recordingOf = (routes: readonly Route[]): Recording => ({ routes });
 
+// Stands in for writing the command line of a run again, with its words in
+// order and nothing quoted.
+const rerun = (dir: string, build: readonly string[]): string =>
+  ["again", dir, ...build].join(" ");
+
 // Puts a package that calls itself Next.js, with the script of its command,
 // into a folder.
 const installNext = async (
@@ -49,4 +54,11 @@ const buildThatRecords =
     return 0;
   };
 
-export { SUBJECT, buildThatRecords, installNext, makeProject, recordingOf };
+export {
+  SUBJECT,
+  buildThatRecords,
+  installNext,
+  makeProject,
+  recordingOf,
+  rerun,
+};
