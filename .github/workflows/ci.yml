@@ -356,11 +356,12 @@ jobs:
           VERSION_DIFFERS_OUTCOME: ${{ steps.version-differs.outcome }}
           STOPPED: ${{ steps.stopped.outputs.exit-code }}
           STOPPED_OUTCOME: ${{ steps.stopped.outcome }}
-      # What the install step of the action prints for an input it does not
-      # take, which a later step cannot read from the log of that step. The
-      # error names the input, escaped so that its line break and percent
-      # sign stay inside the one annotation.
-      - name: Expect the error about an input to be one escaped annotation
+      # What the install step of the action prints for inputs it does not
+      # take, which a later step cannot read from the log of that step. An
+      # error that names an input escapes it, so that its line break and
+      # percent sign stay inside the one annotation, and an error about an
+      # address does not name it.
+      - name: Expect the errors about inputs to be single annotations
         run: |
           script="$(node --input-type=module --eval 'import fs from "node:fs"; import { parse } from "yaml"; const { runs } = parse(fs.readFileSync("action.yml", "utf8")); process.stdout.write(runs.steps.find((step) => step.id === "install").run);')"
           comment=$'yes 100%\r\n::warning::not an annotation of the action'
@@ -369,6 +370,13 @@ jobs:
           test "${status}" = "2"
           test "${said}" = '::error::The input comment of the action is "yes 100%25%0D%0A::warning::not an annotation of the action", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out.'
           test "$(cat "${RUNNER_TEMP}/wrong-input")" = "exit-code=2"
+          # An address is refused before npm is started, and the error does
+          # not show it.
+          status=0
+          said="$(INPUT_COMMENT=false INPUT_PACKAGE='https://user:hidden@example.invalid/package.tgz?signature=hidden' GITHUB_OUTPUT="${RUNNER_TEMP}/address" bash -c "${script}" 2>&1)" || status=$?
+          test "${status}" = "2"
+          test "${said}" = '::error::The input package of the action is an address, and the action installs no package from an address, which may hold a password or a signed query that npm would print in the log of the job. Download the tarball in a step before this one, with its credentials in that step, and name its path, such as ./package.tgz, or name a version of next-routes-lockfile on npm, or leave the input out.'
+          test "$(cat "${RUNNER_TEMP}/address")" = "exit-code=2"
 
   versions:
     # The versions of Next.js that the next job builds, read from npm on each

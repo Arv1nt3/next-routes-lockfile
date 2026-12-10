@@ -47,23 +47,24 @@ runs:
   using: composite
   steps:
     # A step of its own, which never sees the token: it runs code of the
-    # package it installs. The token is taken out of its environment also
-    # when the workflow sets it for the whole job.
+    # package it installs. Its environment holds the token empty, which
+    # hides the token that a workflow sets for the whole job, and its
+    # script takes that empty variable out before it starts anything.
     - name: Install the command
       id: install
       shell: bash
       env:
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_PACKAGE: ${{ inputs.package }}
+        NEXT_ROUTES_LOCKFILE_TOKEN: ""
       run: |
         unset NEXT_ROUTES_LOCKFILE_TOKEN
         # Fails the step and still sets the output, which a later step may read.
         # A message may hold an input as it was given, so its percent signs and
         # line breaks are escaped as the runner reads them: unescaped, a line
         # break would end the annotation and start a command of the input.
-        # The input package is never shown: npm takes the address of a
-        # tarball, which may hold a password or a signed query, and an
-        # annotation stays in the log of the job.
+        # The input package is never shown, in case it holds a secret that
+        # was put there by mistake.
         fail() {
           local message="${1//'%'/%25}"
           message="${message//$'\r'/%0D}"
@@ -76,6 +77,13 @@ runs:
         case "${INPUT_COMMENT}" in
           true | false) ;;
           *) fail "The input comment of the action is \"${INPUT_COMMENT}\", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out." ;;
+        esac
+        # An address may hold a password, a token or a signed query, which
+        # npm would print in the log of the job when the install fails, and
+        # which no other step needs: a tarball that needs credentials is
+        # downloaded in a step of its own and named here by its path.
+        case "${INPUT_PACKAGE}" in
+          *://*) fail "The input package of the action is an address, and the action installs no package from an address, which may hold a password or a signed query that npm would print in the log of the job. Download the tarball in a step before this one, with its credentials in that step, and name its path, such as ./package.tgz, or name a version of next-routes-lockfile on npm, or leave the input out." ;;
         esac
         # The input goes to npm as it is: a name such as
         # next-routes-lockfile@0.1.0 is looked up on npm even when a file of
@@ -90,8 +98,12 @@ runs:
         #
         # After --, npm reads the input as a package even when it starts with
         # a dash.
-        tool="${RUNNER_TEMP}/next-routes-lockfile"
-        rm -rf "${tool}"
+        #
+        # A new folder for each use of the action, so that two uses in a job
+        # and files that an earlier step put in the temporary folder are left
+        # alone. The runner empties that folder at the end of the job.
+        tool="$(mktemp -d "${RUNNER_TEMP}/next-routes-lockfile.XXXXXX")" ||
+          fail "Could not create a folder for the command in the temporary folder of the runner, which RUNNER_TEMP names. Read the error of mktemp above, then run the job again."
         npm install --prefix "${tool}" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund -- "${INPUT_PACKAGE}" ||
           fail "Could not install the package that the input package of the action names. Name a version of next-routes-lockfile on npm, or the path of a packed tarball from the root of the repository, such as ./package.tgz, ./dist/package.tgz or, on Windows, D:\\a\\package.tgz, or leave the input out."
         # Another package installs as well, and node would then exit with 1,
