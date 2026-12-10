@@ -35,14 +35,23 @@ describe("the next-routes-lockfile command", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  it("keeps the exit code of an output that could not be written", async () => {
+  it("ends with an error when its output could not be written", async () => {
     expect.hasAssertions();
 
     restoreProcessAfterTest();
-    vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    process.exitCode = EXIT_ERROR;
+    const full = Object.assign(new Error("no space left on device"), {
+      code: "ENOSPC",
+    });
+    vi.spyOn(process.stdout, "write").mockImplementation(() => {
+      process.stdout.emit("error", full);
+      return false;
+    });
+    const errors = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     await runCommand("--version");
 
+    expect(errors).toHaveBeenCalledWith(
+      expect.stringContaining("no space left on device"),
+    );
     expect(process.exitCode).toBe(EXIT_ERROR);
   });
 
@@ -59,6 +68,30 @@ describe("the next-routes-lockfile command", () => {
     );
     expect(output).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(EXIT_ERROR);
+  });
+});
+
+describe("the next-routes-lockfile command after an exit code was set", () => {
+  it("ends with the code of an error that it found, not with 0", async () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    process.exitCode = 0;
+    await runCommand("build");
+
+    expect(process.exitCode).toBe(EXIT_ERROR);
+  });
+
+  it("ends with 0 when it found nothing wrong", async () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    process.exitCode = 1;
+    await runCommand("--version");
+
+    expect(process.exitCode).toBe(0);
   });
 });
 

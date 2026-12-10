@@ -64,6 +64,9 @@ const BROKEN_PIPE = "EPIPE";
 
 const ignoreFailure = (): void => undefined;
 
+// The streams of this process that could not take all that was written.
+const failedStreams = new Set<StreamName>();
+
 // A reader of a pipe that stops early wants no more. That is no failure of
 // the run, so its exit code stays. Any other failure leaves the output
 // incomplete, which the exit code says, and the error stream too while it
@@ -72,6 +75,8 @@ const reportFailedWrite = (name: StreamName, error: unknown): void => {
   if (isRecord(error) && error["code"] === BROKEN_PIPE) {
     return;
   }
+  failedStreams.add(name);
+  // The run may have ended already, so the code is set here as well.
   process.exitCode = EXIT_ERROR;
   if (name === "stdout") {
     // The error stream can fail as well, and then nothing is left to tell.
@@ -125,4 +130,16 @@ const outputOf = (name: StreamName): Output => {
   };
 };
 
-export { outputOf };
+/**
+ * Gives the exit code to end a run with. When an output of this process
+ * could not be written in full, what the run printed is incomplete, which
+ * counts for more than what it found. Whatever exit code the process held
+ * before, set by a module loaded ahead of this one for example, does not
+ * count.
+ * @param found - The exit code of what the run found.
+ * @returns That code, or the one of an error.
+ */
+const exitCodeAfter = (found: number): number =>
+  failedStreams.size > 0 ? EXIT_ERROR : found;
+
+export { exitCodeAfter, outputOf };
