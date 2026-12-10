@@ -1,4 +1,4 @@
-import { isList, isMapping } from "../shared/guards.js";
+import { isList, isMapping, isRecord } from "../shared/guards.js";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { parse } from "yaml";
@@ -67,5 +67,27 @@ const stepsOf = (workflow: Mapping): Mapping[] =>
 const inputsOf = (step: Mapping): Mapping =>
   mappingOf(step["with"] ?? {}, "with");
 
-export { inputsOf, mappingOf, readRepositoryFile, readYamlFile, stepsOf };
+/**
+ * Every value of a `uses` key in a YAML document, wherever it stands: the
+ * actions that steps use and the workflows that jobs call. A name or a value
+ * that only reads like one is none.
+ * @param value - What the document, or a part of it, holds.
+ * @returns The values, in the order they are written.
+ */
+const usesIn = (value: unknown): string[] =>
+  isRecord(value)
+    ? Object.entries(value).flatMap(
+        ([key, item]: readonly [string, unknown]) =>
+          key === "uses" && typeof item === "string" ? [item] : usesIn(item),
+      )
+    : [];
+
+export {
+  inputsOf,
+  mappingOf,
+  readRepositoryFile,
+  readYamlFile,
+  stepsOf,
+  usesIn,
+};
 export type { Mapping };

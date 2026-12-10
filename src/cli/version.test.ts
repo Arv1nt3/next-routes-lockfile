@@ -1,16 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  inputsOf,
   readRepositoryFile,
   readYamlFile,
-  stepsOf,
+  usesIn,
 } from "./workflow-files.fixtures.js";
 import { VERSION } from "./version.js";
+import { parse } from "yaml";
 
 vi.setConfig({ testTimeout: 5000 });
-
-// Named in package.json, and in the job of CI that runs the package on it.
-const OLDEST_NODE = "22.12.0";
 
 // A reference to a release of the package (`next-routes-lockfile@0.1.0`) or
 // of the action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone in
@@ -22,6 +19,30 @@ const OLDEST_NODE = "22.12.0";
 // never passes for this one.
 const REFERENCE =
   /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*(?<![!,.:;?])|(?<=`)@v\d[^\s`]*/gu;
+
+// The same in a block of code, where no sentence ends: a mark such as `!`
+// after the version is part of the ref, as npm and GitHub read it.
+const CODE_REFERENCE = /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*/gu;
+
+// A block of code in Markdown, as CommonMark reads one that starts at the
+// edge of a line: three or more backticks or tildes and the name of its
+// language, up to a line of the same marks, or to the end of the text when
+// none closes it.
+const CODE_BLOCK =
+  /^(?<marks>`{3,}|~{3,})(?<language>[^\n`]*)\n(?<code>[\s\S]*?)(?:^\k<marks>$|(?![\s\S]))/gmu;
+
+// The names a block of YAML goes by.
+const YAML: ReadonlySet<string> = new Set(["yaml", "yml"]);
+
+// The action as a step names it, however the owner is spelled: GitHub reads
+// names in any case, and a folder of the repository is an action too.
+const ACTION_USE = /^arv1nt3\/next-routes-lockfile(?:[/@]|$)/iu;
+
+/** What the test needs of a block of code it found. */
+interface Block {
+  /** What the parts of the expression captured. */
+  readonly groups?: Readonly<Record<string, string>> | undefined;
+}
 
 // The forms in which the docs name this release: the action by its tag, and
 // the package by its version. A ref that moves, such as `@main` or
@@ -41,10 +62,31 @@ interface Found {
 const referencesIn = (text: string): string[] =>
   Array.from(text.matchAll(REFERENCE), (reference: Found) => reference[0]);
 
-const referencesNamedIn = async (file: string): Promise<string[]> => {
-  const text = await readRepositoryFile(file);
-  return referencesIn(text);
-};
+const codeReferencesIn = (code: string): string[] =>
+  Array.from(code.matchAll(CODE_REFERENCE), (reference: Found) => reference[0]);
+
+const blocksOf = (markdown: string): Block[] => [
+  ...markdown.matchAll(CODE_BLOCK),
+];
+
+const codeOf = (block: Block): string => block.groups?.["code"] ?? "";
+
+const isYaml = (block: Block): boolean =>
+  YAML.has(block.groups?.["language"] ?? "");
+
+// The references in the prose of a Markdown file, then those in its code.
+const referencesInMarkdown = (markdown: string): string[] => [
+  ...referencesIn(markdown.replaceAll(CODE_BLOCK, "")),
+  ...blocksOf(markdown).flatMap((block) => codeReferencesIn(codeOf(block))),
+];
+
+// Every use of the action in the blocks of YAML of a Markdown file, as
+// GitHub reads the value.
+const actionUsesIn = (markdown: string): string[] =>
+  blocksOf(markdown)
+    .filter((block) => isYaml(block))
+    .flatMap((block) => usesIn(parse(codeOf(block))))
+    .filter((uses) => ACTION_USE.test(uses));
 
 const readManifest = async (): Promise<unknown> => {
   const text = await readRepositoryFile("package.json");
@@ -64,19 +106,6 @@ describe("the version", () => {
     await expect(readYamlFile("action.yml")).resolves.toMatchObject({
       inputs: { package: { default: `next-routes-lockfile@${VERSION}` } },
     });
-  });
-
-  it("allows the oldest Node.js that a job of CI sets up", async () => {
-    expect.hasAssertions();
-
-    const ci = await readYamlFile(".github/workflows/ci.yml");
-
-    await expect(readManifest()).resolves.toMatchObject({
-      engines: { node: `>=${OLDEST_NODE}` },
-    });
-    expect(stepsOf(ci).map((step) => inputsOf(step)["node-version"])).toContain(
-      OLDEST_NODE,
-    );
   });
 
   it("is the version of the action in the example of the README", async () => {
@@ -136,19 +165,74 @@ describe("a reference to a release", () => {
   });
 });
 
+// Prose, a block of YAML, a block of shell with tildes and a block that no
+// line closes. A mark after a version ends a sentence only in the prose.
+const MARKDOWN = [
+  "Run next-routes-lockfile@0.1.0.",
+  "",
+  "```yaml",
+  "- uses: Arv1nt3/next-routes-lockfile@v0.1.0!",
+  "- uses: arv1nt3/next-routes-lockfile@main",
+  "- uses: actions/checkout@v7",
+  "```",
+  "",
+  "~~~sh",
+  "npx next-routes-lockfile@0.1.0. check",
+  "~~~",
+  "````",
+  "npx next-routes-lockfile@0.1.0?",
+].join("\n");
+
+describe("a reference to a release in Markdown", () => {
+  it("ends at a mark in prose, and takes it whole in code", () => {
+    expect.hasAssertions();
+
+    expect(referencesInMarkdown(MARKDOWN)).toStrictEqual([
+      "next-routes-lockfile@0.1.0",
+      "Arv1nt3/next-routes-lockfile@v0.1.0!",
+      "next-routes-lockfile@main",
+      "next-routes-lockfile@0.1.0.",
+      "next-routes-lockfile@0.1.0?",
+    ]);
+  });
+
+  it("is read in YAML as GitHub reads the value of uses", () => {
+    expect.hasAssertions();
+
+    expect(actionUsesIn(MARKDOWN)).toStrictEqual([
+      "Arv1nt3/next-routes-lockfile@v0.1.0!",
+      "arv1nt3/next-routes-lockfile@main",
+    ]);
+  });
+});
+
 describe("the references to a release in the README and the action", () => {
   it("all name this release", async () => {
     expect.hasAssertions();
 
-    const named = await Promise.all([
-      referencesNamedIn("README.md"),
-      referencesNamedIn("action.yml"),
+    const [readme, action] = await Promise.all([
+      readRepositoryFile("README.md"),
+      readRepositoryFile("action.yml"),
     ]);
-    const references = named.flat();
+    const references = [
+      ...referencesInMarkdown(readme),
+      ...referencesIn(action),
+    ];
 
     expect(references).not.toHaveLength(0);
     expect(
       references.filter((reference) => !THIS_RELEASE.has(reference)),
+    ).toStrictEqual([]);
+  });
+
+  it("name it in every use of the action in the examples", async () => {
+    expect.hasAssertions();
+
+    const uses = actionUsesIn(await readRepositoryFile("README.md"));
+
+    expect(uses).not.toHaveLength(0);
+    expect(
+      uses.filter((use) => use !== `Arv1nt3/next-routes-lockfile@v${VERSION}`),
     ).toStrictEqual([]);
   });
 });

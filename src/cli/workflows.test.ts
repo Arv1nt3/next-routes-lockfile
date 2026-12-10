@@ -5,10 +5,10 @@ import {
   readRepositoryFile,
   readYamlFile,
   stepsOf,
+  usesIn,
 } from "./workflow-files.fixtures.js";
 import type { Mapping } from "./workflow-files.fixtures.js";
 import assert from "node:assert/strict";
-import { isRecord } from "../shared/guards.js";
 import { parse } from "yaml";
 
 vi.setConfig({ testTimeout: 5000 });
@@ -22,20 +22,10 @@ const usesAction = (step: Mapping, action: string): boolean => {
   return typeof uses === "string" && uses.startsWith(`${action}@`);
 };
 
-// Every text of a YAML document but its keys, wherever it stands.
-const textsIn = (value: unknown): string[] => {
-  if (typeof value === "string") {
-    return [value];
-  }
-  return isRecord(value)
-    ? Object.values(value).flatMap((item) => textsIn(item))
-    : [];
-};
-
-// Every place a workflow names the action with a version, so that a step
+// Every use of the action in a workflow, wherever it stands, so that a step
 // that the search does not read as one is noticed.
 const mentionsOf = (workflow: Mapping): number =>
-  textsIn(workflow).filter((text) => text.startsWith(`${SETUP_NODE}@`)).length;
+  usesIn(workflow).filter((uses) => uses.startsWith(`${SETUP_NODE}@`)).length;
 
 // Left on, setup-node asks the npm that comes with Node.js for its cache
 // folder, and that npm fails here: package.json allows only the npm it names.
@@ -50,8 +40,8 @@ const sampleOf = (lines: readonly string[]): Mapping =>
 
 // A workflow with a job that calls another workflow, and steps that use
 // setup-node: one names the action first, one its name, one quotes it. The
-// name of the last step holds text that looks like a use of the action, and
-// the env of the workflow names it where no step uses it.
+// names of the last two steps hold text that looks like a use of the action,
+// and the env of the workflow names it where no step uses it.
 const SETUP_WORKFLOW = sampleOf([
   "env:",
   "  SETUP: actions/setup-node@abc",
@@ -70,9 +60,19 @@ const SETUP_WORKFLOW = sampleOf([
   "      - name: |",
   "          uses: actions/setup-node@abc",
   "        run: npm ci",
+  "      - name: actions/setup-node@abc for the oldest runtime",
+  "        run: node --version",
 ]);
-// The three steps, and the env of the workflow.
-const SAMPLE_MENTIONS = 4;
+// The three steps that use it.
+const SAMPLE_USES = 3;
+// A job whose one step is written under a key that is not `steps`.
+const MISPLACED_STEP = sampleOf([
+  "jobs:",
+  "  build:",
+  "    step:",
+  "      - uses: actions/setup-node@abc",
+]);
+const MISPLACED_USES = 1;
 
 describe("the steps of a workflow that use an action", () => {
   it("are found whichever key comes first in the step, quoted or not", () => {
@@ -87,10 +87,17 @@ describe("the steps of a workflow that use an action", () => {
     ]);
   });
 
-  it("are fewer than the places that name the action when one is no step", () => {
+  it("are as many as the uses of it, whatever a name or a value says", () => {
     expect.hasAssertions();
 
-    expect(mentionsOf(SETUP_WORKFLOW)).toBe(SAMPLE_MENTIONS);
+    expect(mentionsOf(SETUP_WORKFLOW)).toBe(SAMPLE_USES);
+  });
+
+  it("are fewer than the uses of it when one stands where no step is read", () => {
+    expect.hasAssertions();
+
+    expect(stepsOf(MISPLACED_STEP)).toStrictEqual([]);
+    expect(mentionsOf(MISPLACED_STEP)).toBe(MISPLACED_USES);
   });
 });
 
