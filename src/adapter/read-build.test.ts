@@ -8,6 +8,7 @@ import { readBuild } from "./read-build.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
+const NULL_VALUE: unknown = JSON.parse("null");
 const ONE_HOUR = 3600;
 const NO_OUTPUTS: BuildOutputs = {
   appPages: [],
@@ -51,7 +52,11 @@ const writeBuildDirectory = async (): Promise<string> => {
             initialRevalidateSeconds: false,
             srcRoute: "/about",
           },
-          "/feed.xml": { initialRevalidateSeconds: ONE_HOUR },
+          "/feed.xml": {
+            dataRoute: NULL_VALUE,
+            initialRevalidateSeconds: ONE_HOUR,
+            srcRoute: NULL_VALUE,
+          },
         },
       },
       distDir,

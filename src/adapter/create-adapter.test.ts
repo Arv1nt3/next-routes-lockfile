@@ -32,8 +32,14 @@ interface Run {
 }
 
 const HOME_PAGE_SNAPSHOT = "# next-routes-lockfile format 1\n/ dynamic\n";
-// The entry of the prerender manifest for a route that revalidates each hour.
-const HOURLY = { initialRevalidateSeconds: 3600 };
+// The entry of the prerender manifest for a metadata file that revalidates
+// each hour, as Next.js writes it.
+const NULL_VALUE: unknown = JSON.parse("null");
+const HOURLY = {
+  dataRoute: NULL_VALUE,
+  initialRevalidateSeconds: 3600,
+  srcRoute: "/sitemap.xml",
+};
 
 // No test here has another adapter, so where one would be looked for does
 // not matter.

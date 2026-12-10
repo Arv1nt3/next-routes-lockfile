@@ -13,6 +13,7 @@ interface Case {
 
 const THIRTY_SECONDS = 30;
 const ONE_HOUR = 3600;
+const BELOW_ZERO = -1;
 const NULL_VALUE: unknown = JSON.parse("null");
 // As Next.js writes it: the rendered paths under `routes`, the shells of the
 // routes with dynamic segments under `dynamicRoutes`.
@@ -34,7 +35,11 @@ const MANIFEST = {
       initialRevalidateSeconds: false,
       srcRoute: "/robots.txt",
     },
-    "/sitemap.xml": { initialRevalidateSeconds: ONE_HOUR },
+    "/sitemap.xml": {
+      dataRoute: NULL_VALUE,
+      initialRevalidateSeconds: ONE_HOUR,
+      srcRoute: NULL_VALUE,
+    },
   },
   version: 4,
 };
@@ -51,10 +56,29 @@ const PRERENDERED = {
 const NOTHING = { dataRoutes: [], owners: {}, paths: [], revalidateTimes: {} };
 const WITHOUT_ROUTE_NAMES = {
   routes: {
-    "/a": { dataRoute: "a.rsc", srcRoute: 1 },
-    "/b": { dataRoute: ["/b.rsc"], srcRoute: NULL_VALUE },
+    "/a": { dataRoute: "a.rsc", initialRevalidateSeconds: false, srcRoute: "" },
+    "/b": { dataRoute: "", initialRevalidateSeconds: false, srcRoute: "b" },
   },
 };
+
+// An entry as Next.js writes it, with the time given.
+const entryAfter = (seconds: unknown): unknown => ({
+  dataRoute: NULL_VALUE,
+  initialRevalidateSeconds: seconds,
+  srcRoute: NULL_VALUE,
+});
+
+// An entry as Next.js writes it with one of its fields set to another value,
+// or with no value, which is a field left out.
+const WRITTEN = {
+  dataRoute: "/a.rsc",
+  initialRevalidateSeconds: false,
+  srcRoute: "/a",
+};
+const entryWith = (field: string, value?: unknown): unknown => ({
+  ...WRITTEN,
+  [field]: value,
+});
 
 const writeManifest = async (text: string): Promise<string> => {
   const distDir = await makeTempDir();
@@ -106,21 +130,61 @@ describe(prerenderedOf, () => {
   });
 });
 
-describe("prerenderedOf with times it cannot take", () => {
+describe("prerenderedOf an entry that Next.js did not write", () => {
   it.each<Case>([
-    { manifest: { routes: { "/a": {} } }, what: "a route without a time" },
     {
-      manifest: { routes: { "/a": { initialRevalidateSeconds: "60" } } },
-      what: "a time that is not a number",
+      manifest: { routes: { "/a": { impossible: true } } },
+      what: "fields of its own",
     },
     {
-      manifest: { routes: { "/a": { initialRevalidateSeconds: -1 } } },
+      manifest: {
+        routes: { "/a": entryWith("initialRevalidateSeconds") },
+      },
+      what: "no time",
+    },
+    {
+      manifest: {
+        routes: { "/a": entryWith("initialRevalidateSeconds", "60") },
+      },
+      what: "a time that is a text",
+    },
+    {
+      manifest: {
+        routes: { "/a": entryWith("initialRevalidateSeconds", true) },
+      },
+      what: "a time that is true",
+    },
+    {
+      manifest: { routes: { "/a": entryWith("srcRoute") } },
+      what: "no route",
+    },
+    {
+      manifest: { routes: { "/a": entryWith("srcRoute", THIRTY_SECONDS) } },
+      what: "a route that is a number",
+    },
+    {
+      manifest: { routes: { "/a": entryWith("dataRoute") } },
+      what: "no payload",
+    },
+    {
+      manifest: { routes: { "/a": entryWith("dataRoute", ["/a.rsc"]) } },
+      what: "a payload in a list",
+    },
+  ])("leaves out a path with $what", ({ manifest }) => {
+    expect.hasAssertions();
+
+    expect(prerenderedOf(manifest)).toStrictEqual(NOTHING);
+  });
+});
+
+describe("prerenderedOf with times it cannot take", () => {
+  it.each<Case>([
+    {
+      manifest: { routes: { "/a": entryAfter(BELOW_ZERO) } },
       what: "a time below zero",
     },
     {
-      manifest: JSON.parse(
-        '{"routes":{"/a":{"initialRevalidateSeconds":1e999}}}',
-      ),
+      manifest: { routes: { "/a": entryAfter(Number.POSITIVE_INFINITY) } },
       what: "a time too large to be a number",
     },
   ])("finds a path without a time in $what", ({ manifest }) => {
@@ -135,9 +199,7 @@ describe("prerenderedOf with times it cannot take", () => {
   it("keeps a time of zero seconds, which a lockfile can hold", () => {
     expect.hasAssertions();
 
-    expect(
-      prerenderedOf({ routes: { "/a": { initialRevalidateSeconds: 0 } } }),
-    ).toStrictEqual({
+    expect(prerenderedOf({ routes: { "/a": entryAfter(0) } })).toStrictEqual({
       ...NOTHING,
       paths: ["/a"],
       revalidateTimes: { "/a": 0 },

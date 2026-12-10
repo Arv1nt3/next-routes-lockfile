@@ -44,10 +44,27 @@ const secondsOf = (entry: Fields): number | undefined => {
 // One entry of the `routes` of the manifest: a path and what is said of it.
 type Entry = readonly [string, Fields];
 
-// The entry of a path, or none for a name that is no path or for something
-// other than a mapping of fields.
+const isTimeOrNever = (value: unknown): boolean =>
+  typeof value === "number" || value === false;
+
+const isTextOrNothing = (value: unknown): boolean =>
+  typeof value === "string" || value === null;
+
+// What every release of Next.js since 16.2.0 writes for each path, as seen
+// in the manifests of builds with every one of them: how often the path
+// revalidates, or `false`, and the route and the payload it belongs to, or
+// `null`. An entry without them was not written by Next.js, and says
+// nothing of a path.
+const isPathEntry = (entry: unknown): entry is Fields =>
+  isMapping(entry) &&
+  isTimeOrNever(entry["initialRevalidateSeconds"]) &&
+  isTextOrNothing(entry["srcRoute"]) &&
+  isTextOrNothing(entry["dataRoute"]);
+
+// The entry of a path, or none for a name that is no path or for an entry of
+// another shape.
 const pathEntryOf = ([name, entry]: readonly [string, unknown]): Entry[] =>
-  isRouteName(name) && isMapping(entry) ? [[name, entry]] : [];
+  isRouteName(name) && isPathEntry(entry) ? [[name, entry]] : [];
 
 const nameOf = ([name]: Entry): string => name;
 
@@ -85,7 +102,8 @@ const dataRouteOf = ([, entry]: Entry): readonly string[] => {
  * revalidation times, the route each belongs to and the payloads of each. The
  * manifest is written by Next.js, not by this package, so nothing in it is
  * taken for granted: whatever does not look as expected is left out, such as
- * a list where a mapping of paths belongs, or a name that is not a path. Its
+ * a list where a mapping of paths belongs, a name that is not a path, or an
+ * entry without the fields that Next.js writes for every path. Its
  * `routes` hold the paths; the shells of routes with dynamic segments are
  * elsewhere in it.
  * @param manifest - The parsed `prerender-manifest.json` of a build.
