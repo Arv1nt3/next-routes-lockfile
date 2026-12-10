@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { isRecord } from "../shared/guards.js";
 import { messageOf } from "../shared/errors.js";
 import path from "node:path";
+import { visibly } from "../report/quoting.js";
 
 /** The Next.js that an app builds with. */
 interface NextInstall {
@@ -121,7 +122,7 @@ const locateNext = async (
     }
     const reason = messageOf(error).replace(FULL_STOP_AT_END, "");
     throw new Error(
-      `Cannot read the Next.js that ${projectDir} uses: ${reason}.`,
+      `Cannot read the Next.js that ${visibly(projectDir)} uses: ${visibly(reason)}.`,
       { cause: error },
     );
   }

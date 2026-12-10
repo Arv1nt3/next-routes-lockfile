@@ -51,3 +51,19 @@ describe("update of a lockfile it cannot open", () => {
     );
   });
 });
+
+describe("update of a lockfile in a folder whose name holds a character that does not show", () => {
+  it("says why it cannot write the lockfile with the character escaped", async () => {
+    expect.hasAssertions();
+
+    const hidden = "\u{200B}";
+    const target = targetIn(path.join(await makeTempDir(), `missing${hidden}`));
+    const report = await update(target, recordingOf([PRICING]));
+
+    expect(report).toMatchObject({ detail: WRITE_DETAIL, status: "error" });
+    expect(report.headline).not.toContain(hidden);
+    expect(report.headline).toMatch(
+      /^Cannot write next-routes\.lock: "ENOENT.+\u{5C}u200b.+"\.$/u,
+    );
+  });
+});

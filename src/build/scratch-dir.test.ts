@@ -130,3 +130,23 @@ describe("withScratchDir without a usable temporary folder", () => {
     expect(headlineOf(attempt)).toMatch(/[^.]\.$/u);
   });
 });
+
+describe("withScratchDir in a temporary folder whose name holds a character that does not show", () => {
+  it("names the folder and the reason with the character escaped", async () => {
+    expect.hasAssertions();
+
+    const hidden = "\u{200B}";
+    const missing = path.join(await makeTempDir(), `missing${hidden}`);
+    const tmpdir = vi.spyOn(os, "tmpdir").mockReturnValue(missing);
+    const attempt = await withScratchDir(async () => {
+      await Promise.resolve();
+      return succeeded("unreached");
+    });
+    tmpdir.mockRestore();
+
+    expect(headlineOf(attempt)).not.toContain(hidden);
+    expect(headlineOf(attempt)).toMatch(
+      /^Cannot create a temporary folder in ".+\u{5C}u200b": "ENOENT.+\u{5C}u200b.+"\.$/u,
+    );
+  });
+});

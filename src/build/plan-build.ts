@@ -7,6 +7,7 @@ import {
 import { commandLineOf, commandTextOf } from "../shared/shell.js";
 import { failed, succeeded } from "./attempt.js";
 import { isDirectory, toPosix } from "../shared/files.js";
+import { quoteBlock, visibly } from "../report/quoting.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildCommand } from "./run-build.js";
 import type { NextInstall } from "./next-install.js";
@@ -61,7 +62,8 @@ const LONGEST_WORKING_FOLDER = 258;
 // argument, but a next.config that reads files from the current folder would
 // then read other files and record other routes without a word. So the
 // person is shown the command that does it, with the Next.js of the app and
-// full paths, which work from any folder.
+// full paths, which work from any folder. It stands in a block of its own,
+// which shows a folder named with backticks as it is, also in Markdown.
 const tooLongToStartIn = (
   subject: BuildSubject,
   install: NextInstall,
@@ -75,8 +77,8 @@ const tooLongToStartIn = (
     app,
   ]);
   return failed(
-    `Windows cannot start a program in ${projectDir}: the path of the folder has ${String(projectDir.length)} characters, and a program starts only in a folder whose path has ${String(LONGEST_WORKING_FOLDER)} at most.`,
-    `Move the app to a folder with a shorter path, or build it from a folder with a shorter path, with a build command that starts the Next.js of the app: \`${rerun}\`.`,
+    `Windows cannot start a program in ${visibly(projectDir)}: the path of the folder has ${String(projectDir.length)} characters, and a program starts only in a folder whose path has ${String(LONGEST_WORKING_FOLDER)} at most.`,
+    `Move the app to a folder with a shorter path, or build it from a folder with a shorter path, with a build command that starts the Next.js of the app:\n\n${quoteBlock(rerun)}`,
   );
 };
 
@@ -89,7 +91,7 @@ const nextBuildOf = (
   const { platform, projectDir } = subject;
   if (install === undefined) {
     return failed(
-      `Next.js is not installed in ${projectDir}.`,
+      `Next.js is not installed in ${visibly(projectDir)}.`,
       "Install the dependencies of the app first, for example with `npm install`, or give the folder of the app with `--dir`.",
     );
   }
@@ -127,12 +129,12 @@ const checkFolder = async (projectDir: string): Promise<Attempt<string>> => {
     return (await isDirectory(projectDir))
       ? succeeded(projectDir)
       : failed(
-          `${projectDir} is not a folder.`,
+          `${visibly(projectDir)} is not a folder.`,
           "Give the folder of the Next.js app with `--dir`.",
         );
   } catch (error) {
     return failed(
-      `Cannot look at the folder ${projectDir}: ${messageOf(error)}.`,
+      `Cannot look at the folder ${visibly(projectDir)}: ${visibly(messageOf(error))}.`,
       "Let the user that runs this command open the folder and the folders above it, or give another folder with `--dir`.",
     );
   }

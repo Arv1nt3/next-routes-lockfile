@@ -4,6 +4,7 @@ import type { Attempt } from "./attempt.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { visibly } from "../report/quoting.js";
 
 const PREFIX = "next-routes-lockfile-";
 
@@ -20,7 +21,7 @@ const makeScratchDir = async (): Promise<Attempt<string>> => {
     return succeeded(await fs.mkdtemp(path.join(parent, PREFIX)));
   } catch (error) {
     return failed(
-      `Cannot create a temporary folder in ${parent}: ${messageOf(error)}.`,
+      `Cannot create a temporary folder in ${visibly(parent)}: ${visibly(messageOf(error))}.`,
       NO_FOLDER_DETAIL,
     );
   }
