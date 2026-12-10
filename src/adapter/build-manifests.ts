@@ -16,8 +16,9 @@ const APP_ROUTES_MANIFEST: readonly string[] = [
 const PAGES_ROUTER_ENTRY = "pages/";
 // How the routes manifest names a file under `app`: by its path without the
 // extension, as `/blog/[slug]/page` or `/sitemap.xml/route`. Every
-// manifest of every supported version that was looked at names them so.
-const APP_FILE = /^\/(?:.*\/)?(?:page|route)$/u;
+// manifest of every supported version that was looked at names them so. A
+// folder name can hold a line or paragraph separator, so `.` takes those too.
+const APP_FILE = /^\/(?:.*\/)?(?:page|route)$/su;
 // How the routes manifest ends the name of the file of a route handler.
 const HANDLER_FILE = "/route";
 const NO_EDGE_ROUTES: EdgeRoutes = {};

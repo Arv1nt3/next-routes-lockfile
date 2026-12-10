@@ -56,6 +56,7 @@ describe("routeTestsOf for the App Router", () => {
     "/blog.rsc",
     "/blog/a.segments/_tree.segment.rsc",
     String.raw`\blog\a.segments\_tree.segment.rsc`,
+    "/blog/a.segments/b\u{2028}c/_tree.segment.rsc",
     "/_next/data/build-id/blog.json",
   ])("takes %s for a payload of a route of the App Router", (name) => {
     expect.hasAssertions();

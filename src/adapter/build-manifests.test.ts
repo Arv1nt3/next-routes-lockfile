@@ -104,6 +104,20 @@ describe(appRoutesOf, () => {
     expect(appRoutesOf(ROUTES_MANIFEST)).toStrictEqual(APP_ROUTES);
   });
 
+  it("gives a route whose folders hold a line or paragraph separator", () => {
+    expect.hasAssertions();
+
+    const manifest = {
+      "/(a\u{2028}b)/line/x.rsc/route": "/line/x.rsc",
+      "/c\u{2029}d/page": "/c\u{2029}d",
+    };
+
+    expect(appRoutesOf(manifest)).toStrictEqual({
+      handlers: ["/line/x.rsc"],
+      routes: ["/line/x.rsc", "/c\u{2029}d"],
+    });
+  });
+
   it.each<Case>([
     { manifest: JSON.parse("null"), what: "a document that holds only null" },
     { manifest: ["/api/route"], what: "a list" },

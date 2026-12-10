@@ -17,8 +17,9 @@ const RSC_SUFFIX = ".rsc";
 const DATA_ROUTES = "/_next/data/";
 // The payloads of the segments of a page are in a folder named after the
 // page, and each name ends in `.segment.rsc`. On Windows Next.js writes
-// their names with backslashes.
-const SEGMENT_PAYLOAD = /\.segments[/\\].*\.segment\.rsc$/u;
+// their names with backslashes. A folder name can hold a line or paragraph
+// separator, so `.` takes those too.
+const SEGMENT_PAYLOAD = /\.segments[/\\].*\.segment\.rsc$/su;
 // A segment that stands for a value is a whole segment in brackets: `[id]`,
 // `[...parts]` or `[[...parts]]`. A bracket inside a segment, as in
 // `report[old]copy`, is part of its name, and Next.js reads it so too.
