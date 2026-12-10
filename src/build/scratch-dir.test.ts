@@ -9,15 +9,21 @@ import { withScratchDir } from "./scratch-dir.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
-// Runs a step that leaves a file in its folder, and gives back the folder.
-const useFolder = async (): Promise<string> => {
+// What a step that leaves a file in its folder gave, and the folder.
+interface Used {
+  readonly attempt: Attempt<string>;
+  readonly directory: string;
+}
+
+// Runs a step that leaves a file in its folder and gives back that folder.
+const useFolder = async (): Promise<Used> => {
   let seen = "";
-  await withScratchDir(async (directory) => {
+  const attempt = await withScratchDir(async (directory) => {
     seen = directory;
     await fs.writeFile(path.join(directory, "routes.lock"), "");
     return succeeded(directory);
   });
-  return seen;
+  return { attempt, directory: seen };
 };
 
 // What a step that did not work says first; a step that worked says nothing.
@@ -36,7 +42,9 @@ describe(withScratchDir, () => {
     });
 
     expect(attempt).toStrictEqual({ ok: true, value: true });
-    expect(path.dirname(seen)).toBe(os.tmpdir());
+    // TEMP may be written with forward slashes, which a path built from it
+    // no longer has on Windows.
+    expect(path.dirname(seen)).toBe(path.resolve(os.tmpdir()));
     expect(path.basename(seen)).toMatch(/^next-routes-lockfile-.+$/u);
   });
 
@@ -58,7 +66,7 @@ describe("withScratchDir when the step is over", () => {
   it("removes the folder and what the step left in it", async () => {
     expect.hasAssertions();
 
-    const directory = await useFolder();
+    const { directory } = await useFolder();
 
     await expect(fs.stat(directory)).rejects.toThrow("ENOENT");
   });
@@ -83,10 +91,11 @@ describe("withScratchDir when the step is over", () => {
     const remove = vi
       .spyOn(fs, "rm")
       .mockRejectedValue(new Error("EBUSY: resource busy or locked"));
-    const directory = await useFolder();
+    const { attempt, directory } = await useFolder();
     // More than one try: on Windows a scanner may hold a new file for a moment.
     const asked = { force: true, maxRetries: 3, recursive: true };
 
+    expect(attempt).toStrictEqual(succeeded(directory));
     expect(remove).toHaveBeenCalledExactlyOnceWith(directory, asked);
 
     remove.mockRestore();

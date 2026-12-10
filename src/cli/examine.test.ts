@@ -23,7 +23,7 @@ const CHECK: RunRequest = {
 const UPDATE: RunRequest = { ...CHECK, command: "update" };
 
 describe(examine, () => {
-  it("compares the routes of the build with the lockfile for check", async () => {
+  it("finds no lockfile to compare the routes of the build with for check", async () => {
     expect.hasAssertions();
 
     const { builds, system } = recordSystem(

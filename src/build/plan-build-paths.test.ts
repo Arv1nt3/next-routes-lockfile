@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { installNext } from "./project.fixtures.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
@@ -12,16 +13,21 @@ const CWD = path.resolve("work");
 // character more.
 const LONGEST = 258;
 const TOO_LONG = 259;
-const SEGMENT = 40;
-const TRAILING_SEPARATOR = /[/\\]$/u;
+// A separator and one character: the least that names a folder below.
+const SHORTEST_TAIL = 2;
 
-// Creates the folder of an app, with Next.js installed, whose path has
-// `length` characters.
+// Creates, below a new temporary folder, the folder of an app with Next.js
+// installed whose path has `length` characters. Only the part below the
+// temporary folder is made up, so nothing is written outside it.
 const appAtLength = async (length: number): Promise<string> => {
-  const tail = `${path.sep}${"a".repeat(SEGMENT)}`.repeat(length);
-  const cut = `${await makeTempDir()}${tail}`.slice(0, length);
-  const projectDir = cut.replace(TRAILING_SEPARATOR, "a");
-  await fs.mkdir(projectDir, { recursive: true });
+  const owned = await makeTempDir();
+  const room = length - owned.length;
+  assert.ok(
+    room >= SHORTEST_TAIL,
+    `The temporary folder ${owned} leaves no room for a folder whose path has ${String(length)} characters: point TEMP to a folder with a shorter path.`,
+  );
+  const projectDir = `${owned}${path.sep}${"a".repeat(room - path.sep.length)}`;
+  await fs.mkdir(projectDir);
   await installNext(projectDir, '{"version":"16.3.5"}');
   return projectDir;
 };
@@ -44,7 +50,7 @@ describe("planBuild for an app in a folder with a long path", () => {
     });
   });
 
-  it("starts next build in a folder whose path Windows still takes", async () => {
+  it("plans next build in a folder whose path Windows still takes", async () => {
     expect.hasAssertions();
 
     const projectDir = await appAtLength(LONGEST);
@@ -57,7 +63,7 @@ describe("planBuild for an app in a folder with a long path", () => {
     });
   });
 
-  it("starts next build in that folder on other systems", async () => {
+  it("plans next build in that folder on other systems", async () => {
     expect.hasAssertions();
 
     const projectDir = await appAtLength(TOO_LONG);
@@ -70,7 +76,7 @@ describe("planBuild for an app in a folder with a long path", () => {
     });
   });
 
-  it("runs a build command of the user from the current folder", async () => {
+  it("plans a build command of the user in the current folder", async () => {
     expect.hasAssertions();
 
     const projectDir = await appAtLength(TOO_LONG);

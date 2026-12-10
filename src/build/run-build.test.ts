@@ -26,7 +26,7 @@ const OPTIONS = 2;
 const EXIT_CODE = 3;
 
 describe("runBuild and what the build prints", () => {
-  it("sends it to the error stream, so that the output holds only the report", async () => {
+  it("starts the build with both of its output streams on the error stream, so that the output holds only the report", async () => {
     expect.hasAssertions();
 
     const started = vi.spyOn(childProcess, "spawn");
