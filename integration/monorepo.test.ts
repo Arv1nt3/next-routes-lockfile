@@ -1,5 +1,11 @@
+import {
+  breaksStandaloneBuilds,
+  expectRun,
+  fixtureDir,
+  nextVersion,
+  runCli,
+} from "./harness.ts";
 import { describe, expect, it, vi } from "vitest";
-import { expectRun, fixtureDir, nextVersion, runCli } from "./harness.ts";
 import type { Run } from "./harness.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -16,10 +22,8 @@ interface Said {
 
 const MONOREPO = fixtureDir("monorepo");
 
-// Next.js 16.3.0 to 16.3.4 cannot finish a build that has both an adapter and
-// `output: "standalone"`, which this app has. The same build passes without
-// the adapter, so on those versions the command has to name that failure.
-const BROKEN_STANDALONE = /^16\.3\.[0-4]$/u;
+// This app has `output: "standalone"`, so on the releases of Next.js that
+// cannot build it with an adapter the command has to name that failure.
 const FAILURE_OF_NEXT =
   "Next.js 16.3.0 to 16.3.4 have a failure of their own here.";
 // What Next.js itself prints when it stops: the error of Node.js about the
@@ -43,7 +47,7 @@ const NAMED: Said = {
 };
 
 const expectedOf = (version: string): Said =>
-  BROKEN_STANDALONE.test(version) ? NAMED : MATCHED;
+  breaksStandaloneBuilds(version) ? NAMED : MATCHED;
 
 const saidBy = (run: Run): Said => ({
   code: run.code,

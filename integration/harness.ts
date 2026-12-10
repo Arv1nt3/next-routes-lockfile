@@ -113,6 +113,19 @@ const expectOutcome = (run: Run, expected: Outcome): void => {
   expectRun(run, { code: run.code, stdout: run.stdout }, expected);
 };
 
+// Next.js 16.3.0 to 16.3.4 cannot finish a build that has both an adapter and
+// `output: "standalone"`. The same build passes without the adapter.
+const BROKEN_STANDALONE = /^16\.3\.[0-4]$/u;
+
+/**
+ * Says whether a release of Next.js stops every standalone build that has an
+ * adapter, which the command then names as a failure of Next.js.
+ * @param version - A version of Next.js, such as `16.4.6`.
+ * @returns Whether it is one of 16.3.0 to 16.3.4.
+ */
+const breaksStandaloneBuilds = (version: string): boolean =>
+  BROKEN_STANDALONE.test(version);
+
 /**
  * Asks which Next.js the fixtures are built with. CI builds them with every
  * release since the oldest supported one, and a few of those have failures of
@@ -133,6 +146,7 @@ const nextVersion = async (): Promise<string> => {
 
 export {
   REPOSITORY,
+  breaksStandaloneBuilds,
   expectOutcome,
   expectRun,
   fixtureDir,

@@ -1,4 +1,11 @@
-import { REPOSITORY, expectOutcome, runCli } from "./harness.ts";
+import {
+  REPOSITORY,
+  breaksStandaloneBuilds,
+  expectOutcome,
+  expectRun,
+  nextVersion,
+  runCli,
+} from "./harness.ts";
 import { describe, expect, it, vi } from "vitest";
 import { listFiles } from "../scripts/check-repository.ts";
 import path from "node:path";
@@ -8,11 +15,24 @@ vi.setConfig({ testTimeout: 300_000 });
 interface Case {
   readonly fixture: string;
   readonly routes: number;
+  /** Whether the app has `output: "standalone"`. */
+  readonly standalone?: true;
+}
+
+/** How a run of `check` ends, and what it prints on stdout. */
+interface Outcome {
+  readonly code: number;
+  readonly stdout: string;
 }
 
 const LOCKFILE = "next-routes.lock";
+const EXIT_DIFFERENT = 1;
+const EXIT_UNSURE = 2;
 
-const CHECKED_HERE: readonly Case[] = [
+// Every fixture whose lockfile matches its build. Other files of these tests
+// build some of them again in other ways, such as with each form of
+// next.config or from the root of the monorepo.
+const MATCHING: readonly Case[] = [
   { fixture: "app-router", routes: 17 },
   { fixture: "ppr", routes: 8 },
   { fixture: "pages-router", routes: 13 },
@@ -20,17 +40,26 @@ const CHECKED_HERE: readonly Case[] = [
   { fixture: "base-path", routes: 9 },
   { fixture: "custom-dist-dir", routes: 4 },
   { fixture: "custom-app", routes: 3 },
+  { fixture: "existing-adapter", routes: 2 },
+  { fixture: "monorepo/apps/web", routes: 2, standalone: true },
 ];
 
-// The fixtures whose lockfile another file of these tests checks.
-const CHECKED_ELSEWHERE: readonly string[] = [
-  // Its lockfile is out of date on purpose, for drift.test.ts.
-  "drift",
-  // Checked by adapters.test.ts, with each form of next.config.
-  "existing-adapter",
-  // Checked by monorepo.test.ts, from the root of the repository.
-  "monorepo/apps/web",
-];
+// The fixture whose lockfile is out of date on purpose. drift.test.ts reads
+// the rest of its report.
+const OUT_OF_DATE = "drift";
+const DRIFT_HEADLINE = `✗ fixtures/${OUT_OF_DATE}/${LOCKFILE} does not match this build: 5 routes differ.\n`;
+
+// On the releases of Next.js that stop a standalone build with an adapter,
+// the command names that failure on stderr and prints no report.
+const FAILED_IN_NEXT: Outcome = { code: EXIT_UNSURE, stdout: "" };
+
+const expectedOf = (checked: Case, version: string): Outcome =>
+  checked.standalone === true && breaksStandaloneBuilds(version)
+    ? FAILED_IN_NEXT
+    : {
+        code: 0,
+        stdout: `✓ fixtures/${checked.fixture}/${LOCKFILE} matches this build (${String(checked.routes)} routes).\n`,
+      };
 
 // Every folder under `fixtures` that holds a lockfile, as a path from there:
 // the files of that name that Git tracks or would track when added. What a
@@ -45,36 +74,46 @@ const foldersWithLockfiles = async (): Promise<string[]> => {
 };
 
 describe("check against the committed lockfile of a fixture", () => {
-  it.each<Case>(CHECKED_HERE)(
-    "passes for $fixture",
-    async ({ fixture, routes }) => {
-      expect.hasAssertions();
+  it.each<Case>(MATCHING)("passes for $fixture", async (checked) => {
+    expect.hasAssertions();
 
-      const run = await runCli(["check", "--dir", `fixtures/${fixture}`]);
+    const [run, version] = await Promise.all([
+      runCli(["check", "--dir", `fixtures/${checked.fixture}`]),
+      nextVersion(),
+    ]);
 
-      // When the routes differ, the report says how. When the build fails,
-      // what it printed on stderr says why.
-      expectOutcome(run, {
-        code: 0,
-        stdout: `✓ fixtures/${fixture}/${LOCKFILE} matches this build (${String(routes)} routes).\n`,
-      });
+    // When the routes differ, the report says how. When the build fails,
+    // what it printed on stderr says why.
+    expectOutcome(run, expectedOf(checked, version));
 
-      // What the build prints goes to stderr, where a person still sees it.
-      expect(run.stderr).toContain("▲ Next.js");
-    },
-  );
+    // What the build prints goes to stderr, where a person still sees it.
+    expect(run.stderr).toContain("▲ Next.js");
+  });
+
+  it("fails for the fixture whose lockfile is out of date", async () => {
+    expect.hasAssertions();
+
+    const run = await runCli(["check", "--dir", `fixtures/${OUT_OF_DATE}`]);
+
+    expectRun(
+      run,
+      { code: run.code, headline: run.stdout.slice(0, DRIFT_HEADLINE.length) },
+      { code: EXIT_DIFFERENT, headline: DRIFT_HEADLINE },
+    );
+  });
 });
 
-// A fixture added with a lockfile and no test would pass however far its
-// lockfile is from its build. Give it a line in CHECKED_HERE with its number
-// of routes, or in CHECKED_ELSEWHERE with the test that checks it.
+// A fixture added with a lockfile and no line above would pass however far
+// its lockfile is from its build. The tests above check each lockfile
+// themselves, so that no lockfile counts as checked by a test that no longer
+// checks it.
 describe("the fixtures with a lockfile", () => {
-  it("are each checked by a test", async () => {
+  it("are each checked above", async () => {
     expect.hasAssertions();
 
     const checked = [
-      ...CHECKED_HERE.map((checkedHere) => checkedHere.fixture),
-      ...CHECKED_ELSEWHERE,
+      ...MATCHING.map((matching) => matching.fixture),
+      OUT_OF_DATE,
     ];
 
     await expect(foldersWithLockfiles()).resolves.toStrictEqual(
