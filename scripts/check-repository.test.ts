@@ -84,6 +84,17 @@ describe(checkRepository, () => {
     expect(repository.output()).toContain("  src/new.ts:1  ");
     expect(repository.output()).toContain("  src/staged.ts:1  ");
   });
+
+  it("passes a repository without files, and says that it read none", async () => {
+    expect.hasAssertions();
+
+    const repository = await makeRepository([]);
+
+    await expect(checkRepository(repository.root, repository)).resolves.toBe(0);
+    expect(repository.output()).toBe(
+      "No suppression comments and no skipped tests in 0 files.\n",
+    );
+  });
 });
 
 describe("the files checkRepository looks at", () => {

@@ -79,25 +79,31 @@ const scanFile = async (
 // limit and still keeps the disk busy.
 const READS_AT_ONCE = 32;
 
-// Scans the files a batch at a time, from the given place in the list on.
-// What each file holds keeps the place of the file in the list.
-const scanFrom = async (
+// Scans every file with READS_AT_ONCE readers, each of which takes the next
+// file of the list when it is done with one. What a file holds is kept at
+// the place of the file in the list.
+const scanAll = async (
   root: string,
   files: readonly string[],
-  start: number,
 ): Promise<(readonly Suppression[] | undefined)[]> => {
-  const batch = files.slice(start, start + READS_AT_ONCE);
-  if (batch.length === 0) {
-    return [];
-  }
-  const found = await Promise.all(
-    batch.map(async (file) => {
-      const suppressions = await scanFile(root, file);
-      return suppressions;
+  const found: (readonly Suppression[] | undefined)[] = [];
+  // One list of what is left, which every reader takes from.
+  const left = files.entries();
+  const read = async (): Promise<void> => {
+    const next = left.next();
+    if (next.done === true) {
+      return;
+    }
+    const [place, file] = next.value;
+    found[place] = await scanFile(root, file);
+    await read();
+  };
+  await Promise.all(
+    Array.from({ length: READS_AT_ONCE }, async () => {
+      await read();
     }),
   );
-  const rest = await scanFrom(root, files, start + READS_AT_ONCE);
-  return [...found, ...rest];
+  return found;
 };
 
 /**
@@ -112,7 +118,7 @@ const checkRepository = async (
   output: Output,
 ): Promise<number> => {
   const files = await listFiles(root);
-  const found = await scanFrom(root, files, 0);
+  const found = await scanAll(root, files);
   const scanned = found.filter((suppressions) => suppressions !== undefined);
   const suppressions = scanned.flat();
   output.write(describeScan({ files: scanned.length, suppressions }));
