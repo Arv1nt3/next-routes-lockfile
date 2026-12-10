@@ -235,9 +235,9 @@ Name a whole version, as above. A release is never changed after it is made, so 
 | `token`         | The token that the comment is written with. The default is the token of the job.                                                                                                                                                                                                    |
 | `package`       | The package that is run. The default is the version the action was released with. A packed tarball is named by its path from the root of the repository, such as `./package.tgz` or `./dist/package.tgz`: without the `./`, npm reads `dist/package.tgz` as a repository on GitHub. |
 
-| Output      | Meaning                                                                                                                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exit-code` | The [exit code](#usage) of the command, also `2` when an input is wrong, or the package cannot be installed or does not start. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
+| Output      | Meaning                                                                                                                                                                                                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exit-code` | The [exit code](#usage) of the command, always `0`, `1` or `2`. It is also `2` when an input is wrong, when the package cannot be installed or does not start, and when the command stops with another code, which the log of the step names. The step fails unless it is `0`, so a later step that reads it needs `if: always()`. |
 
 For an app in a folder of the repository, `dir` names the folder, and a build command of your own is written for the root:
 

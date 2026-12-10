@@ -38,8 +38,9 @@ outputs:
     description: >-
       The exit code of the command: 0 when the routes match the lockfile, 1
       when they differ or there is no lockfile, 2 when the run could not tell,
-      also when an input is wrong, or the package cannot be installed or does
-      not start.
+      also when an input is wrong, the package cannot be installed or does not
+      start, or the command stops with another code, which the log of the
+      step names.
     value: ${{ steps.check.outputs.exit-code || steps.install.outputs.exit-code }}
 
 runs:
@@ -144,6 +145,17 @@ runs:
         # set for certain. The step after it fails with that code.
         status=0
         node "${COMMAND}" "${arguments[@]}" || status=$?
+        # The command ends with 0, 1 or 2. Another code comes from node, or
+        # from a signal that stopped the command, and the run could not tell
+        # whether the routes changed: a workflow that reads the output gets
+        # 2, as documented, and the code itself stays in the log.
+        case "${status}" in
+          0 | 1 | 2) ;;
+          *)
+            echo "::error::The command stopped with the exit code ${status}, which it never gives itself: node failed, or a signal stopped it, before it could tell whether the routes changed. The action reports the exit code 2. Read the output of the command above, then run the job again."
+            status=2
+            ;;
+        esac
         echo "exit-code=${status}" >> "${GITHUB_OUTPUT}"
     - name: Fail unless the routes match
       if: steps.check.outputs.exit-code != '0'
