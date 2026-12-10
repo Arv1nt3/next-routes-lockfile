@@ -25,6 +25,10 @@ const WRAPPED_CONFIGS = [
   { config: "async", form: "an async function" },
   { config: "promise", form: "a promise" },
   {
+    config: "class",
+    form: "an instance of a class that a later plugin reads",
+  },
+  {
     config: "experimental",
     form: "an object with its adapter under experimental",
   },
@@ -50,6 +54,7 @@ describe("an app whose next.config wraps its adapter", () => {
       });
 
       await expect(readAdapterReport(distDir)).resolves.toMatchObject({
+        adapterPath: ADAPTER,
         poweredByHeader: false,
       });
     },

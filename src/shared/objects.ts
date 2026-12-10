@@ -16,6 +16,19 @@ const withFields = <Value extends object>(
   return copy;
 };
 
+// Sets a field as an assignment does. An object may refuse the assignment, as
+// one whose class has a getter for the field and no setter does, or keep
+// another value. It then gets a field of its own in place of the getter, the
+// field that an assignment makes on other objects. A frozen object takes none.
+const takes = (target: object, name: string, value: unknown): boolean =>
+  (Reflect.set(target, name, value) && Reflect.get(target, name) === value) ||
+  Reflect.defineProperty(target, name, {
+    configurable: true,
+    enumerable: true,
+    value,
+    writable: true,
+  });
+
 /**
  * Sets some fields of an object, as an assignment does, so that it stays the
  * object it is: a copy would lose its getters, the fields that a spread leaves
@@ -30,10 +43,8 @@ const setFields = <Value extends object>(
   target: Value,
   fields: Readonly<Record<string, unknown>>,
 ): Value => {
-  const isTaken = Object.keys(fields).every(
-    (name) =>
-      Reflect.set(target, name, fields[name]) &&
-      Reflect.get(target, name) === fields[name],
+  const isTaken = Object.keys(fields).every((name) =>
+    takes(target, name, fields[name]),
   );
   return isTaken ? target : withFields(target, fields);
 };

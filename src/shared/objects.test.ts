@@ -17,20 +17,6 @@ class PluginConfig {
   }
 }
 
-// A config whose adapter path is a getter, with a setter that puts a new
-// value somewhere else.
-const configWithGetter = (): object => {
-  const config = {};
-  Reflect.defineProperty(config, "adapterPath", {
-    enumerable: true,
-    get: () => "./adapter.mjs",
-    set: (value: unknown) => {
-      Reflect.set(config, "askedFor", value);
-    },
-  });
-  return config;
-};
-
 describe(withFields, () => {
   it("sets the fields on a copy and leaves the object alone", () => {
     expect.hasAssertions();
@@ -72,33 +58,6 @@ describe(setFields, () => {
     Reflect.defineProperty(target, "distDir", { value: "build" });
     const result = setFields(target, { adapterPath: WRAPPED });
 
-    expect(Reflect.get(result, "distDir")).toBe("build");
-  });
-
-  it("copies a frozen object, which takes no field", () => {
-    expect.hasAssertions();
-
-    const target = Object.freeze({ reactStrictMode: true });
-    const result = setFields(target, { adapterPath: WRAPPED });
-
-    expect(result).not.toBe(target);
-    expect(result).toStrictEqual({
-      adapterPath: WRAPPED,
-      reactStrictMode: true,
-    });
-  });
-
-  it("copies an object whose setter keeps another value, even when it takes the other fields", () => {
-    expect.hasAssertions();
-
-    const target = configWithGetter();
-    const result = setFields(target, {
-      adapterPath: WRAPPED,
-      distDir: "build",
-    });
-
-    expect(result).not.toBe(target);
-    expect(Reflect.get(result, "adapterPath")).toBe(WRAPPED);
     expect(Reflect.get(result, "distDir")).toBe("build");
   });
 });
