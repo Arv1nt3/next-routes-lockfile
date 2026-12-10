@@ -128,6 +128,99 @@ describe("outsideMergeBases in a merge base that holds markers", () => {
   });
 });
 
+// What `git merge-file -p --diff3` wrote when the merge base of a file was
+// itself a lockfile with a conflict in it, all with markers of 7 characters.
+// Only the old conflict in the merge base left the paths open.
+const BASE_WITH_CONFLICT = [
+  HEADER,
+  "<<<<<<< ours.lock",
+  ...linesOf("1"),
+  "||||||| older.lock",
+  "<<<<<<< old-ours",
+  ...linesOf("4"),
+  "||||||| old-base",
+  ...linesOf("5"),
+  "=======",
+  ...linesOf("*"),
+  ">>>>>>> old-theirs",
+  "=======",
+  ...linesOf("3"),
+  ">>>>>>> theirs.lock",
+];
+
+describe("outsideMergeBases in a merge base that holds a whole conflict", () => {
+  it("leaves out that conflict with the merge base", () => {
+    expect.hasAssertions();
+
+    expect(outsideMergeBases(BASE_WITH_CONFLICT)).toStrictEqual([
+      HEADER,
+      "<<<<<<< ours.lock",
+      ...linesOf("1"),
+      "=======",
+      ...linesOf("3"),
+      ">>>>>>> theirs.lock",
+    ]);
+    expect(openRoutesOf(BASE_WITH_CONFLICT.join("\n"))).toStrictEqual([]);
+  });
+
+  it("leaves out two such conflicts, one without a merge base", () => {
+    expect.hasAssertions();
+
+    const lines = [
+      "<<<<<<< ours",
+      "|||||||",
+      "<<<<<<< first",
+      ...linesOf("4"),
+      "=======",
+      ...linesOf("*"),
+      ">>>>>>> first",
+      "<<<<<<< second",
+      ...linesOf("*"),
+      "|||||||",
+      ...linesOf("5"),
+      "=======",
+      ...linesOf("6"),
+      ">>>>>>> second",
+      "=======",
+      ...linesOf("3"),
+      ">>>>>>> theirs",
+    ];
+
+    expect(outsideMergeBases(lines)).toStrictEqual([
+      "<<<<<<< ours",
+      "=======",
+      ...linesOf("3"),
+      ">>>>>>> theirs",
+    ]);
+  });
+});
+
+describe("outsideMergeBases at a marker alone in a merge base", () => {
+  it("reads a marker whose conflict does not follow as a line of it", () => {
+    expect.hasAssertions();
+
+    const after = [
+      "=======",
+      "<<<<<<< new",
+      ...linesOf("2"),
+      "=======",
+      ...linesOf("*"),
+      ">>>>>>> new",
+      ">>>>>>> theirs",
+    ];
+    const before = [
+      "<<<<<<< earlier",
+      ...linesOf("1"),
+      "=======",
+      ">>>>>>> earlier",
+      "<<<<<<< ours",
+    ];
+    const lines = [...before, "|||||||", "<<<<<<< old", ...after];
+
+    expect(outsideMergeBases(lines)).toStrictEqual([...before, ...after]);
+  });
+});
+
 describe("outsideMergeBases at the end of a conflict", () => {
   it("leaves out an empty line of a merge base", () => {
     expect.hasAssertions();

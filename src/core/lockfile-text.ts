@@ -83,6 +83,10 @@ const isMarker = (line: string, mark: string, size: number): boolean => {
   return line === run || line.startsWith(`${run} `);
 };
 
+// Git writes the separator of a conflict without a name after it.
+const isSeparator = (line: string, size: number): boolean =>
+  line === "=".repeat(size);
+
 // What a walk over the lines of a file knows about a conflict it is in: the
 // size of its markers, and where its merge base started, if one did.
 interface Conflict {
@@ -119,7 +123,7 @@ const baseAfter = (
   line: string,
   index: number,
 ): Conflict | undefined => {
-  if (line === "=".repeat(conflict.size)) {
+  if (isSeparator(line, conflict.size)) {
     return { ...conflict, start: PAST_THE_BASE };
   }
   const opens =
@@ -127,20 +131,74 @@ const baseAfter = (
   return opens ? { ...conflict, start: index } : undefined;
 };
 
-// Every line of a merge base is left out, so a conflict cannot start in one.
-const walkPast = (walk: Walk, line: string, index: number): Walk => {
-  const closed = closedBy(walk, line);
+// A test for a line that a walk looks for further down the file.
+type Wanted = (line: string) => boolean;
+
+const markerOf =
+  (mark: string, size: number): Wanted =>
+  (line) =>
+    isMarker(line, mark, size);
+
+const separatorOf =
+  (size: number): Wanted =>
+  (line) =>
+    isSeparator(line, size);
+
+// Whether lines that pass these tests stand in this order, from a line on.
+const followFrom = (
+  lines: readonly string[],
+  wanted: readonly Wanted[],
+  index: number,
+): boolean => {
+  const [first, ...others] = wanted;
+  if (first === undefined) {
+    return true;
+  }
+  const at = lines.findIndex((line, place) => place >= index && first(line));
+  return at !== NOT_FOUND && followFrom(lines, others, at);
+};
+
+// A line of the file, with the lines around it.
+interface Step {
+  readonly index: number;
+  readonly line: string;
+  readonly lines: readonly string[];
+}
+
+// A merge base holds a whole conflict when the file it comes from still held
+// one. Its markers may have the size of the conflict the base belongs to, so
+// a marker there starts a conflict only when the rest of that conflict
+// follows, its separator and its end, and after them the separator and the
+// end of the conflict around it. A marker without them is an ordinary line
+// of the merge base.
+const opensIn = (around: Conflict, size: number, step: Step): boolean =>
+  !isInBase(around) ||
+  followFrom(
+    step.lines,
+    [
+      markerOf("<", size),
+      separatorOf(size),
+      markerOf(">", size),
+      separatorOf(around.size),
+      markerOf(">", around.size),
+    ],
+    step.index,
+  );
+
+const walkPast = (walk: Walk, step: Step): Walk => {
+  const closed = closedBy(walk, step.line);
   if (closed !== undefined) {
     return closed;
   }
   const innermost = walk.at(-NEXT_LINE);
-  const changed = innermost && baseAfter(innermost, line, index);
+  const changed = innermost && baseAfter(innermost, step.line, step.index);
   if (changed !== undefined) {
     return [...walk.slice(0, -NEXT_LINE), changed];
   }
-  const size = CONFLICT_START.exec(line)?.[0].length;
+  const size = CONFLICT_START.exec(step.line)?.[0].length;
   const opens =
-    size !== undefined && (innermost === undefined || !isInBase(innermost));
+    size !== undefined &&
+    (innermost === undefined || opensIn(innermost, size, step));
   return opens ? [...walk, { size, start: NO_BASE_YET }] : walk;
 };
 
@@ -154,7 +212,8 @@ const walkPast = (walk: Walk, line: string, index: number): Walk => {
  * the separator, with markers of the size that the conflict starts with. A
  * line that starts with `|` anywhere else is an ordinary line, which a
  * lockfile cannot hold, and nothing below it is left out. A conflict inside a
- * side of another one has a merge base of its own, which is left out too.
+ * side of another one has a merge base of its own, which is left out too, and
+ * a whole conflict inside a merge base is left out with it.
  * @param lines - The lines of a file.
  * @returns The lines of both sides of every conflict, and all the others.
  */
@@ -167,13 +226,13 @@ const outsideMergeBases = (lines: readonly string[]): string[] => {
     if (
       innermost !== undefined &&
       isInBase(innermost) &&
-      line === "=".repeat(innermost.size)
+      isSeparator(line, innermost.size)
     ) {
       for (let at = innermost.start; at < index; at += NEXT_LINE) {
         inBases.add(at);
       }
     }
-    walk = walkPast(walk, line, index);
+    walk = walkPast(walk, { index, line, lines });
   }
   return lines.filter((_line, index) => !inBases.has(index));
 };
