@@ -26,13 +26,14 @@ const NOTHING_PRERENDERED: Prerendered = {
   revalidateTimes: {},
 };
 
+/** What Next.js says of one path, as a mapping of fields. */
+type Fields = Readonly<Record<string, unknown>>;
+
 // The manifest holds a number of seconds for a route that revalidates and
 // `false` for one that never does. A time below zero, or one so large that it
 // reads as infinity, is no time that a lockfile can hold.
-const secondsOf = (entry: unknown): number | undefined => {
-  const seconds = isRecord(entry)
-    ? entry["initialRevalidateSeconds"]
-    : undefined;
+const secondsOf = (entry: Fields): number | undefined => {
+  const seconds = entry["initialRevalidateSeconds"];
   const isTime =
     typeof seconds === "number" &&
     seconds >= 0 &&
@@ -41,13 +42,14 @@ const secondsOf = (entry: unknown): number | undefined => {
 };
 
 // One entry of the `routes` of the manifest: a path and what is said of it.
-type Entry = readonly [string, unknown];
+type Entry = readonly [string, Fields];
+
+// The entry of a path, or none for a name that is no path or for something
+// other than a mapping of fields.
+const pathEntryOf = ([name, entry]: readonly [string, unknown]): Entry[] =>
+  isRouteName(name) && isMapping(entry) ? [[name, entry]] : [];
 
 const nameOf = ([name]: Entry): string => name;
-
-// Next.js writes what it says of a path as a mapping of fields.
-const isPathEntry = ([name, entry]: Entry): boolean =>
-  isRouteName(name) && isMapping(entry);
 
 const timeOf = ([route, entry]: Entry): readonly (readonly [
   string,
@@ -58,8 +60,8 @@ const timeOf = ([route, entry]: Entry): readonly (readonly [
 };
 
 // A field of an entry that names a route or a path, if it does.
-const routeFieldOf = (entry: unknown, field: string): string | undefined => {
-  const value = isRecord(entry) ? entry[field] : undefined;
+const routeFieldOf = (entry: Fields, field: string): string | undefined => {
+  const value = entry[field];
   return isRouteName(value) ? value : undefined;
 };
 
@@ -94,8 +96,8 @@ const prerenderedOf = (manifest: unknown): Prerendered => {
   if (!isMapping(routes)) {
     return NOTHING_PRERENDERED;
   }
-  const entries = Object.entries(routes).filter((entry: Entry) =>
-    isPathEntry(entry),
+  const entries = Object.entries(routes).flatMap(
+    (entry: readonly [string, unknown]) => pathEntryOf(entry),
   );
   return {
     dataRoutes: entries.flatMap((entry: Entry) => dataRouteOf(entry)),
