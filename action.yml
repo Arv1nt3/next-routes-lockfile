@@ -46,7 +46,8 @@ runs:
   using: composite
   steps:
     # A step of its own, which never sees the token: it runs code of the
-    # package it installs.
+    # package it installs. The token is taken out of its environment also
+    # when the workflow sets it for the whole job.
     - name: Install the command
       id: install
       shell: bash
@@ -54,10 +55,14 @@ runs:
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_PACKAGE: ${{ inputs.package }}
       run: |
+        unset NEXT_ROUTES_LOCKFILE_TOKEN
         # Fails the step and still sets the output, which a later step may read.
-        # The message holds an input as it was given, so its percent signs and
+        # A message may hold an input as it was given, so its percent signs and
         # line breaks are escaped as the runner reads them: unescaped, a line
         # break would end the annotation and start a command of the input.
+        # The input package is never shown: npm takes the address of a
+        # tarball, which may hold a password or a signed query, and an
+        # annotation stays in the log of the job.
         fail() {
           local message="${1//'%'/%25}"
           message="${message//$'\r'/%0D}"
@@ -87,12 +92,12 @@ runs:
         tool="${RUNNER_TEMP}/next-routes-lockfile"
         rm -rf "${tool}"
         npm install --prefix "${tool}" --ignore-scripts --no-save --no-package-lock --no-audit --no-fund -- "${INPUT_PACKAGE}" ||
-          fail "Could not install ${INPUT_PACKAGE}, which the input package of the action names. Name a version of next-routes-lockfile on npm, or the path of a packed tarball from the root of the repository, such as ./package.tgz, ./dist/package.tgz or, on Windows, D:\\a\\package.tgz, or leave the input out."
+          fail "Could not install the package that the input package of the action names. Name a version of next-routes-lockfile on npm, or the path of a packed tarball from the root of the repository, such as ./package.tgz, ./dist/package.tgz or, on Windows, D:\\a\\package.tgz, or leave the input out."
         # Another package installs as well, and node would then exit with 1,
         # the code of routes that differ.
         command="${tool}/node_modules/next-routes-lockfile/dist/bin.js"
         test -f "${command}" ||
-          fail "${INPUT_PACKAGE}, which the input package of the action names, installed no command of next-routes-lockfile. Name a version of next-routes-lockfile on npm, or the path of a tarball packed from it, or leave the input out."
+          fail "The package that the input package of the action names installed no command of next-routes-lockfile. Name a version of next-routes-lockfile on npm, or the path of a tarball packed from it, or leave the input out."
         # A package with a file of the command missing installs as well, and
         # node exits with 1 on it too. Started here once, the command has to
         # print the version that its package.json names.
@@ -101,10 +106,10 @@ runs:
         status=0
         printed="$(node "${command}" --version)" || status=$?
         if [ "${status}" -ne 0 ]; then
-          fail "${INPUT_PACKAGE}, which the input package of the action names, installed a command of next-routes-lockfile that does not start: asked for its version, node exited with ${status}. A file of the package is missing or damaged, and a check would stop the same way, with the exit code of routes that differ. Read the error of node above, then pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
+          fail "The package that the input package of the action names installed a command of next-routes-lockfile that does not start: asked for its version, node exited with ${status}. A file of the package is missing or damaged, and a check would stop the same way, with the exit code of routes that differ. Read the error of node above, then pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
         fi
         if [ -z "${expected}" ] || [ "${printed}" != "${expected}" ]; then
-          fail "${INPUT_PACKAGE}, which the input package of the action names, installed a command of next-routes-lockfile that prints the version \"${printed}\", while its package.json names \"${expected}\". The package was damaged or changed after it was packed, so the action does not run it. Pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
+          fail "The package that the input package of the action names installed a command of next-routes-lockfile that prints the version \"${printed}\", while its package.json names \"${expected}\". The package was damaged or changed after it was packed, so the action does not run it. Pack the tarball again with npm pack, or name a version of next-routes-lockfile on npm, or leave the input out."
         fi
         echo "command=${command}" >> "${GITHUB_OUTPUT}"
     - name: Check the routes
