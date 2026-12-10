@@ -11,7 +11,8 @@ on:
 permissions: {}
 
 # One release at a time. Two runs started together would both find the
-# version unreleased and then publish it twice.
+# version unreleased, and then try to publish it and to finish the release
+# that the other one started.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -166,7 +167,9 @@ jobs:
       - run: npm install --global "npm@${NPM_VERSION}"
       - run: npm ci
       # The package is built by its prepack script. Its digest goes to the
-      # publish, which publishes only this file.
+      # publish, which publishes only this file, and into the log of the run,
+      # where a maintainer who finishes a release by hand compares it with
+      # the digest that npm has.
       - name: Pack the package
         id: pack
         run: |
@@ -175,6 +178,7 @@ jobs:
           tarballs=("${RUNNER_TEMP}"/package/*.tgz)
           digest="$(openssl dgst -sha512 -binary "${tarballs[0]}" | base64 --wrap=0)"
           echo "integrity=sha512-${digest}" >> "${GITHUB_OUTPUT}"
+          echo "::notice::The package has the digest sha512-${digest}."
       # Shows a tarball that npm would refuse before anyone approves the
       # publish, which runs the same command for real, with provenance.
       - name: Try the publish
@@ -254,8 +258,8 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
       # A run can publish and then stop before the release. Run again, it
       # finds its own file on npm and goes on, because npm never takes the
-      # same version twice. A different file under that version stops it.
-      - name: Publish, unless npm has this file already
+      # same version twice. Anything else under that version stops it.
+      - name: Publish, unless an earlier attempt of this run did
         shell: bash
         env:
           INTEGRITY: ${{ steps.file.outputs.integrity }}
@@ -265,6 +269,7 @@ jobs:
         run: |
           tarball="${TARBALL}"
           integrity="${INTEGRITY}"
+          guide="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/CONTRIBUTING.md#releases"
           # npm answers E404 for a package or a version that it does not
           # have. Any other failure stops the job.
           if ! published="$(npm view "${NAME}@${VERSION}" dist.integrity 2> npm-view.err)"; then
@@ -276,12 +281,37 @@ jobs:
           fi
           if [ -z "${published}" ]; then
             npm publish "${tarball}" --provenance --access public
-          elif [ "${published}" = "${integrity}" ]; then
-            echo "::notice::npm has ${NAME}@${VERSION} already, with the same content as the file of this run. An earlier attempt published it, so this one goes on to the release."
-          else
+            exit 0
+          fi
+          if [ "${published}" != "${integrity}" ]; then
             echo "::error::npm has ${NAME}@${VERSION} already, with other content than the file of this run (${published} on npm, ${integrity} here). npm never takes the same version twice: raise the version in a pull request and release that one."
             exit 1
           fi
+          # Two commits can pack to the same bytes, so the same content does
+          # not tell who published it. The provenance that npm keeps with the
+          # version names the repository, the workflow, the commit and the run
+          # that published it, and the run goes on only when it was this one.
+          unread="npm has ${NAME}@${VERSION} already, with the same content as the file of this run, and its provenance could not be read, so the job cannot tell who published it. Run this job again; if it fails the same way, read the error above."
+          if ! address="$(npm view "${NAME}@${VERSION}" dist.attestations.url)"; then
+            echo "::error::${unread}"
+            exit 1
+          fi
+          if [ -z "${address}" ]; then
+            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but without provenance, which every publish of this workflow has: someone published it by hand. So this job does not tag the version. Ask the other maintainers which commit they published, and finish the release by hand from it as ${guide} describes, or raise the version in a pull request and release that one."
+            exit 1
+          fi
+          if ! statement="$(curl --silent --show-error --fail "${address}")"; then
+            echo "::error::${unread}"
+            exit 1
+          fi
+          origin="$(jq --raw-output '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate | [.buildDefinition.externalParameters.workflow.repository, .buildDefinition.externalParameters.workflow.path, .buildDefinition.resolvedDependencies[0].digest.gitCommit, .runDetails.metadata.invocationId] | join(" ")' <<< "${statement}")"
+          run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          read -r repository workflow commit invocation <<< "${origin}"
+          if [ "${repository}" != "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" ] || [ "${workflow}" != ".github/workflows/release.yml" ] || [ "${commit}" != "${GITHUB_SHA}" ] || [[ "${invocation}" != "${run}/attempts/"* ]]; then
+            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but this run did not publish it: its provenance names the repository \"${repository}\", the workflow \"${workflow}\", the commit \"${commit}\" and the run \"${invocation}\", and this is ${run} of ${GITHUB_SHA}. So this job does not tag the version. Finish the release by hand from the commit that the provenance names, as ${guide} describes, or raise the version in a pull request and release that one."
+            exit 1
+          fi
+          echo "::notice::npm has ${NAME}@${VERSION} already: an earlier attempt of this run published it from ${GITHUB_SHA}, so this one goes on to the release."
 
   release:
     name: Create the GitHub release
@@ -295,70 +325,87 @@ jobs:
       contents: write
     steps:
       # The tag names the commit that every job of this run tested and that
-      # npm now has. A tag of that name may have been made while the run
-      # waited, by an earlier attempt of this job or by someone else: it is
-      # taken only when it names the same commit.
-      - name: Create the tag
+      # npm has the package of: the publish job published it from there, or
+      # read in its provenance that an earlier attempt of this run did. A tag
+      # of that name may have been made while the run waited, by an earlier
+      # attempt of this job or by someone else: it is taken only when it
+      # names the same commit. GitHub may also have created the release on an
+      # earlier attempt whose answer was lost: run again, the job finds it.
+      # The notes are the pull requests merged since the release before,
+      # grouped as .github/release.yml says.
+      - name: Create the tag and the release
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ needs.guard.outputs.name }}
-          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           TAG: v${{ needs.guard.outputs.version }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
-            exit 0
-          fi
-          # Only a 404 means that there is no tag. Any other failure leaves
-          # the question open.
-          if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha' 2> "${RUNNER_TEMP}/tag.err")"; then
-            if grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
-              echo "::error::GitHub did not create the tag ${TAG}, and there is no tag of that name. The error of the create above says why. When it names a permission or a rule of the repository, change that first; then run this job again."
-            else
-              cat "${RUNNER_TEMP}/tag.err"
-              echo "::error::GitHub did not create the tag ${TAG}, and could not say whether a tag of that name exists. Run this job again; if it fails the same way, read the errors above."
-            fi
+          guide="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/CONTRIBUTING.md#releases"
+          # Sets type and sha to the object that the tag names in the end:
+          # an annotated tag points at a tag object, which names the commit
+          # or another tag object.
+          read_tag() {
+            local object
+            object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha' 2> "${RUNNER_TEMP}/tag.err")" || return 1
+            read -r type sha <<< "${object}"
+            while [ "${type}" = "tag" ]; do
+              if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.type + " " + .object.sha')"; then
+                echo "::error::GitHub could not read the tag object ${sha} of the tag ${TAG}, so the job cannot tell which commit the tag names. Run this job again; if it fails the same way, read the error above."
+                exit 1
+              fi
+              read -r type sha <<< "${object}"
+            done
+          }
+          # The advice for a tag that names something else: npm has the
+          # version from this commit, so the tag is the one that is wrong.
+          wrong_tag() {
+            echo "::error::The tag ${TAG} names the ${type} ${sha}, $1 npm has ${NAME}@${VERSION} from the commit ${GITHUB_SHA}, which this run tested and published, so this job does not create the release. A tag of a version cannot be moved while the ruleset that protects release tags is on. Ask whoever made the tag what it is for. When it is no release, a repository admin switches that ruleset off, deletes the tag with git push origin :refs/tags/${TAG}, switches the ruleset on again, and runs this job again, which then creates the tag at ${GITHUB_SHA}. ${guide} says more."
             exit 1
-          fi
-          read -r type sha <<< "${object}"
-          # An annotated tag points at a tag object, which names the commit or
-          # another tag object.
-          while [ "${type}" = "tag" ]; do
-            if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.type + " " + .object.sha')"; then
-              echo "::error::GitHub could not read the tag object ${sha} of the tag ${TAG}, so the job cannot tell which commit the tag names. Run this job again; if it fails the same way, read the error above."
+          }
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
+            # Only a 404 means that there is no tag. Any other failure leaves
+            # the question open.
+            if ! read_tag; then
+              if grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
+                echo "::error::GitHub did not create the tag ${TAG}, and there is no tag of that name. The error of the create above says why. When it names a permission or a rule of the repository, change that first; then run this job again."
+              else
+                cat "${RUNNER_TEMP}/tag.err"
+                echo "::error::GitHub did not create the tag ${TAG}, and could not say whether a tag of that name exists. Run this job again; if it fails the same way, read the errors above."
+              fi
               exit 1
             fi
-            read -r type sha <<< "${object}"
-          done
-          if [ "${type}" != "commit" ]; then
-            echo "::error::The tag ${TAG} names the ${type} ${sha} and not a commit, so it is not the release of ${GITHUB_SHA}: this run tested that commit, and npm has its package as ${NAME}@${VERSION}. Ask whoever made the tag what it is for before you change it. When it is no release, move it with git push --force origin ${GITHUB_SHA}:refs/tags/${TAG}, then run this job again."
-            exit 1
+            if [ "${type}" != "commit" ]; then
+              wrong_tag "which is no commit, while"
+            fi
+            if [ "${sha}" != "${GITHUB_SHA}" ]; then
+              wrong_tag "while"
+            fi
           fi
-          # Either commit can be the release: a publish from the commit of the
-          # tag can have given npm the same file. The provenance tells which.
-          if [ "${sha}" != "${GITHUB_SHA}" ]; then
-            echo "::error::The tag ${TAG} names the commit ${sha}, and this run tested ${GITHUB_SHA}, whose package npm has as ${NAME}@${VERSION}. Someone made the tag while the run waited, and this job does not move a tag. Find out which commit is the release before you change anything: the provenance at https://www.npmjs.com/package/${NAME}/v/${VERSION} names the commit that the package was built from, and ${RUNS} shows the run that published it. When that commit is ${GITHUB_SHA}, move the tag with git push --force origin ${GITHUB_SHA}:refs/tags/${TAG}, then run this job again. When it is ${sha}, the tag is right and only the GitHub release is missing: gh release create ${TAG} --verify-tag --title ${TAG} --generate-notes"
-            exit 1
-          fi
-      # The notes are the pull requests merged since the release before,
-      # grouped as .github/release.yml says. GitHub may have created the
-      # release on an earlier attempt whose answer was lost: run again, the
-      # job finds it and is done.
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ needs.guard.outputs.version }}
-        run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --silent 2> "${RUNNER_TEMP}/release.err"; then
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.prerelease' > "${RUNNER_TEMP}/prerelease.txt" 2> "${RUNNER_TEMP}/release.err"; then
+            if [ "$(cat "${RUNNER_TEMP}/prerelease.txt")" != "false" ]; then
+              echo "::error::The release ${TAG} exists already and is marked as a prerelease, so it is not the release that people install. Edit it at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}, untick \"Set as a pre-release\", tick \"Set as the latest release\", and run this job again."
+              exit 1
+            fi
             echo "::notice::The release ${TAG} exists already. An earlier attempt of this job created it."
-            exit 0
-          elif ! grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
+          elif grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
+            gh release create "${TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --verify-tag \
+              --title "${TAG}" \
+              --generate-notes
+          else
             cat "${RUNNER_TEMP}/release.err"
             echo "::error::GitHub could not say whether the release ${TAG} exists, so none was created. Run this job again; if it fails the same way, read the error above."
             exit 1
           fi
-          gh release create "${TAG}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --verify-tag \
-            --title "${TAG}" \
-            --generate-notes
+          # --verify-tag checks only that the tag exists. Read once more what
+          # it names, in case it was moved while this job ran.
+          if ! read_tag; then
+            cat "${RUNNER_TEMP}/tag.err"
+            echo "::error::GitHub could not read the tag ${TAG} after the release was made, so the job cannot tell whether it still names ${GITHUB_SHA}. Run this job again; if it fails the same way, read the error above."
+            exit 1
+          fi
+          if [ "${type}" != "commit" ] || [ "${sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::The tag ${TAG} was moved while this job ran: it named ${GITHUB_SHA}, and now names the ${type} ${sha}. The release ${TAG} now shows that, while npm has ${NAME}@${VERSION} from ${GITHUB_SHA}. Find out who moved it, put it back at ${GITHUB_SHA} as ${guide} describes, and run this job again."
+            exit 1
+          fi
