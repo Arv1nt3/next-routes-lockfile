@@ -189,8 +189,10 @@ const isCommand = (word: string | undefined): word is Command =>
 
 const invalid = (problem: string): Invocation => ({ kind: "invalid", problem });
 
-// An empty word, or one of spaces only, is what a shell passes on for a
-// variable that is not set. No shell can start it as a program.
+// A blank program name, empty or of white space only, is refused rather than
+// started. It most often comes from a quoted variable that was not set, and
+// even where a file of that name could exist, it is not a build command that
+// anyone meant to type.
 const isBlank = (word: string): boolean => word.trim() === "";
 
 const hasFlag = (options: readonly OptionToken[], name: string): boolean =>

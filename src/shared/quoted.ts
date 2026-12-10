@@ -29,7 +29,10 @@ const hasInvisible = (text: string): boolean => INVISIBLE.test(text);
  * escaped, so that a terminal or a log shows each of its characters and
  * nothing in it moves the text around it.
  * @param text - The text.
- * @returns The text as a JSON string, with the escapes that JSON leaves out.
+ * @returns The text in double quotes, escaped as a JavaScript string: a
+ *   character above U+FFFF that does not show as itself is written as
+ *   `\u{...}`, which JSON cannot read, so the result is for people to read,
+ *   not for a program to parse.
  */
 const quoted = (text: string): string =>
   JSON.stringify(text).replaceAll(EVERY_INVISIBLE, escapeOf);
