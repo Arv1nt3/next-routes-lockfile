@@ -45,7 +45,9 @@ type Entry = readonly [string, unknown];
 
 const nameOf = ([name]: Entry): string => name;
 
-const isPathEntry = ([name]: Entry): boolean => isRouteName(name);
+// Next.js writes what it says of a path as a mapping of fields.
+const isPathEntry = ([name, entry]: Entry): boolean =>
+  isRouteName(name) && isMapping(entry);
 
 const timeOf = ([route, entry]: Entry): readonly (readonly [
   string,

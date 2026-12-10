@@ -14,6 +14,10 @@ const APP_ROUTES_MANIFEST: readonly string[] = [
 // How the middleware manifest starts the name of a function of the Pages
 // Router. Only those are listed there by their route.
 const PAGES_ROUTER_ENTRY = "pages/";
+// How the routes manifest names a file under `app`: by its path without the
+// extension, as `/blog/[slug]/page` or `/sitemap.xml/route`. Every
+// manifest of every supported version that was looked at names them so.
+const APP_FILE = /^\/(?:.*\/)?(?:page|route)$/u;
 // How the routes manifest ends the name of the file of a route handler.
 const HANDLER_FILE = "/route";
 const NO_EDGE_ROUTES: EdgeRoutes = {};
@@ -80,10 +84,11 @@ const appRoutesOf = (manifest: unknown): AppRoutes => {
   for (const [file, route] of Object.entries(
     isMapping(manifest) ? manifest : {},
   )) {
-    if (isRouteName(route)) {
+    const named = APP_FILE.test(file) && isRouteName(route);
+    if (named) {
       routes.push(route);
     }
-    if (isRouteName(route) && file.endsWith(HANDLER_FILE)) {
+    if (named && file.endsWith(HANDLER_FILE)) {
       handlers.push(route);
     }
   }

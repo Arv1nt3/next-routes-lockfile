@@ -109,6 +109,13 @@ describe(appRoutesOf, () => {
     { manifest: ["/api/route"], what: "a list" },
     { manifest: { "/api/route": 1 }, what: "a route that is not a text" },
     { manifest: { "/api/route": "api" }, what: "a route without a slash" },
+    { manifest: { "invalid/route": "/ghost" }, what: "a file without a slash" },
+    { manifest: { "/unrelated": "/second" }, what: "a file of no kind" },
+    { manifest: { "/api/xroute": "/api" }, what: "a file named like one" },
+    {
+      manifest: { "/pages/about": "/about" },
+      what: "a file that starts like one",
+    },
   ])("finds no routes in $what", ({ manifest }) => {
     expect.hasAssertions();
 

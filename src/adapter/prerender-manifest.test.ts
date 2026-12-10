@@ -82,6 +82,14 @@ describe(prerenderedOf, () => {
       manifest: { routes: { "0": {}, about: {} } },
       what: "names that are not paths",
     },
+    {
+      manifest: { routes: { "/list": [], "/null": NULL_VALUE } },
+      what: "paths with nothing said of them",
+    },
+    {
+      manifest: { routes: { "/text": "bad" } },
+      what: "a path with a text said of it",
+    },
   ])("finds nothing in $what", ({ manifest }) => {
     expect.hasAssertions();
 
@@ -100,7 +108,6 @@ describe(prerenderedOf, () => {
 
 describe("prerenderedOf with times it cannot take", () => {
   it.each<Case>([
-    { manifest: { routes: { "/a": "soon" } }, what: "a route without details" },
     { manifest: { routes: { "/a": {} } }, what: "a route without a time" },
     {
       manifest: { routes: { "/a": { initialRevalidateSeconds: "60" } } },
