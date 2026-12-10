@@ -67,19 +67,26 @@ const QUOTE = "[\"'`]";
 // before it, or on a line of its own.
 const MEMBER_START = String.raw`(?<=(?:[{,]|^)\s*)`;
 
-// An address: its scheme, `://`, and what follows up to a space or a quote.
-const ADDRESS = String.raw`[A-Za-z][\w+.-]*:\/\/(?:(?!${QUOTE})\S)*`;
+// An address: its scheme, or the quote of a string that starts with an
+// address without one, `//`, and what follows up to a space or a quote.
+const ADDRESS = String.raw`(?:[A-Za-z][\w+.-]*:|${QUOTE})\/\/(?:(?!${QUOTE})\S)*`;
+// The characters that end a line in JavaScript.
+const LINE_END = String.raw`\n\r\u{2028}\u{2029}`;
 
 // The comments in which a word can stand: one that runs to the end of its
 // line, or one of code or of HTML that has not ended yet. Slashes after a
 // colon start no comment: they are part of an address such as `https://` or
-// `file:///`. Nor do slashes in the rest of an address, whose path can hold
-// two in a row, as in `https://example.test/a//b`. A comment after the
-// address still starts after its space or quote.
-const LINE_COMMENT = String.raw`(?<![:/])(?<!${ADDRESS})\/\/[^\n]*`;
-const BLOCK_COMMENT = String.raw`\/\*(?:(?!\*\/)[\s\S])*`;
+// `file:///`. Nor do slashes right after a quote, which start a string such
+// as `"//cdn.example.test"`: Prettier puts a space between a string and a
+// comment after it. Nor do slashes in the rest of an address, whose path can
+// hold two in a row, as in `https://example.test/a//b`, or a slash and a
+// star, as in a query. A comment after the address still starts after its
+// space or quote.
+const LINE_COMMENT = String.raw`(?<![:/])(?<!${QUOTE})(?<!${ADDRESS})\/\/[^${LINE_END}]*`;
+const BLOCK_COMMENT = String.raw`(?<!${ADDRESS})\/\*(?:(?!\*\/)[\s\S])*`;
 const HTML_COMMENT = String.raw`<!--(?:(?!-->)[\s\S])*`;
-const HASH_COMMENT = String.raw`#[^\n]*`;
+// YAML ends a line only at a line feed or a carriage return.
+const HASH_COMMENT = String.raw`#[^\n\r]*`;
 
 const inComment = (...comments: readonly string[]): string =>
   String.raw`(?<=${comments.join("|")})`;
@@ -173,7 +180,9 @@ const forbiddenIn = (file: string): RegExp =>
     "gmu",
   );
 
-const LINE_BREAK = "\n";
+// The ends of lines that JavaScript knows, a carriage return and a line feed
+// together counting as one, as editors count them.
+const LINE_BREAK = /\r\n|[\n\r\u{2028}\u{2029}]/u;
 const WHITE_SPACE = /\s+/gu;
 
 // Lines are counted from one, so the line of a place is the number of lines

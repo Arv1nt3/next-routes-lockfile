@@ -203,6 +203,52 @@ describe("findSuppressions over more than one line", () => {
   });
 });
 
+const PRETTIER = dashed(["prettier", "ignore"]);
+interface LineEnd {
+  readonly end: string;
+  readonly name: string;
+}
+
+// The ends of lines that YAML knows besides a line feed.
+const YAML_LINE_ENDS: readonly LineEnd[] = [
+  { end: "\r", name: "a carriage return" },
+  { end: "\r\n", name: "a carriage return and a line feed" },
+];
+// Those that JavaScript knows.
+const LINE_ENDS: readonly LineEnd[] = [
+  ...YAML_LINE_ENDS,
+  { end: "\u{2028}", name: "a line separator" },
+  { end: "\u{2029}", name: "a paragraph separator" },
+];
+
+describe("findSuppressions with other ends of lines", () => {
+  it.each(LINE_ENDS)("counts a line at $name", ({ end }) => {
+    expect.hasAssertions();
+
+    const text = ["const before = 1;", `// ${PRETTIER}`, "const after = 2;"];
+
+    expect(findSuppressions(CODE_FILE, text.join(end))).toStrictEqual([
+      { file: CODE_FILE, line: 2, marker: PRETTIER },
+    ]);
+  });
+
+  it.each(LINE_ENDS)("ends a comment of code at $name", ({ end }) => {
+    expect.hasAssertions();
+
+    const text = ["// a comment", `const word = "${PRETTIER}";`];
+
+    expect(findSuppressions(CODE_FILE, text.join(end))).toStrictEqual([]);
+  });
+
+  it.each(YAML_LINE_ENDS)("ends a comment of YAML at $name", ({ end }) => {
+    expect.hasAssertions();
+
+    const text = ["# a comment", `key: "${PRETTIER}"`];
+
+    expect(findSuppressions("a.yml", text.join(end))).toStrictEqual([]);
+  });
+});
+
 describe(describeScan, () => {
   it("says how many files were found clean", () => {
     expect.hasAssertions();

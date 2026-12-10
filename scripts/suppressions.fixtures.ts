@@ -137,6 +137,16 @@ const IN_EVERY_FILE: readonly Case[] = [
     text: `const link = "https://example.test/a//b"; // ${PRETTIER}`,
   },
   { marker: PRETTIER, text: `https://example.test/a//b // ${PRETTIER}` },
+  // A comment after a string that starts with an address without a scheme.
+  {
+    marker: PRETTIER,
+    text: `const cdn = "//cdn.example.test/a"; // ${PRETTIER}`,
+  },
+  // A comment after an address whose query holds a slash and a star.
+  {
+    marker: PRETTIER,
+    text: `const link = "https://example.test/?q=/*"; /* ${PRETTIER} */`,
+  },
 ];
 
 const ESLINT = dashed(["eslint", "disable"]);
@@ -220,6 +230,14 @@ const HARMLESS_ELSEWHERE: readonly Placed[] = [
   {
     file: "src/a.ts",
     text: `const asset = "https://example.test/archive//${PRETTIER}.txt";`,
+  },
+  {
+    file: "src/a.ts",
+    text: `const cdn = "//cdn.example.test/a//${PRETTIER}";`,
+  },
+  {
+    file: "src/a.ts",
+    text: `const link = "https://example.test/path?tags=/*${PRETTIER}";`,
   },
   { file: "README.md", text: `See https://example.test/a//${PRETTIER}.` },
   { file: "README.md", text: `See <file:///srv/${PRETTIER}>.` },
