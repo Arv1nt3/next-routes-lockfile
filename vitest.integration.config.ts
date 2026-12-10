@@ -7,6 +7,14 @@ const config: ViteUserConfig = defineConfig({
   test: {
     // A focused test would leave the others out of the run, in CI or not.
     allowOnly: false,
+    // Windows lets only an administrator, or a machine in Developer Mode, make
+    // a symbolic link to a file, so the tests of real links run on Linux and
+    // macOS. The unit tests cover the same code on Windows too, with links that
+    // the system is asked to report.
+    exclude: [
+      ...configDefaults.exclude,
+      ...(process.platform === "win32" ? ["integration/links.test.ts"] : []),
+    ],
     // A test that asserts nothing passes whatever the code does. The other
     // lenient settings, such as passWithNoTests, retry, bail and
     // dangerouslyIgnoreUnhandledErrors, are strict by default.

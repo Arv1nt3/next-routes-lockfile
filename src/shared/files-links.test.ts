@@ -8,7 +8,8 @@ vi.setConfig({ testTimeout: 5000 });
 
 // Windows lets few users make a symbolic link, so these tests have the system
 // say that a path is a link, and where it leads. A junction, which any user
-// may make, stands in for a folder reached through a link.
+// may make, stands in for a folder reached through a link. On Linux and macOS,
+// `integration/links.test.ts` writes through real links.
 
 // A file in a folder of its own, holding "old\n".
 const makeOldFile = async (): Promise<string> => {
