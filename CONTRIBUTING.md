@@ -58,7 +58,7 @@ npm run build
 node dist/bin.js update --dir fixtures/app-router
 ```
 
-A new fixture with a lockfile also needs a line in `MATCHING` in `integration/lockfiles.test.ts`, with its number of routes, so that `check` runs against its lockfile there. A test fails while a lockfile of a fixture has no line.
+A new fixture app needs a lockfile, and a line in `MATCHING` in `integration/lockfiles.test.ts` with its number of routes, so that `check` runs against its lockfile there. A test finds every app in `fixtures` by its `next.config` or its `app` or `pages` folder, and fails while an app has no lockfile or a lockfile has no line.
 
 The lockfile of `fixtures/drift` is out of date on purpose. Do not update it.
 
