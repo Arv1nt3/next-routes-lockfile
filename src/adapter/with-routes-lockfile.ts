@@ -21,21 +21,46 @@ type ConfigFunction<
 // A path that a run may replace with the path of another adapter.
 type AnyPath<Path> = Path extends string ? string : Path;
 
+// Whether the type of an adapter path admits only some strings, such as one
+// literal, so that the path of another adapter would not fit it.
+type IsNarrow<Path> = string extends NonNullable<Path> ? false : true;
+
+// Whether a config types an adapter path, at the top or under
+// `experimental`, narrower than any string.
+type HasNarrowPath<Config> = Config extends {
+  readonly adapterPath?: infer Path;
+  readonly experimental?: infer Experimental;
+}
+  ? IsNarrow<Path> extends true
+    ? true
+    : HasNarrowPath<Experimental>
+  : false;
+
+// A config with every adapter path in it typed as any string.
+type WidePaths<Config> = {
+  [Key in keyof Config]: Key extends "adapterPath"
+    ? AnyPath<Config[Key]>
+    : Key extends "experimental"
+      ? Wrapped<Config[Key]>
+      : Config[Key];
+};
+
 /**
  * A config as `withRoutesLockfile` returns it: of the type it was given,
  * except that an adapter path, also one under `experimental`, is any string.
  * During `check` and `update` it names the adapter of next-routes-lockfile.
+ * A promise gives such a config. A type whose adapter paths take any string
+ * already, as in `NextConfig`, stays the type it is, so that the instance of
+ * a class with private fields is still of that class.
  */
 type Wrapped<Config> =
-  Config extends PromiseLike<unknown>
-    ? Config
-    : {
-        [Key in keyof Config]: Key extends "adapterPath"
-          ? AnyPath<Config[Key]>
-          : Key extends "experimental"
-            ? Wrapped<Config[Key]>
-            : Config[Key];
-      };
+  Config extends Promise<infer Value>
+    ? Promise<Wrapped<Value>>
+    : Config extends PromiseLike<infer Value>
+      ? PromiseLike<Wrapped<Value>>
+      : HasNarrowPath<Config> extends true
+        ? WidePaths<Config>
+        : Config;
 
 // Every form in which a `next.config` may export its config. Any object is a
 // config: the two fields that are read here are looked up, so a config typed
@@ -105,10 +130,18 @@ const wrapResolved = (resolved: unknown): unknown =>
   isRecord(resolved) ? wrapAdapterOf(resolved) : resolved;
 
 // Resolves a config the way `await` does, with the `then` that was read
-// once: a getter may give another value the next time.
+// once: a getter may give another value the next time. As a promise does, it
+// calls `then` in a later job, after the caller has the promise back, and
+// takes the first result: a throw after the config was given changes nothing.
 const wrapPromised = async (config: object, then: Then): Promise<unknown> => {
   const { promise, reject, resolve } = Promise.withResolvers<unknown>();
-  Reflect.apply(then, config, [resolve, reject]);
+  queueMicrotask(() => {
+    try {
+      Reflect.apply(then, config, [resolve, reject]);
+    } catch (error: unknown) {
+      reject(error);
+    }
+  });
   return wrapResolved(await promise);
 };
 

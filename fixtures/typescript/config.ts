@@ -37,3 +37,45 @@ export const thenableFactory: (phase: string) => PromiseLike<NextConfig> =
 export const promised: Promise<NextConfig> = withRoutesLockfile(
   Promise.resolve(config),
 ).finally(() => undefined);
+
+// A config that a plugin built from a class with private state, and with no
+// adapter path to replace, keeps its class.
+class StrictConfig {
+  readonly #isStrict = true;
+
+  isStrict(): boolean {
+    return this.#isStrict;
+  }
+}
+
+export const instance: StrictConfig = withRoutesLockfile(new StrictConfig());
+
+// A function that gives its config at once in one phase and a promise of it
+// in another.
+const mixedConfigFor = (phase: string): NextConfig | Promise<NextConfig> =>
+  phase === "later" ? asyncConfigFor(phase) : configFor(phase);
+
+export const mixedFactory: (phase: string) => NextConfig | Promise<NextConfig> =
+  withRoutesLockfile(mixedConfigFor);
+
+// An adapter path typed as one literal takes any string once wrapped, also in
+// the config that such a function promises: a run replaces it.
+interface LiteralPath {
+  readonly adapterPath: "./adapter.mjs";
+}
+
+const literalConfigFor = (
+  phase: string,
+): LiteralPath | Promise<LiteralPath> => {
+  const config: LiteralPath = { adapterPath: "./adapter.mjs" };
+  return phase === "later" ? Promise.resolve(config) : config;
+};
+
+const literalFactory = withRoutesLockfile(literalConfigFor);
+
+type PromisedConfig = Extract<
+  ReturnType<typeof literalFactory>,
+  Promise<unknown>
+>;
+
+export const otherPath: Awaited<PromisedConfig>["adapterPath"] = "./other.mjs";
