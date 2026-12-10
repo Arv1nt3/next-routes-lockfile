@@ -17,9 +17,15 @@ describe("partialBuildOf for a build of the whole app", () => {
     "",
     "--webpack apps/web",
     "--experimental-build-mode generate",
-    "--experimental-build-mode=default",
+    "--experimental-build-mode=generate-env",
     "--experimental-build-mode",
     "--experimental-build-mode --webpack compile",
+    "--experimental-build-mode compile --experimental-build-mode generate",
+    "--experimental-build-mode=compile --experimental-build-mode generate",
+    "--experimental-upload-trace --experimental-app-only",
+    "-- --experimental-app-only",
+    "-- --debug-build-paths app/page.tsx",
+    "apps/web -- --experimental-build-mode compile",
     "compile",
     "--debug-prerender",
   ])("finds nothing in `next build %s`", (options) => {
@@ -36,6 +42,30 @@ describe("partialBuildOf for a build of part of the app", () => {
     ["--experimental-app-only", "--experimental-app-only"],
     ["--experimental-build-mode compile", "--experimental-build-mode compile"],
     ["--experimental-build-mode compile", "--experimental-build-mode=compile"],
+    [
+      "--experimental-build-mode compile",
+      "--experimental-build-mode generate --experimental-build-mode compile",
+    ],
+    [
+      "--experimental-app-only",
+      "--experimental-build-mode compile --experimental-app-only",
+    ],
+    [
+      "--experimental-app-only",
+      "--experimental-upload-trace http://localhost:1 --experimental-app-only",
+    ],
+    [
+      "--experimental-app-only",
+      "--experimental-upload-trace=http://localhost:1 --experimental-app-only",
+    ],
+    [
+      "--experimental-app-only",
+      "--experimental-upload-trace -- --experimental-app-only",
+    ],
+    [
+      "--experimental-app-only",
+      "--experimental-build-mode --experimental-app-only",
+    ],
   ])("finds %s in `next build --webpack %s`", (option, options) => {
     expect.hasAssertions();
 
