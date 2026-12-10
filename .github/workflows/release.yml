@@ -91,19 +91,21 @@ jobs:
       - name: Refuse a version that is already released
         env:
           GH_TOKEN: ${{ github.token }}
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#releases
           RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           VERSION: ${{ steps.package.outputs.version }}
         # Only a 404 means that there is no tag, or no release. Any other
         # failure leaves the question open, and the run stops instead of
-        # guessing. A tag without a release is a run that stopped between the
-        # two: that run finishes the release, while a new one would test
-        # another commit.
+        # guessing. A tag without a release is usually a run that stopped
+        # between the two: that run finishes the release, while a new one
+        # would test another commit. The guard cannot tell who made the tag,
+        # so it names both ways on.
         run: |
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/tag.err"; then
             if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/release.err"; then
               echo "::error::v${VERSION} is already released. Raise the version in a pull request first."
             elif grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
-              echo "::error::v${VERSION} has a tag but no GitHub release. The run of this workflow that made the tag stopped before the release: open it in ${RUNS} and run its failed jobs again."
+              echo "::error::v${VERSION} has a tag but no GitHub release. When a run of this workflow made the tag and stopped before the release, open it in ${RUNS} and run its failed jobs again. When no run of it made the tag, or the run can no longer start again, finish the release by hand as ${GUIDE} describes, which also checks what the tag names."
             else
               cat "${RUNNER_TEMP}/release.err"
               echo "::error::GitHub could not say whether v${VERSION} has a release, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
@@ -115,12 +117,15 @@ jobs:
             exit 1
           fi
       # The tag is created after the publish, so a version can be on npm
-      # without one: the run that published it stopped before the tag.
+      # without one, usually because the run that published it stopped
+      # before the tag. The guard cannot tell who published it, so it names
+      # both ways on.
       - name: Refuse a version that npm already has
         # Outside the checkout: there, package.json lets only its own npm
         # version run, and this job uses the npm that comes with Node.js.
         working-directory: ${{ runner.temp }}
         env:
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#releases
           NAME: ${{ steps.package.outputs.name }}
           RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           VERSION: ${{ steps.package.outputs.version }}
@@ -134,7 +139,7 @@ jobs:
               exit 1
             fi
           elif [ -n "${found}" ]; then
-            echo "::error::npm already has ${NAME}@${VERSION}, but there is no tag v${VERSION}. An earlier run published the package and stopped before the release: open it in ${RUNS} and run its failed jobs again."
+            echo "::error::npm already has ${NAME}@${VERSION}, but there is no tag v${VERSION}. When a run of this workflow published it and stopped before the release, open it in ${RUNS} and run its failed jobs again. Otherwise, or when that run can no longer start again, ${GUIDE} says how to find who published the version, and whether to finish its release by hand or release the next version."
             exit 1
           fi
 
@@ -297,7 +302,7 @@ jobs:
             exit 1
           fi
           if [ -z "${address}" ]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but without provenance, which every publish of this workflow has: someone published it by hand. So this job does not tag the version. Ask the other maintainers which commit they published, and finish the release by hand from it as ${guide} describes, or raise the version in a pull request and release that one."
+            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but without provenance, which every publish of this workflow has: someone published it another way. So this job does not tag the version, and neither should anyone, as ${guide} says. Ask the other maintainers who published it, then raise the version in a pull request and release that one."
             exit 1
           fi
           if ! statement="$(curl --silent --show-error --fail "${address}")"; then
@@ -307,8 +312,12 @@ jobs:
           origin="$(jq --raw-output '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate | [.buildDefinition.externalParameters.workflow.repository, .buildDefinition.externalParameters.workflow.path, .buildDefinition.resolvedDependencies[0].digest.gitCommit, .runDetails.metadata.invocationId] | join(" ")' <<< "${statement}")"
           run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           read -r repository workflow commit invocation <<< "${origin}"
-          if [ "${repository}" != "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" ] || [ "${workflow}" != ".github/workflows/release.yml" ] || [ "${commit}" != "${GITHUB_SHA}" ] || [[ "${invocation}" != "${run}/attempts/"* ]]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but this run did not publish it: its provenance names the repository \"${repository}\", the workflow \"${workflow}\", the commit \"${commit}\" and the run \"${invocation}\", and this is ${run} of ${GITHUB_SHA}. So this job does not tag the version. Finish the release by hand from the commit that the provenance names, as ${guide} describes, or raise the version in a pull request and release that one."
+          if [ "${repository}" != "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" ] || [ "${workflow}" != ".github/workflows/release.yml" ]; then
+            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but this workflow did not publish it: its provenance names the repository \"${repository}\" and the workflow \"${workflow}\". So this job does not tag the version, and neither should anyone, as ${guide} says. Ask the other maintainers who published it, then raise the version in a pull request and release that one."
+            exit 1
+          fi
+          if [ "${commit}" != "${GITHUB_SHA}" ] || [[ "${invocation}" != "${run}/attempts/"* ]]; then
+            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but another run of this workflow published it: its provenance names the commit \"${commit}\" and the run \"${invocation}\", and this is ${run} of ${GITHUB_SHA}. So this job does not tag the version. Open that run and run its failed jobs again, or, when it can no longer start again, finish its release by hand from the commit that the provenance names, as ${guide} describes."
             exit 1
           fi
           echo "::notice::npm has ${NAME}@${VERSION} already: an earlier attempt of this run published it from ${GITHUB_SHA}, so this one goes on to the release."
@@ -383,7 +392,7 @@ jobs:
           fi
           if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.prerelease' > "${RUNNER_TEMP}/prerelease.txt" 2> "${RUNNER_TEMP}/release.err"; then
             if [ "$(cat "${RUNNER_TEMP}/prerelease.txt")" != "false" ]; then
-              echo "::error::The release ${TAG} exists already and is marked as a prerelease, so it is not the release that people install. Edit it at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}, untick \"Set as a pre-release\", tick \"Set as the latest release\", and run this job again."
+              echo "::error::The release ${TAG} exists already and is marked as a prerelease, so GitHub does not show it as the latest release of the repository, though npm already installs this version by default. Edit that release at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}, untick \"Set as a pre-release\", tick \"Set as the latest release\", and run this job again."
               exit 1
             fi
             echo "::notice::The release ${TAG} exists already. An earlier attempt of this job created it."
