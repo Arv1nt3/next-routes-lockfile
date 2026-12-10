@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  inputsOf,
+  readRepositoryFile,
+  readYamlFile,
+  stepsOf,
+} from "./workflow-files.fixtures.js";
 import { VERSION } from "./version.js";
-import fs from "node:fs/promises";
-import path from "node:path";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -10,12 +14,14 @@ const OLDEST_NODE = "22.12.0";
 
 // A reference to a release of the package (`next-routes-lockfile@0.1.0`) or
 // of the action (`Arv1nt3/next-routes-lockfile@v0.1.0`, or `@v0.1.0` alone in
-// code), read whole: what follows the @ up to its last letter or digit. That
-// is every number of a version with its prerelease and its build, as in
-// `0.1.0-rc.2+ci.5`, or a ref that is no version, such as `main`, so that a
-// reference to another release or to none never passes for this one.
+// code), read whole: what follows the @ up to a space, a quote or a bracket,
+// less the punctuation that ends a sentence. That is every number of a
+// version with its prerelease and its build, as in `0.1.0-rc.2+ci.5`, a
+// range of npm such as `^0.1.0`, or a ref that is no version, such as `main`
+// or `v0.1.0/preview`, so that a reference to another release or to none
+// never passes for this one.
 const REFERENCE =
-  /(?:Arv1nt3\/)?next-routes-lockfile@[\w.+-]*\w|(?<=`)@v\d(?:[\w.+-]*\w)?/gu;
+  /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*(?<![!,.:;?])|(?<=`)@v\d[^\s`]*/gu;
 
 // The forms in which the docs name this release: the action by its tag, and
 // the package by its version. A ref that moves, such as `@main` or
@@ -36,65 +42,47 @@ const referencesIn = (text: string): string[] =>
   Array.from(text.matchAll(REFERENCE), (reference: Found) => reference[0]);
 
 const referencesNamedIn = async (file: string): Promise<string[]> => {
-  const text = await fs.readFile(
-    path.resolve(import.meta.dirname, "../..", file),
-    "utf8",
-  );
+  const text = await readRepositoryFile(file);
   return referencesIn(text);
+};
+
+const readManifest = async (): Promise<unknown> => {
+  const text = await readRepositoryFile("package.json");
+  return JSON.parse(text);
 };
 
 describe("the version", () => {
   it("is the version of the package", async () => {
     expect.hasAssertions();
 
-    const manifestFile = path.resolve(
-      import.meta.dirname,
-      "../../package.json",
-    );
-    const manifest: unknown = JSON.parse(
-      await fs.readFile(manifestFile, "utf8"),
-    );
-
-    expect(manifest).toMatchObject({ version: VERSION });
+    await expect(readManifest()).resolves.toMatchObject({ version: VERSION });
   });
 
   it("is the version that the action runs", async () => {
     expect.hasAssertions();
 
-    const actionFile = path.resolve(import.meta.dirname, "../../action.yml");
-
-    await expect(fs.readFile(actionFile, "utf8")).resolves.toContain(
-      `\n    default: next-routes-lockfile@${VERSION}\n`,
-    );
+    await expect(readYamlFile("action.yml")).resolves.toMatchObject({
+      inputs: { package: { default: `next-routes-lockfile@${VERSION}` } },
+    });
   });
 
   it("allows the oldest Node.js that a job of CI sets up", async () => {
     expect.hasAssertions();
 
-    const manifestFile = path.resolve(
-      import.meta.dirname,
-      "../../package.json",
-    );
-    const workflowFile = path.resolve(
-      import.meta.dirname,
-      "../../.github/workflows/ci.yml",
-    );
-    const manifest: unknown = JSON.parse(
-      await fs.readFile(manifestFile, "utf8"),
-    );
+    const ci = await readYamlFile(".github/workflows/ci.yml");
 
-    expect(manifest).toMatchObject({ engines: { node: `>=${OLDEST_NODE}` } });
-    await expect(fs.readFile(workflowFile, "utf8")).resolves.toContain(
-      `\n          node-version: ${OLDEST_NODE}\n`,
+    await expect(readManifest()).resolves.toMatchObject({
+      engines: { node: `>=${OLDEST_NODE}` },
+    });
+    expect(stepsOf(ci).map((step) => inputsOf(step)["node-version"])).toContain(
+      OLDEST_NODE,
     );
   });
 
   it("is the version of the action in the example of the README", async () => {
     expect.hasAssertions();
 
-    const readmeFile = path.resolve(import.meta.dirname, "../../README.md");
-
-    await expect(fs.readFile(readmeFile, "utf8")).resolves.toContain(
+    await expect(readRepositoryFile("README.md")).resolves.toContain(
       `\n      - uses: Arv1nt3/next-routes-lockfile@v${VERSION}\n`,
     );
   });
@@ -118,6 +106,19 @@ describe("a reference to a release", () => {
     ["npx next-routes-lockfile@latest check", "next-routes-lockfile@latest"],
     ["the moving tag `@v1`", "@v1"],
     ["Run next-routes-lockfile@0.1.0.", "next-routes-lockfile@0.1.0"],
+    [
+      "uses: Arv1nt3/next-routes-lockfile@v0.1.0/preview",
+      "Arv1nt3/next-routes-lockfile@v0.1.0/preview",
+    ],
+    ["the branch `@v0.1.0/preview`", "@v0.1.0/preview"],
+    [
+      'uses: "Arv1nt3/next-routes-lockfile@v0.1.0"',
+      "Arv1nt3/next-routes-lockfile@v0.1.0",
+    ],
+    ["npx next-routes-lockfile@^0.1.0 check", "next-routes-lockfile@^0.1.0"],
+    ["npx next-routes-lockfile@~0.1.0 check", "next-routes-lockfile@~0.1.0"],
+    ["(next-routes-lockfile@0.1.0)", "next-routes-lockfile@0.1.0"],
+    ["npx next-routes-lockfile@ check", "next-routes-lockfile@"],
   ])("in %s is %s", (text, reference) => {
     expect.hasAssertions();
 
