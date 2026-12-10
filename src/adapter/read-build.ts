@@ -3,7 +3,10 @@ import { readAppRoutes, readEdgeRoutes } from "./build-manifests.js";
 import { findEmptyShells } from "./shells.js";
 import { readPrerendered } from "./prerender-manifest.js";
 
-/** What Next.js hands to `onBuildComplete`, as far as the lockfile needs it. */
+/**
+ * What Next.js hands to `onBuildComplete`, as far as next-routes-lockfile
+ * needs it.
+ */
 interface BuildContext {
   /**
    * The ID that Next.js gave this build, which it also writes to the file
@@ -11,6 +14,12 @@ interface BuildContext {
    */
   readonly buildId: string;
   readonly config: {
+    /**
+     * The adapter that Next.js loaded for the build. The adapter that ends the
+     * build is shown its own path here, as it would be without
+     * next-routes-lockfile in between.
+     */
+    readonly adapterPath?: string | undefined;
     readonly basePath?: string | undefined;
     readonly i18n?: { readonly locales: readonly string[] } | null | undefined;
     readonly output?: string | undefined;

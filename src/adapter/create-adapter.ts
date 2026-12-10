@@ -58,6 +58,15 @@ const ADAPTER_NAME = "next-routes-lockfile";
 const NO_ADAPTER: object = {};
 // The module of Next.js that imports an adapter when it reads the config.
 const NEXT_CONFIG_MODULE = ["next", "dist", "server", "config.js"];
+// The module of the same Next.js that imports the adapter that the config
+// names once the build is complete, as a path from the one above.
+const BUILD_COMPLETE_MODULE = [
+  "..",
+  "..",
+  "build",
+  "adapter",
+  "build-complete.js",
+];
 
 // One run of the command line asks the adapter for the routes of one app.
 const recordingOf = (
@@ -105,15 +114,29 @@ const lookupBaseOf = ({ cwd, loaded }: Place): string =>
   loaded.find((file) => isNextConfigModule(file)) ??
   path.join(cwd, "package.json");
 
+// An adapter that a hook of the config names takes over only once the build
+// is complete, and Next.js looks it up then, from another of its modules: a
+// relative path counts from there.
+const completionBaseOf = (place: Place): string => {
+  const base = lookupBaseOf(place);
+  return isNextConfigModule(base)
+    ? path.join(base, ...BUILD_COMPLETE_MODULE)
+    : base;
+};
+
 // A specifier that cannot be found fails the build, as it would without
 // next-routes-lockfile in between.
 //
 // This adapter is never the one it wraps. A module that imports itself while
 // it loads waits for itself, and Node.js then ends the build without an error
 // and without having built anything.
-const loadInner = async (specifier: string, place: Place): Promise<object> => {
-  const file = createRequire(lookupBaseOf(place)).resolve(specifier);
-  if (isSameFile(file, place.self)) {
+const loadInner = async (
+  specifier: string,
+  base: string,
+  self: string,
+): Promise<object> => {
+  const file = createRequire(base).resolve(specifier);
+  if (isSameFile(file, self)) {
     return NO_ADAPTER;
   }
   const adapter = unwrapDefault(await import(pathToFileURL(file).href));
@@ -145,7 +168,7 @@ const memberOf = (inner: object, name: string | symbol): unknown => {
 const modifyConfigOf = (
   inner: Inner,
   place: Place,
-  handOff: (adapter: object) => void,
+  handOff: (finisher: Inner) => void,
 ): unknown => {
   const hook = memberOf(inner.adapter, "modifyConfig");
   if (!isHook(hook)) {
@@ -166,10 +189,38 @@ const modifyConfigOf = (
     // An adapter that keeps its own path is loaded again as the same module,
     // which Node.js imports only once.
     handOff(
-      typeof named === "string" ? await loadInner(named, place) : NO_ADAPTER,
+      typeof named === "string"
+        ? {
+            adapter: await loadInner(
+              named,
+              completionBaseOf(place),
+              place.self,
+            ),
+            path: named,
+          }
+        : { adapter: NO_ADAPTER, path: undefined },
     );
     return setFields(modified, { adapterPath: own });
   };
+};
+
+// The adapter that ends the build sees the config as Next.js would hand it
+// to that adapter, with its own path in `adapterPath`: an adapter may look
+// for files beside it. As for `modifyConfig`, the path is set on the config
+// itself and set back once the hook has returned.
+const complete = async (
+  finisher: Inner,
+  context: BuildContext,
+): Promise<void> => {
+  const hook = memberOf(finisher.adapter, "onBuildComplete");
+  if (!isHook(hook)) {
+    return;
+  }
+  const { config } = context;
+  const own = config.adapterPath;
+  const shown = setFields(config, { adapterPath: finisher.path });
+  await hook({ ...context, config: shown });
+  setFields(config, { adapterPath: own });
 };
 
 // The wrapped adapter is consulted on every read, not copied: a copy would
@@ -182,9 +233,9 @@ const wrap = (
   place: Place,
 ): Adapter => {
   // The adapter whose hooks end the build.
-  let finisher = inner.adapter;
-  const handOff = (adapter: object): void => {
-    finisher = adapter;
+  let finisher = inner;
+  const handOff = (next: Inner): void => {
+    finisher = next;
   };
   const own: Adapter = {
     name: ADAPTER_NAME,
@@ -192,10 +243,7 @@ const wrap = (
       if (recording !== undefined) {
         await recordRoutes(context, recording);
       }
-      const hook = memberOf(finisher, "onBuildComplete");
-      if (isHook(hook)) {
-        await hook(context);
-      }
+      await complete(finisher, context);
     },
   };
   return new Proxy(own, {
@@ -206,7 +254,7 @@ const wrap = (
       if (name === "modifyConfig") {
         return modifyConfigOf(inner, place, handOff);
       }
-      const member = memberOf(finisher, name);
+      const member = memberOf(finisher.adapter, name);
       return name === "name" ? (member ?? target.name) : member;
     },
   });
@@ -231,7 +279,9 @@ const loadAdapter = async (
   const recording = recordingOf(environment, place);
   const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
   const adapter =
-    specifier === undefined ? NO_ADAPTER : await loadInner(specifier, place);
+    specifier === undefined
+      ? NO_ADAPTER
+      : await loadInner(specifier, lookupBaseOf(place), place.self);
   return wrap({ adapter, path: specifier }, recording, place);
 };
 

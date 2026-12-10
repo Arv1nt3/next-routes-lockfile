@@ -1,4 +1,11 @@
 import {
+  COMPLETING_ADAPTER,
+  OWN_PATH,
+  PHASE,
+  endedBy,
+  modifyThrough,
+} from "./handoff.fixtures.js";
+import {
   NOWHERE,
   SNAPSHOT_NAME,
   contextOf,
@@ -7,18 +14,12 @@ import {
   wrapProject,
   writeProject,
 } from "./wrapped-project.fixtures.js";
-import { assert, describe, expect, it, vi } from "vitest";
-import type { Adapter } from "./create-adapter.js";
+import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
 import path from "node:path";
-import { readTextIfPresent } from "../shared/files.js";
 
 vi.setConfig({ testTimeout: 5000 });
-
-// The path of this adapter, as the config names it while a run is under way.
-const OWN_PATH = "/deploy/next-routes-lockfile/adapter.js";
-const PHASE = "phase-production-build";
 
 // Hands the end of the build to the adapter in `complete.mjs` beside it, as
 // an adapter that configures and one that deploys may share the work.
@@ -35,17 +36,6 @@ const HANDING_ADAPTER = `
     }),
     onBuildComplete: (context) =>
       fs.writeFile(path.join(context.projectDir, "ended-by"), "handing"),
-  };
-`;
-
-const COMPLETING_ADAPTER = `
-  import fs from "node:fs/promises";
-  import path from "node:path";
-
-  export default {
-    name: "completing-adapter",
-    onBuildComplete: (context) =>
-      fs.writeFile(path.join(context.projectDir, "ended-by"), "completing"),
   };
 `;
 
@@ -88,27 +78,6 @@ const NOTHING_ADAPTER = `
     modifyConfig: () => undefined,
   };
 `;
-
-// Calls `modifyConfig` as Next.js does: as a method of the adapter, with the
-// config and what Next.js says about the run.
-const modifyThrough = async (
-  adapter: Adapter,
-  config: object,
-): Promise<unknown> => {
-  const { modifyConfig } = adapter;
-  assert(typeof modifyConfig === "function");
-  const modified: unknown = await Reflect.apply(modifyConfig, adapter, [
-    config,
-    { phase: PHASE },
-  ]);
-  return modified;
-};
-
-// The name of the adapter whose hook ended the build, if one did.
-const endedBy = async (projectDir: string): Promise<string | undefined> => {
-  const name = await readTextIfPresent(path.join(projectDir, "ended-by"));
-  return name;
-};
 
 describe("loadAdapter around an adapter that hands the build on", () => {
   it("records the routes, then lets the adapter that it named end the build", async () => {
