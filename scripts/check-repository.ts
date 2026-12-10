@@ -14,8 +14,9 @@ interface Output {
 const EXIT_CLEAN = 0;
 const EXIT_SUPPRESSED = 1;
 
-// Lists what is committed and what would be: every file Git does not ignore.
-// That covers a new file before its first commit, and leaves out build output.
+// Lists what is committed and what would be: every file Git does not ignore,
+// as a path from the folder. That covers a new file before its first commit,
+// and leaves out build output.
 const listFiles = async (root: string): Promise<string[]> => {
   const child = spawn(
     "git",
@@ -125,4 +126,4 @@ const checkRepository = async (
   return suppressions.length === 0 ? EXIT_CLEAN : EXIT_SUPPRESSED;
 };
 
-export { checkRepository };
+export { checkRepository, listFiles };

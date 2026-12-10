@@ -1,6 +1,6 @@
 import { REPOSITORY, expectOutcome, runCli } from "./harness.ts";
 import { describe, expect, it, vi } from "vitest";
-import fs from "node:fs/promises";
+import { listFiles } from "../scripts/check-repository.ts";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -10,7 +10,6 @@ interface Case {
   readonly routes: number;
 }
 
-const FIXTURES = path.join(REPOSITORY, "fixtures");
 const LOCKFILE = "next-routes.lock";
 
 const CHECKED_HERE: readonly Case[] = [
@@ -33,12 +32,15 @@ const CHECKED_ELSEWHERE: readonly string[] = [
   "monorepo/apps/web",
 ];
 
-// Every folder under `fixtures` that holds a lockfile, as a path from there.
+// Every folder under `fixtures` that holds a lockfile, as a path from there:
+// the files of that name that Git tracks or would track when added. What a
+// build writes, which Git ignores, is left out, and so is a folder of an app
+// that is named like the lockfile.
 const foldersWithLockfiles = async (): Promise<string[]> => {
-  const entries = await fs.readdir(FIXTURES, { recursive: true });
-  return entries
-    .filter((entry) => path.basename(entry) === LOCKFILE)
-    .map((entry) => path.dirname(entry).split(path.sep).join("/"))
+  const files = await listFiles(path.join(REPOSITORY, "fixtures"));
+  return files
+    .filter((file) => path.posix.basename(file) === LOCKFILE)
+    .map((file) => path.posix.dirname(file))
     .toSorted();
 };
 
