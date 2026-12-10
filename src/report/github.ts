@@ -1,12 +1,11 @@
 import type { Finding, Report } from "./report.js";
-import { sizeIfPresent, toPosix } from "../shared/files.js";
 import { Buffer } from "node:buffer";
-import type { Place } from "./markdown.js";
 import type { System } from "../cli/system.js";
 import fs from "node:fs/promises";
-import path from "node:path";
 import { reasonOf } from "../shared/errors.js";
+import { repositoryPlaceOf } from "./repository-place.js";
 import { settingOf } from "../shared/environment.js";
+import { sizeIfPresent } from "../shared/files.js";
 import { summarize } from "./markdown.js";
 
 const NOTHING = "";
@@ -95,25 +94,6 @@ const asSentence = (text: string): string =>
 const warningOf = (text: string): string =>
   `::warning title=next-routes-lockfile::${escapeMessage(asSentence(text))}\n`;
 
-/**
- * Gives the paths of a lockfile and of the folder the command ran in as
- * GitHub knows them: from the root of the repository. That is not where the
- * command ran when a job sets a working directory.
- * @param lockfile - Absolute path of the lockfile.
- * @param system - Where the command line runs.
- * @returns The paths inside the repository, with forward slashes.
- */
-const repositoryPlaceOf = (
-  lockfile: string,
-  system: Pick<System, "cwd" | "environment">,
-): Place => {
-  const root = system.environment["GITHUB_WORKSPACE"] ?? system.cwd;
-  return {
-    file: toPosix(path.relative(root, lockfile)),
-    folder: toPosix(path.relative(root, system.cwd)),
-  };
-};
-
 // The check has its result by now, and the summary only shows it. A summary
 // that cannot be written is a warning, so that the run still ends as the
 // check did.
@@ -152,7 +132,7 @@ const publishToGitHub = async (
   system: System,
 ): Promise<void> => {
   const { environment } = system;
-  const place = repositoryPlaceOf(lockfile, system);
+  const place = await repositoryPlaceOf(lockfile, system);
   if (environment["GITHUB_ACTIONS"] === "true") {
     system.stderr.write(annotate(report, place.file));
   }
@@ -166,4 +146,5 @@ const publishToGitHub = async (
   }
 };
 
-export { annotate, publishToGitHub, repositoryPlaceOf, warningOf };
+export { annotate, publishToGitHub, warningOf };
+export { repositoryPlaceOf } from "./repository-place.js";

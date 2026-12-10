@@ -221,7 +221,7 @@ const commentOnPullRequest = async (
   }
   const problem = await attemptComment(
     report,
-    repositoryPlaceOf(lockfile, system),
+    await repositoryPlaceOf(lockfile, system),
     destination,
   );
   if (problem !== undefined) {
