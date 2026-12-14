@@ -5,23 +5,21 @@ import type { LockfileProblem } from "./lockfile-header.js";
 // there.
 // Each side of a merge conflict may come from a file that started with one,
 // so it is left out at the start of every line, not only of the first.
-const BYTE_ORDER_MARK = /^\u{FEFF}/u;
+const BYTE_ORDER_MARK = /^\u{FEFF}+/u;
 const NUL = "\u0000";
 const NOT_FOUND = -1;
+const LAST = -1;
 const FIRST_LINE = 1;
+const ONE_LINE = 1;
 // Git may rewrite line endings on checkout, and old Mac editors end a line in
 // a carriage return alone.
 const LINE_BREAK = /\r\n|\r|\n/u;
 // An editor may leave blanks at the end of a line, where nobody sees them.
 // The last field of a lockfile line never ends in one, since a route is
 // written with its white space encoded.
-const TRAILING_BLANKS = /[ \t]+$/u;
-// The markers of a merge conflict, as Git writes them: a run of one
-// character, as long as the attribute `conflict-marker-size` says (7 unless
-// it is set), then nothing, or a space and a name. A conflict starts at a run
-// of `<` and ends at one of `>`; the merge base, which the styles `diff3` and
-// `zdiff3` show, starts at a run of `|` and ends at a line of `=`.
-const CONFLICT_START = /^<+(?= |$)/u;
+// Start only at the first blank in each run. Retrying at every blank
+// would make an interior run quadratic to scan.
+const PADDING = /(?<![ \t])[ \t]+$/u;
 
 /**
  * Why a lockfile that is not UTF-8 text is refused. Line numbers are
@@ -64,9 +62,13 @@ const findNul = (text: string): LockfileProblem | undefined => {
 const linesOf = (text: string): string[] =>
   text
     .split(LINE_BREAK)
-    .map((line) =>
-      line.replace(BYTE_ORDER_MARK, "").replace(TRAILING_BLANKS, ""),
-    );
+    .map((line) => line.replace(BYTE_ORDER_MARK, "").replace(PADDING, ""));
+
+const comparableText = (text: string): string => {
+  const lines = linesOf(text);
+  const last = lines.findLastIndex((line) => line !== "");
+  return lines.slice(0, last + ONE_LINE).join("\n");
+};
 
 /**
  * Tells whether two texts give the same lines, so that what an editor or Git
@@ -76,165 +78,171 @@ const linesOf = (text: string): string[] =>
  * @returns True when an editor would show the same lines.
  */
 const hasSameLines = (text: string, other: string): boolean =>
-  linesOf(text).join("\n") === linesOf(other).join("\n");
+  comparableText(text) === comparableText(other);
 
-const isMarker = (line: string, mark: string, size: number): boolean => {
-  const run = mark.repeat(size);
-  return line === run || line.startsWith(`${run} `);
-};
+// Match only Git's entire marker, regardless of conflict-marker-size.
+// A separator never carries a label.
+const MARKER = /^(?:<+|\|+|>+)(?= |$)|^=+$/u;
 
-// Git writes the separator of a conflict without a name after it.
-const isSeparator = (line: string, size: number): boolean =>
-  line === "=".repeat(size);
-
-// What a walk over the lines of a file knows about a conflict it is in: the
-// size of its markers, and where its merge base started, if one did.
-interface Conflict {
-  readonly size: number;
-  readonly start: number;
-}
-
-// The conflicts that a line is in, the outermost first. A merge that meets a
-// file that still holds a conflict writes the old conflict inside one side of
-// the new one.
-type Walk = readonly Conflict[];
-
-// Until the marker of a merge base, the walk does not know where one starts.
-const NO_BASE_YET = -1;
-// After the separator no merge base can start in the same conflict.
-const PAST_THE_BASE = -2;
-const NEXT_LINE = 1;
-
-const isInBase = (conflict: Conflict): boolean => conflict.start > NO_BASE_YET;
-
-// The conflicts a line leaves open when it ends one: the innermost conflict
-// whose markers it ends, with every conflict inside that one.
-const closedBy = (walk: Walk, line: string): Walk | undefined => {
-  const at = walk.findLastIndex((conflict) =>
-    isMarker(line, ">", conflict.size),
-  );
-  return at === NOT_FOUND ? undefined : walk.slice(0, at);
-};
-
-// Where the merge base of a conflict stands after a line, if the line is
-// the separator or the marker of the merge base.
-const baseAfter = (
-  conflict: Conflict,
-  line: string,
-  index: number,
-): Conflict | undefined => {
-  if (isSeparator(line, conflict.size)) {
-    return { ...conflict, start: PAST_THE_BASE };
-  }
-  const opens =
-    conflict.start === NO_BASE_YET && isMarker(line, "|", conflict.size);
-  return opens ? { ...conflict, start: index } : undefined;
-};
-
-// A test for a line that a walk looks for further down the file.
-type Wanted = (line: string) => boolean;
-
-const markerOf =
-  (mark: string, size: number): Wanted =>
-  (line) =>
-    isMarker(line, mark, size);
-
-const separatorOf =
-  (size: number): Wanted =>
-  (line) =>
-    isSeparator(line, size);
-
-// Whether lines that pass these tests stand in this order, from a line on.
-const followFrom = (
-  lines: readonly string[],
-  wanted: readonly Wanted[],
-  index: number,
-): boolean => {
-  const [first, ...others] = wanted;
-  if (first === undefined) {
-    return true;
-  }
-  const at = lines.findIndex((line, place) => place >= index && first(line));
-  return at !== NOT_FOUND && followFrom(lines, others, at);
-};
-
-// A line of the file, with the lines around it.
-interface Step {
+const MARKER_LIKE = /^\s*[<|>=]/u;
+const BASE = /^\|+/u;
+const WILDCARD = " paths=*";
+const ONE_HUNK = 1;
+interface Hunk {
   readonly index: number;
-  readonly line: string;
-  readonly lines: readonly string[];
+  readonly width: number;
+  base?: number;
+  separated: boolean;
 }
 
-// A merge base holds a whole conflict when the file it comes from still held
-// one. Its markers may have the size of the conflict the base belongs to, so
-// a marker there starts a conflict only when the rest of that conflict
-// follows, its separator and its end, and after them the separator and the
-// end of the conflict around it. A marker without them is an ordinary line
-// of the merge base.
-const opensIn = (around: Conflict, size: number, step: Step): boolean =>
-  !isInBase(around) ||
-  followFrom(
-    step.lines,
-    [
-      markerOf("<", size),
-      separatorOf(size),
-      markerOf(">", size),
-      separatorOf(around.size),
-      markerOf(">", around.size),
-    ],
-    step.index,
-  );
+// A delimiter belongs to the innermost open hunk, even when every
+// hunk uses the same width. An unmatched delimiter makes any automatic
+// decision about a wildcard unreliable.
+class Merge {
+  readonly #stack: Hunk[] = [];
+  readonly #bases = new Map<number, number>();
+  readonly #widths = new Set<number>();
+  readonly #last = new Map<number, number>();
+  #broken: number | undefined;
 
-const walkPast = (walk: Walk, step: Step): Walk => {
-  const closed = closedBy(walk, step.line);
-  if (closed !== undefined) {
-    return closed;
+  public get problem(): number | undefined {
+    return this.#broken ?? this.#stack[0]?.index;
   }
-  const innermost = walk.at(-NEXT_LINE);
-  const changed = innermost && baseAfter(innermost, step.line, step.index);
-  if (changed !== undefined) {
-    return [...walk.slice(0, -NEXT_LINE), changed];
+
+  public unrecognized(line: string, index: number): void {
+    if (MARKER_LIKE.test(line)) {
+      this.#broken ??= index;
+    }
   }
-  const size = CONFLICT_START.exec(step.line)?.[0].length;
-  const opens =
-    size !== undefined &&
-    (innermost === undefined || opensIn(innermost, size, step));
-  return opens ? [...walk, { size, start: NO_BASE_YET }] : walk;
+
+  public visit(marker: string, index: number): void {
+    const [kind] = marker;
+    const top = this.#stack.at(LAST);
+    if (kind === "<") {
+      this.#stack.push({ index, separated: false, width: marker.length });
+    } else if (top?.width !== marker.length) {
+      this.#broken ??= index;
+    } else if (kind === ">") {
+      this.#stack.pop();
+      if (!top.separated) {
+        this.#broken ??= index;
+      }
+    } else {
+      this.#divide(top, kind === "=", index);
+    }
+  }
+
+  #divide(top: Readonly<Hunk>, separator: boolean, index: number): void {
+    if (top.separated) {
+      this.#broken ??= index;
+    } else if (separator) {
+      this.#stack.splice(LAST, ONE_HUNK, { ...top, separated: true });
+      // In a two-way merge the range to omit is empty.
+      this.#bases.set(top.base ?? index, index);
+      this.#last.set(top.width, index);
+    } else if (top.base === undefined) {
+      this.#stack.splice(LAST, ONE_HUNK, { ...top, base: index });
+    } else {
+      this.#broken ??= index;
+    }
+  }
+
+  // A later merge can keep just the tail of an old conflict and the
+  // head of the next. The result looks like two balanced hunks, but
+  // a wildcard anywhere between them might belong to the same base.
+  // Only an identical row outside every possible base settles that choice.
+  public uncertain(lines: readonly string[]): number {
+    const choices = new Set(
+      this.sides(lines).filter((line) => line.endsWith(WILDCARD)),
+    );
+    for (const [index, line] of lines.entries()) {
+      const base = BASE.exec(line);
+      if (base !== null) {
+        this.#widths.add(base[0].length);
+      }
+      if (this.#last.get(line.length) === index) {
+        this.#widths.delete(line.length);
+      }
+      if (this.#widths.size === 0) {
+        choices.delete(line);
+      }
+    }
+    return lines.findIndex((line) => choices.has(line));
+  }
+
+  // With an unfinished opening marker inside a base the outer
+  // separator may be the only one. Show that partial reading but
+  // never use it to update a lockfile that holds a wildcard.
+  public sides(lines: readonly string[]): string[] {
+    const [outer] = this.#stack;
+    if (outer?.base !== undefined) {
+      const separator = lines.indexOf("=".repeat(outer.width), outer.base);
+      if (separator !== NOT_FOUND) {
+        this.#bases.set(outer.base, separator);
+      }
+    }
+    let until = 0;
+    return lines.filter((_line, index) => {
+      if (index < until) {
+        return false;
+      }
+      until = this.#bases.get(index) ?? index;
+      return until === index;
+    });
+  }
+}
+
+const scanMarkers = (lines: readonly string[]): Merge => {
+  const merge = new Merge();
+  for (const [index, line] of lines.entries()) {
+    const marker = MARKER.exec(line);
+    if (marker === null) {
+      merge.unrecognized(line, index);
+    } else {
+      merge.visit(marker[0], index);
+    }
+  }
+  return merge;
 };
 
 /**
- * Leaves out the merge base of each conflict. With `merge.conflictStyle` set
- * to `diff3` or `zdiff3`, Git writes the lines as they were before both
- * changes between a `|||||||` and a `=======` line, or longer or shorter
- * ones when `conflict-marker-size` is set. Neither side kept those lines.
- *
- * Only a merge base inside a conflict counts, between the side before it and
- * the separator, with markers of the size that the conflict starts with. A
- * line that starts with `|` anywhere else is an ordinary line, which a
- * lockfile cannot hold, and nothing below it is left out. A conflict inside a
- * side of another one has a merge base of its own, which is left out too, and
- * a whole conflict inside a merge base is left out with it.
- * @param lines - The lines of a file.
- * @returns The lines of both sides of every conflict, and all the others.
+ * Refuses automatic recovery when an incomplete merge leaves the origin
+ * of a wildcard uncertain. Without a wildcard, every row comes from the
+ * build and the markers have no effect.
+ * @param lines - The text split into lines.
+ * @returns The first structural problem, if it could affect recovery.
  */
-const outsideMergeBases = (lines: readonly string[]): string[] => {
-  const inBases = new Set<number>();
-  let walk: Walk = [];
-  for (const [index, line] of lines.entries()) {
-    const innermost = walk.at(-NEXT_LINE);
-    // The separator closes the merge base, if one started.
-    if (
-      innermost !== undefined &&
-      isInBase(innermost) &&
-      isSeparator(line, innermost.size)
-    ) {
-      for (let at = innermost.start; at < index; at += NEXT_LINE) {
-        inBases.add(at);
-      }
-    }
-    walk = walkPast(walk, { index, line, lines });
+const conflictProblem = (
+  lines: readonly string[],
+): LockfileProblem | undefined => {
+  if (!lines.some((line) => line.endsWith(WILDCARD))) {
+    return undefined;
   }
-  return lines.filter((_line, index) => !inBases.has(index));
+  const merge = scanMarkers(lines);
+  const at = merge.problem ?? merge.uncertain(lines);
+  return at === NOT_FOUND
+    ? undefined
+    : {
+        kind: "conflict",
+        line: at + FIRST_LINE,
+        reason: "ambiguous merge markers make it unsafe to recover paths=*",
+      };
 };
 
-export { findNul, hasSameLines, linesOf, NOT_UTF8, outsideMergeBases };
+/**
+ * Omits the base of each diff3 or zdiff3 conflict. Jumping straight to
+ * the separator also skips any number of whole conflicts in that base.
+ * @param lines - The lines of a file.
+ * @returns The lines from both sides and all lines outside conflicts.
+ */
+const outsideMergeBases = (lines: readonly string[]): string[] =>
+  scanMarkers(lines).sides(lines);
+
+export {
+  conflictProblem,
+  findNul,
+  hasSameLines,
+  linesOf,
+  NOT_UTF8,
+  outsideMergeBases,
+};

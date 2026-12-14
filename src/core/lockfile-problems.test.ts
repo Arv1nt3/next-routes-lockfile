@@ -110,7 +110,8 @@ describe("parseLockfile revalidation times", () => {
         problem: {
           kind: "content",
           line: 3,
-          reason: "expected a finite number of seconds after revalidate=",
+          reason:
+            "expected finite seconds in JavaScript's shortest form after revalidate= (for example 1 or 0.5)",
         },
       });
     },

@@ -1,3 +1,4 @@
+import type { FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { failureOf } from "./errors.js";
 import fs from "node:fs/promises";
@@ -5,14 +6,9 @@ import { isRecord } from "./guards.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-// The codes Node.js gives an error about a path that leads to nothing, and
-// about one that goes on below a file as if the file were a folder.
 const NOT_FOUND = "ENOENT";
 const NOT_A_FOLDER = "ENOTDIR";
-// The code of an error about a file that is there already.
-const ALREADY_THERE = "EEXIST";
 const NO_BYTES = 0;
-// The number of names of a file that no hard link shares.
 const ONE_NAME = 1;
 // The mode Node.js gives a new file, before the umask of the process takes
 // permissions away from it.
@@ -26,6 +22,41 @@ const hasCode = (error: unknown, code: string): boolean =>
 
 const isNotFound = (error: unknown): boolean => hasCode(error, NOT_FOUND);
 
+// A FIFO would block on open before we could inspect it. O_NONBLOCK with
+// read-only access (zero) lets us check the handle itself. On Windows this
+// flag is undefined, which gives open its default read-only mode.
+const openForReading = async (
+  file: string,
+): Promise<FileHandle | undefined> => {
+  try {
+    return await fs.open(file, fs.constants.O_NONBLOCK);
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+const requireFile = (stats: Readonly<Pick<Stats, "isFile">>): void => {
+  if (!stats.isFile()) {
+    throw new Error("it is not a file");
+  }
+};
+
+const bytesIfPresent = async (file: string): Promise<Buffer | undefined> => {
+  const handle = await openForReading(file);
+  if (handle === undefined) {
+    return undefined;
+  }
+  try {
+    requireFile(await handle.stat());
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+};
+
 /**
  * Reads a text file that may not be there.
  *
@@ -36,17 +67,10 @@ const isNotFound = (error: unknown): boolean => hasCode(error, NOT_FOUND);
  * @returns Its text, or undefined when there is no such file.
  */
 const readTextIfPresent = async (file: string): Promise<string | undefined> => {
-  try {
-    return await fs.readFile(file, "utf8");
-  } catch (error) {
-    if (isNotFound(error)) {
-      return undefined;
-    }
-    throw error;
-  }
+  const bytes = await bytesIfPresent(file);
+  return bytes?.toString("utf8");
 };
 
-// What the system says about a file that may not be there.
 const statsIfPresent = async (file: string): Promise<Stats | undefined> => {
   try {
     return await fs.stat(file);
@@ -75,14 +99,8 @@ const statsIfPresent = async (file: string): Promise<Stats | undefined> => {
  *   a folder.
  */
 const readUtf8IfPresent = async (file: string): Promise<string | undefined> => {
-  const stats = await statsIfPresent(file);
-  if (stats === undefined) {
-    return undefined;
-  }
-  if (!stats.isFile()) {
-    throw new Error("it is not a file");
-  }
-  return UTF8.decode(await fs.readFile(file));
+  const bytes = await bytesIfPresent(file);
+  return bytes === undefined ? undefined : UTF8.decode(bytes);
 };
 
 /**
@@ -95,13 +113,48 @@ const sizeIfPresent = async (file: string): Promise<number> => {
   return stats?.size ?? NO_BYTES;
 };
 
-// Puts a new file with the text in place of `file`, with the mode given, or
-// that of a new file when none is. `chmod` takes only the permissions from a
-// mode, not the bits that say what kind of file it is.
+type Permissions = Readonly<Pick<Stats, "uid" | "gid" | "mode">>;
+
+// Giving another owner or group the same permission bits could expose data
+// that used to be private. Check before any content reaches the new file.
+const requireSameOwner = (
+  original: Permissions,
+  replacement: Permissions,
+): void => {
+  if (original.uid !== replacement.uid || original.gid !== replacement.gid) {
+    throw new Error("replacement would change the owner or group");
+  }
+};
+
+type Verify = () => Promise<void>;
+
+interface Replacement {
+  readonly original: Permissions | undefined;
+  readonly text: string;
+  readonly verify: Verify | undefined;
+}
+
+const fill = async (
+  handle: Readonly<Pick<FileHandle, "stat" | "writeFile" | "chmod" | "close">>,
+  { original, text }: Replacement,
+): Promise<void> => {
+  try {
+    if (original !== undefined) {
+      requireSameOwner(original, await handle.stat());
+    }
+    await handle.writeFile(text);
+    if (original !== undefined) {
+      // Restore permissions that the umask may have taken away.
+      await handle.chmod(original.mode);
+    }
+  } finally {
+    await handle.close();
+  }
+};
+
 const replaceFile = async (
   file: string,
-  text: string,
-  mode?: number,
+  replacement: Replacement,
 ): Promise<void> => {
   // A name that nothing else uses, in the same folder: a rename replaces a
   // file in one step only within one file system. It is as long whatever the
@@ -110,34 +163,37 @@ const replaceFile = async (
     path.dirname(file),
     `.next-routes-lockfile-${randomUUID()}.tmp`,
   );
+  // No cleanup until the exclusive open succeeds. An EEXIST after that
+  // point, for instance on rename, still leaves our own file to remove.
+  const handle = await fs.open(
+    temporary,
+    "wx",
+    replacement.original?.mode ?? NEW_FILE_MODE,
+  );
   try {
-    // The new file is never one that was there already, and it has the
-    // permissions of the old one from the start: text that only its owner
-    // may read is never in a file that others may read, not even for a
-    // moment. The umask can only take more permissions away.
-    await fs.writeFile(temporary, text, {
-      flag: "wx",
-      mode: mode ?? NEW_FILE_MODE,
-    });
-    if (mode !== undefined) {
-      await fs.chmod(temporary, mode);
-    }
+    await fill(handle, replacement);
+    await replacement.verify?.();
     await fs.rename(temporary, file);
   } catch (error) {
-    // A file that was there already under that name is someone else's.
-    if (!hasCode(error, ALREADY_THERE)) {
-      await failureOf(async () => {
-        await fs.rm(temporary);
-      });
-    }
+    await failureOf(async () => {
+      await fs.rm(temporary);
+    });
     throw error;
   }
 };
 
+/**
+ * Resolves a path without mistaking invalid bytes for a replacement character.
+ * @param file - The path to follow.
+ * @returns The real UTF-8 path.
+ */
+const realPathOf = async (file: string): Promise<string> =>
+  UTF8.decode(await fs.realpath(file, "buffer"));
+
 // What a symbolic link holds, or undefined for a path that leads to nothing.
 const linkIfPresent = async (file: string): Promise<string | undefined> => {
   try {
-    return await fs.readlink(file);
+    return UTF8.decode(await fs.readlink(file, "buffer"));
   } catch (error) {
     if (isNotFound(error)) {
       return undefined;
@@ -157,10 +213,15 @@ const linkTargetOf = async (file: string): Promise<string | undefined> => {
   if (target === undefined) {
     return undefined;
   }
+  // Basename discards a trailing separator. The kernel requires a folder
+  // there, so creating the bare name as a file would leave the link broken.
+  if (target.replaceAll("/", path.sep).endsWith(path.sep)) {
+    throw new Error("the symbolic link names a folder");
+  }
   const route = path.isAbsolute(target)
     ? target
-    : `${await fs.realpath(path.dirname(file))}${path.sep}${target}`;
-  const folder = await fs.realpath(path.dirname(route));
+    : `${await realPathOf(path.dirname(file))}${path.sep}${target}`;
+  const folder = await realPathOf(path.dirname(route));
   return path.join(folder, path.basename(route));
 };
 
@@ -171,27 +232,30 @@ const linkTargetOf = async (file: string): Promise<string | undefined> => {
  * written.
  *
  * A symbolic link keeps leading to its file, which is the one replaced, or
- * made when it is not there yet. A file with several names, from hard links,
- * is written where it is instead: a new file would take only one of the
- * names, and the others would keep the old text.
+ * made when it is not there yet. A hard link cannot be replaced atomically
+ * at every name, and truncating it in place risks losing all copies.
  * @param file - Path of the file.
  * @param text - Its new content.
+ * @param verify - Check for concurrent changes just before replacement.
  */
 const writeFileAtomically = async (
   file: string,
   text: string,
+  verify?: Verify,
 ): Promise<void> => {
   const stats = await statsIfPresent(file);
   if (stats === undefined) {
     const target = await linkTargetOf(file);
     await (target === undefined
-      ? replaceFile(file, text)
-      : writeFileAtomically(target, text));
-  } else if (stats.nlink > ONE_NAME) {
-    await fs.writeFile(file, text);
-  } else {
-    await replaceFile(await fs.realpath(file), text, stats.mode);
+      ? replaceFile(file, { original: undefined, text, verify })
+      : writeFileAtomically(target, text, verify));
+    return;
   }
+  requireFile(stats);
+  if (stats.nlink > ONE_NAME) {
+    throw new Error("remove the extra hard links before replacing this file");
+  }
+  await replaceFile(await realPathOf(file), { original: stats, text, verify });
 };
 
 /**

@@ -2,6 +2,7 @@ import { quoted } from "../shared/quoted.js";
 
 /**
  * What kind of problem keeps a lockfile from being read:
+ * - `conflict`: a damaged row or ambiguous merge could lose a wildcard.
  * - `content`: a line is not what a lockfile holds, as with the markers of a
  *   merge conflict. Writing the file again repairs it.
  * - `encoding`: the file is not UTF-8 text, or holds a NUL character, as a
@@ -10,7 +11,7 @@ import { quoted } from "../shared/quoted.js";
  * - `format`: a newer version of next-routes-lockfile wrote the file. What it
  *   recorded is unknown here, so it must not be written over.
  */
-type LockfileProblemKind = "content" | "encoding" | "format";
+type LockfileProblemKind = "conflict" | "content" | "encoding" | "format";
 
 /** Why a lockfile could not be read, and where. */
 interface LockfileProblem {

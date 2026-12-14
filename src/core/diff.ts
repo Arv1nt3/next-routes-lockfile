@@ -1,5 +1,6 @@
-import { ANY_PATHS, describeRendering } from "./lockfile.js";
-import type { Route } from "./lockfile.js";
+import { ANY_PATHS, isSameRoute } from "./route.js";
+import type { Route } from "./route.js";
+import { quoted } from "../shared/quoted.js";
 
 /** A route that renders differently in the build than the lockfile says. */
 interface RouteChange {
@@ -19,19 +20,34 @@ interface RouteDiff {
   readonly removed: readonly Route[];
 }
 
-const indexByName = (routes: readonly Route[]): ReadonlyMap<string, Route> =>
-  new Map(routes.map((route) => [route.route, route]));
+const indexByName = (routes: readonly Route[]): ReadonlyMap<string, Route> => {
+  const index = new Map<string, Route>();
+  for (const entry of routes) {
+    if (index.has(entry.route)) {
+      throw new RangeError(
+        `Route ${quoted(entry.route)} is listed more than once.`,
+      );
+    }
+    index.set(entry.route, entry);
+  }
+  return index;
+};
 
 // A lockfile line with `paths=*` leaves the number of paths open, because
 // content decides it and not code. The route of the build is read the same
 // way, so that such a line holds for any number of paths.
 const readAs = (locked: Route | undefined, built: Route): Route =>
   locked?.paths === ANY_PATHS && built.paths !== undefined
-    ? { ...built, paths: ANY_PATHS }
+    ? {
+        mode: built.mode,
+        paths: ANY_PATHS,
+        revalidate: built.revalidate,
+        route: built.route,
+      }
     : built;
 
 const rendersAlike = (was: Route, now: Route): boolean =>
-  describeRendering(was) === describeRendering(readAs(was, now));
+  isSameRoute(was, readAs(was, now));
 
 /**
  * Compares the routes of a lockfile with the routes of a build.
@@ -39,6 +55,7 @@ const rendersAlike = (was: Route, now: Route): boolean =>
  * @param built - The routes of the build.
  * @returns What was added, removed and changed. All three are empty when the
  *   build matches the lockfile.
+ * @throws {RangeError} If either input lists the same route twice.
  */
 const diffRoutes = (
   locked: readonly Route[],
@@ -69,7 +86,8 @@ const keepOpenPaths = (
   locked: readonly Route[],
   built: readonly Route[],
 ): readonly Route[] => {
-  const lockedByName = indexByName(locked);
+  // Both sides of a merge can carry the same wildcard.
+  const lockedByName = new Map(locked.map((entry) => [entry.route, entry]));
   return built.map((route) => readAs(lockedByName.get(route.route), route));
 };
 

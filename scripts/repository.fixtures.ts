@@ -1,3 +1,4 @@
+import { finished } from "node:stream/promises";
 import fs from "node:fs/promises";
 import { onTestFinished } from "vitest";
 import { once } from "node:events";
@@ -32,21 +33,41 @@ const makeFolder = async (): Promise<string> => {
   return folder;
 };
 
+const sent = async (write: () => Promise<void>): Promise<Error | undefined> => {
+  try {
+    await write();
+    return undefined;
+  } catch (error) {
+    return new Error("Could not write to Git.", { cause: error });
+  }
+};
+
 // Runs Git in a folder, with the given text as its input, and gives what it
 // printed. A command that fails stops the test with what Git said, so that no
 // test goes on from a repository that is not as it thinks.
 const git = async (
   root: string,
   command: readonly string[],
-  input = "",
+  input?: string,
 ): Promise<string> => {
-  const child = spawn("git", command, { cwd: root });
+  const child = spawn("git", command, { cwd: root, windowsHide: true });
+  const writing = sent(async () => {
+    await finished(child.stdin, { readable: false });
+  });
+  // Even an empty string schedules a write, which can fail after a
+  // command that does not read its input has already exited.
   child.stdin.end(input);
-  const printed = text(child.stdout);
-  const said = text(child.stderr);
-  const closed: readonly unknown[] = await once(child, "close");
+  const [closed, printed, said, error] = await Promise.all([
+    once(child, "close"),
+    text(child.stdout),
+    text(child.stderr),
+    writing,
+  ]);
   if (closed[0] !== 0) {
-    throw new Error(`git ${command.join(" ")} failed: ${await said}`);
+    throw new Error(`git ${command.join(" ")} failed: ${said}`);
+  }
+  if (error !== undefined) {
+    throw error;
   }
   return printed;
 };

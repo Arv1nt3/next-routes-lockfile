@@ -24,6 +24,7 @@ another encoding. Save it as UTF-8 text without NUL characters, then run this
 again.`;
 
 const UNREADABLE_DETAILS: Readonly<Record<LockfileProblemKind, string>> = {
+  conflict: `The file is unchanged. Fix unreadable rows and resolve any merge\nmarkers. Keep paths=* only on routes whose path count may change. Then\nrun the update command below.`,
   content: UNREADABLE_DETAIL,
   encoding: ENCODING_DETAIL,
   format: NEWER_FORMAT_DETAIL,
@@ -44,7 +45,10 @@ const unreadableReport = (
     "error",
     `Cannot read ${lockfileIn(subject)}:${String(problem.line)}: ${problem.reason}.`,
   ),
-  accept: problem.kind === "content" ? subject.accept : undefined,
+  accept:
+    problem.kind === "content" || problem.kind === "conflict"
+      ? subject.accept
+      : undefined,
   detail: UNREADABLE_DETAILS[problem.kind],
   findings: [
     {

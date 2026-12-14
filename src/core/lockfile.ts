@@ -5,9 +5,10 @@ import type {
 } from "./lockfile-header.js";
 import type { PathCount, Revalidate, Route, RouteMode } from "./route.js";
 import { checkHeader, findNewerFormat, withHeader } from "./lockfile-header.js";
+import { conflictProblem, findNul, linesOf } from "./lockfile-text.js";
 import { decodeRoute, encodeRoute, spellRoute } from "./route-encoding.js";
-import { findNul, linesOf } from "./lockfile-text.js";
 import { quoted } from "../shared/quoted.js";
+import { refusalOf } from "./lockfile-fields.js";
 
 type ParsedLockfile =
   | { readonly ok: false; readonly problem: LockfileProblem }
@@ -16,25 +17,19 @@ type ParsedLockfile =
 const HEADER_INDEX = 0;
 // Line numbers in problems are one-based, as editors show them.
 const FIRST_LINE = 1;
-// Routes start on the line below the header.
 const FIRST_ROUTE_INDEX = 1;
 const FIRST_ROUTE_LINE = FIRST_ROUTE_INDEX + FIRST_LINE;
 const COMMENT_PREFIX = "#";
 const NO_COMMENTS =
   "a lockfile keeps no comments, since update writes every line of it from the build";
-const PATH_COUNT_EXPECTED = `expected a number of paths up to ${String(Number.MAX_SAFE_INTEGER)}, or *`;
 const ESCAPE_EXPECTED =
   'expected every "%" in a route to start an escape, such as %20 for a space or %25 for "%" itself';
 const ROUTE_LINE_SHAPE =
   "<route> <mode> [revalidate=<seconds>[..<seconds>]] [paths=<count or *>]";
-// Seconds are a number as JavaScript writes it, such as `300`, `0.5` or
-// `1e+21`: Next.js takes any number for a revalidation time, not only a
-// whole one, and a build has to be able to read back what it recorded.
+// Seconds can include fractions and exponents, as JavaScript writes them.
 const ROUTE_LINE =
   /^(?<route>\/\S*) (?<mode>\S+)(?: revalidate=(?<min>\d+(?:\.\d+)?(?:e[+-]\d+)?)(?:\.\.(?<max>\d+(?:\.\d+)?(?:e[+-]\d+)?))?)?(?: paths=(?<paths>\d+|\*))?$/u;
-// Capture group positions in ROUTE_LINE. Groups are read by position because
-// a match always has every position, while the type of named groups does not
-// say so.
+// Positions are defined for all groups, even optional ones.
 const ROUTE_GROUP = 1;
 const MODE_GROUP = 2;
 const MIN_GROUP = 3;
@@ -63,11 +58,35 @@ const describeRendering = (route: Route): string => {
   return parts.join(" ");
 };
 
-const serializeRoute = (route: Route): string =>
-  `${encodeRoute(route.route)} ${describeRendering(route)}`;
+// A getter can return another value on a second read. Check the same
+// fields that supplied the text, including both ends of the interval.
+const captureRoute = (
+  entry: Route,
+): { readonly fields: Route; readonly line: string } => {
+  try {
+    const { mode, paths, revalidate, route } = entry;
+    const fields = {
+      mode,
+      paths,
+      revalidate:
+        revalidate === undefined
+          ? undefined
+          : { max: revalidate.max, min: revalidate.min },
+      route,
+    };
+    return {
+      fields,
+      line: `${encodeRoute(route)} ${describeRendering(fields)}`,
+    };
+  } catch (error: unknown) {
+    throw new RangeError(
+      "Cannot write a route with invalid fields in a lockfile.",
+      { cause: error },
+    );
+  }
+};
 
-// Reads one item as text; a missing item reads as "". That covers both an
-// optional capture group that took no part in a match and an empty file.
+// An optional group that did not match reads as empty text.
 const textAt = (items: readonly string[], index: number): string =>
   items[index] ?? "";
 
@@ -76,6 +95,15 @@ const toNumber = (digits: string): number | undefined =>
 
 const toPathCount = (text: string): PathCount | undefined =>
   text === ANY_PATHS ? ANY_PATHS : toNumber(text);
+
+// Require the shortest decimal spelling the writer uses. Number alone
+// silently turns some edits into an unchanged interval.
+const secondsOf = (digits: string): number | undefined => {
+  const seconds = toNumber(digits);
+  return seconds === undefined || String(seconds) === digits
+    ? seconds
+    : Number.NaN;
+};
 
 const toRevalidate = (
   min: number | undefined,
@@ -98,8 +126,8 @@ const toRoute = (captures: readonly string[]): Route | undefined => {
     mode,
     paths: toPathCount(textAt(captures, PATHS_GROUP)),
     revalidate: toRevalidate(
-      toNumber(textAt(captures, MIN_GROUP)),
-      toNumber(textAt(captures, MAX_GROUP)),
+      secondsOf(textAt(captures, MIN_GROUP)),
+      secondsOf(textAt(captures, MAX_GROUP)),
     ),
     route: textAt(captures, ROUTE_GROUP),
   };
@@ -122,29 +150,6 @@ type LineReading =
   | { readonly ok: true; readonly route: Route; readonly written: string };
 
 const rejected = (reason: string): LineReading => ({ ok: false, reason });
-
-// A count beyond the safe integers may read as another number, as
-// 9007199254740993 reads as 9007199254740992, and a large enough one is
-// written in exponent form, which no lockfile line can hold.
-const isExactCount = (paths: PathCount | undefined): boolean =>
-  typeof paths !== "number" || Number.isSafeInteger(paths);
-
-const REVALIDATE_EXPECTED =
-  "expected a finite number of seconds after revalidate=";
-
-// A time beyond the largest number reads as infinity. No build reports that,
-// and a report would show it as a time that no lockfile line can hold.
-const isFiniteTime = (revalidate: Revalidate | undefined): boolean =>
-  revalidate === undefined ||
-  (Number.isFinite(revalidate.min) && Number.isFinite(revalidate.max));
-
-// Why a line of the right shape still cannot stand in a lockfile.
-const refusalOf = (route: Route): string | undefined => {
-  if (!isExactCount(route.paths)) {
-    return PATH_COUNT_EXPECTED;
-  }
-  return isFiniteTime(route.revalidate) ? undefined : REVALIDATE_EXPECTED;
-};
 
 // A lockfile holds only what `update` writes, which writes it again from the
 // build: a note that a person adds would go without a word.
@@ -172,8 +177,7 @@ const routeOfLine = (line: string): Route | undefined => {
   return reading.ok ? reading.route : undefined;
 };
 
-// The route is named as the line spells it, so that a search finds it: the
-// same name may be spelled in more than one way, as `/abc` or `/%61bc`.
+// Use the original spelling, since `/abc` and `/%61bc` name the same route.
 const listedTwice = (written: string): string =>
   `route ${spellRoute(written)} is listed more than once`;
 
@@ -196,6 +200,26 @@ const parseRouteLines = (lines: readonly string[]): ParsedLockfile => {
   return { ok: true, routes: [...routes.values()] };
 };
 
+// A damaged interval can make a previously valid wildcard unreadable.
+// Inspect every choice before the first syntax error can hide one.
+const damagedChoice = (
+  lines: readonly string[],
+): LockfileProblem | undefined => {
+  for (const [index, line] of lines.entries()) {
+    if (/(?:^|\s)paths=\*(?=\s|$)/u.test(line)) {
+      const reading = readRouteLine(line);
+      if (!reading.ok) {
+        return {
+          kind: "conflict",
+          line: index + FIRST_LINE,
+          reason: `cannot recover paths=* from this line: ${reading.reason}`,
+        };
+      }
+    }
+  }
+  return undefined;
+};
+
 /**
  * Reads lockfile text. Accepts LF, CRLF and CR line endings, blanks at the end
  * of a line, and a UTF-8 byte order mark: what editors and Git may change in a
@@ -208,6 +232,8 @@ const parseLockfile = (text: string): ParsedLockfile => {
   const problem =
     findNul(text) ??
     findNewerFormat(lines) ??
+    conflictProblem(lines) ??
+    damagedChoice(lines) ??
     checkHeader(textAt(lines, HEADER_INDEX));
   return problem === undefined
     ? parseRouteLines(lines.slice(FIRST_ROUTE_INDEX))
@@ -216,36 +242,21 @@ const parseLockfile = (text: string): ParsedLockfile => {
 
 const OTHER_ROUTE =
   "it would read back as another route, as a field holds a value that the line cannot spell";
-const HALF_PAIR =
-  "the name holds half of a surrogate pair, which UTF-8 text cannot hold";
-
 const cannotWrite = (line: string, reason: string): RangeError =>
   new RangeError(
     `Cannot write the line ${quoted(line)} in a lockfile: ${reason}.`,
   );
 
-// Why a route whose line is of the right shape cannot be written all the
-// same. Code in JavaScript may pass a mode of `isr revalidate=15`, which reads
-// back as `isr` with a time. A string of JavaScript may also hold half of a
-// surrogate pair, which a file of UTF-8 text turns into U+FFFD.
-const flawOf = (route: Route, back: Route | undefined): string | undefined => {
-  if (!isSameRoute(route, back)) {
-    return OTHER_ROUTE;
-  }
-  return route.route.isWellFormed() ? undefined : HALF_PAIR;
-};
-
 // Throws for the first route that would not read back from the file as it
 // is. `back` holds the routes that the lines of the routes read back as.
 const checkReadBack = (
-  routes: readonly Route[],
+  routes: readonly ReturnType<typeof captureRoute>[],
   back: readonly Route[],
 ): void => {
   const backByName = new Map(back.map((route) => [route.route, route]));
-  for (const route of routes) {
-    const flaw = flawOf(route, backByName.get(route.route));
-    if (flaw !== undefined) {
-      throw cannotWrite(serializeRoute(route), flaw);
+  for (const { fields, line } of routes) {
+    if (!isSameRoute(fields, backByName.get(fields.route))) {
+      throw cannotWrite(line, OTHER_ROUTE);
     }
   }
 };
@@ -264,15 +275,14 @@ const checkReadBack = (
  * route given twice.
  */
 const serializeLockfile = (routes: readonly Route[]): string => {
-  const text = withHeader(
-    routes.map((route) => serializeRoute(route)).toSorted(),
-  );
+  const captured = Array.from(routes, captureRoute);
+  const text = withHeader(captured.map(({ line }) => line).toSorted());
   const read = parseLockfile(text);
   if (!read.ok) {
     const line = textAt(linesOf(text), read.problem.line - FIRST_LINE);
     throw cannotWrite(line, read.problem.reason);
   }
-  checkReadBack(routes, read.routes);
+  checkReadBack(captured, read.routes);
   return text;
 };
 

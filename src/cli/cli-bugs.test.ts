@@ -36,7 +36,7 @@ describe("run that meets an error it did not expect", () => {
     expect(app.errors()).toContain(
       `✗ next-routes-lockfile ran into an unexpected error.\n\nThis is a bug. Please report it at ${ISSUES_URL} with the details of the error below, after you take out what is private, such as paths and settings of your app. Report a problem that touches security at ${ADVISORY_URL} instead, where only the maintainers read it. The details of the error:\n\n    `,
     );
-    expect(app.errors()).toContain("EISDIR");
+    expect(app.errors()).toContain("it is not a file");
     expect(app.output()).toBe("");
   });
 

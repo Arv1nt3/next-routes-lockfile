@@ -5,6 +5,7 @@ import type { System } from "./system.js";
 import type { Target } from "./target.js";
 import { failureReport } from "../report/report.js";
 import { planBuild } from "../build/plan-build.js";
+import { readLockfile } from "./lockfile-access.js";
 import { recordBuild } from "../build/record-build.js";
 import { rerunOf } from "./accept-command.js";
 
@@ -21,28 +22,33 @@ const examine = async (
   target: Target,
   system: System,
 ): Promise<Report> => {
-  const { projectDir } = target;
   const plan = await planBuild({
     command: request.build,
     cwd: system.cwd,
     platform: system.platform,
-    projectDir,
+    projectDir: target.projectDir,
     rerun: rerunOf(request, system),
   });
   if (!plan.ok) {
     return failureReport(target.subject, plan.failure);
   }
+  // A build script can create or edit the lockfile, even make it match the
+  // new routes. Neither check nor update should accept that as its input.
+  const baseline = await readLockfile(target);
+  if (!baseline.ok) {
+    return failureReport(target.subject, baseline.failure);
+  }
   const recording = await recordBuild(plan.value, {
     build: system.build,
     environment: system.environment,
-    projectDir,
+    projectDir: target.projectDir,
   });
   if (!recording.ok) {
     return failureReport(target.subject, recording.failure);
   }
   return request.command === "check"
-    ? check(target, recording.value)
-    : update(target, recording.value);
+    ? check(target, recording.value, baseline)
+    : update(target, recording.value, baseline);
 };
 
 export { examine };

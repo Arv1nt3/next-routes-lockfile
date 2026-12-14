@@ -6,13 +6,48 @@ import {
   sizeIfPresent,
   toPosix,
 } from "./files.js";
+import type { FileHandle } from "node:fs/promises";
 import fs from "node:fs/promises";
 import { makeTempDir } from "./temp-dir.fixtures.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 5000 });
 
+// Node.js gives a handle this descriptor after closing it.
+const CLOSED = -1;
+const DENIED = new Error("read failed");
+
+const unreadable = async (file: string): Promise<FileHandle> => {
+  const handle = await fs.open(file, "wx");
+  vi.spyOn(handle, "readFile").mockRejectedValueOnce(DENIED);
+  return handle;
+};
+
 describe(readTextIfPresent, () => {
+  it("releases the opened handle even when a read fails", async () => {
+    expect.hasAssertions();
+
+    const file = path.join(await makeTempDir(), "note.txt");
+    const handle = await unreadable(file);
+    const open = vi.spyOn(fs, "open").mockResolvedValueOnce(handle);
+    try {
+      await expect(readTextIfPresent(file)).rejects.toBe(DENIED);
+      expect(open).toHaveBeenCalledWith(file, fs.constants.O_NONBLOCK);
+      expect(handle.fd).toBe(CLOSED);
+    } finally {
+      open.mockRestore();
+      await handle.close();
+    }
+  });
+
+  it("propagates read failures other than absence", async () => {
+    expect.hasAssertions();
+
+    await expect(readTextIfPresent("note\0.txt")).rejects.toMatchObject({
+      code: "ERR_INVALID_ARG_VALUE",
+    });
+  });
+
   it("reads the text of a file", async () => {
     expect.hasAssertions();
 
@@ -33,10 +68,9 @@ describe(readTextIfPresent, () => {
   it("fails for a file that is there and cannot be read", async () => {
     expect.hasAssertions();
 
-    // A folder stands in for it: reading one fails on every system.
     const folder = await makeTempDir();
 
-    await expect(readTextIfPresent(folder)).rejects.toThrow("EISDIR");
+    await expect(readTextIfPresent(folder)).rejects.toThrow("it is not a file");
   });
 });
 
