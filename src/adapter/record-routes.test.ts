@@ -91,7 +91,37 @@ describe(recordRoutes, () => {
 const INVALID_NAME = 254;
 const ANOTHER_NAME = 255;
 
+const pathIn = (format: string, name: string): string | Buffer<ArrayBuffer> =>
+  format === "text" ? name : Buffer.from(name);
+
 describe("physical app names", () => {
+  it.each([
+    ["text", "text"],
+    ["text", "bytes"],
+    ["bytes", "text"],
+  ] as const)(
+    "records the requested app when realpath returns %s followed by %s",
+    async (first, second) => {
+      expect.hasAssertions();
+
+      const run = await start();
+      const { projectDir, snapshotFile } = run;
+      const lookup = vi
+        .spyOn(fs, "realpath")
+        .mockResolvedValueOnce(pathIn(first, projectDir))
+        .mockResolvedValueOnce(pathIn(second, projectDir));
+      try {
+        await recordRoutes(forBuild(projectDir, "one"), run);
+
+        await expect(fs.readFile(snapshotFile, "utf8")).resolves.toBe(
+          expected(projectDir, "one"),
+        );
+      } finally {
+        lookup.mockRestore();
+      }
+    },
+  );
+
   it("compares the original bytes even for names that would decode identically", async () => {
     expect.hasAssertions();
 
@@ -113,5 +143,30 @@ describe("physical app names", () => {
     await expect(
       fs.access(otherBuildsFileOf(run.snapshotFile)),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("ambiguous app names", () => {
+  it("reports a failure when the requested app's name could have lost bytes", async () => {
+    expect.hasAssertions();
+
+    const run = await start();
+    const ambiguous = path.join(run.projectDir, "bad\uFFFDname");
+    const lookup = vi
+      .spyOn(fs, "realpath")
+      .mockResolvedValueOnce(Buffer.from(ambiguous))
+      .mockResolvedValueOnce(ambiguous);
+    try {
+      await recordRoutes(forBuild(run.projectDir, "one"), run);
+
+      await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toContain(
+        "ambiguous text",
+      );
+      await expect(
+        fs.access(otherBuildsFileOf(run.snapshotFile)),
+      ).rejects.toThrow("ENOENT");
+    } finally {
+      lookup.mockRestore();
+    }
   });
 });

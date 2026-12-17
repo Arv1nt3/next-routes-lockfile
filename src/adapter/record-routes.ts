@@ -5,6 +5,7 @@ import { failureOf } from "../shared/errors.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
 import { partialBuildOf } from "./build-scope.js";
+import { pathBytes } from "../shared/physical-path.js";
 import { publish } from "../shared/build-identity.js";
 import { readBuild } from "./read-build.js";
 import { serializeLockfile } from "../core/lockfile.js";
@@ -32,8 +33,8 @@ const isSameDirectory = async (
   other: string,
 ): Promise<boolean> => {
   const [first, second] = await Promise.all([
-    fs.realpath(one, "buffer"),
-    fs.realpath(other, "buffer"),
+    pathBytes(one, "realpath"),
+    pathBytes(other, "realpath"),
   ]);
   return first.equals(second);
 };

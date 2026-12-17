@@ -44,7 +44,7 @@ npx next-routes-lockfile check --dir apps/web -- "cd apps/web && npm run build"
 
 On Windows the CLI uses `cmd.exe`, including for batch files. It refuses line breaks. Batch files can parse arguments again and expand variables. Put complex quoting or shell operations in a script and pass its name. Use PowerShell 7 for suggested Windows commands. The same quoting can change meaning in Windows PowerShell 5.1, Git Bash or a command prompt.
 
-On POSIX, Node.js can replace invalid UTF-8 bytes in arguments with U+FFFD. The CLI refuses arguments containing that character, including a literal U+FFFD. For a directory with that literal character, `cd` into the app and run `npx next-routes-lockfile check`. The CLI can check the original bytes of the working directory.
+On POSIX, Node.js can replace invalid UTF-8 bytes in arguments with U+FFFD. The CLI refuses arguments containing that character, including a literal U+FFFD. For a directory with that literal character, `cd` into the app and run `npx next-routes-lockfile check`. This requires a filesystem that can return the original bytes of the working directory. When the filesystem returns only text, as Yarn Plug'n'Play can, use UTF-8 names without U+FFFD and the physical path to the app.
 
 ## Build evidence
 

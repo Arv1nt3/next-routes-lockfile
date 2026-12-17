@@ -4,6 +4,7 @@ import { failureOf } from "./errors.js";
 import fs from "node:fs/promises";
 import { isRecord } from "./guards.js";
 import path from "node:path";
+import { pathBytes } from "./physical-path.js";
 import { randomUUID } from "node:crypto";
 
 const NOT_FOUND = "ENOENT";
@@ -188,12 +189,12 @@ const replaceFile = async (
  * @returns The real UTF-8 path.
  */
 const realPathOf = async (file: string): Promise<string> =>
-  UTF8.decode(await fs.realpath(file, "buffer"));
+  UTF8.decode(await pathBytes(file, "realpath"));
 
 // What a symbolic link holds, or undefined for a path that leads to nothing.
 const linkIfPresent = async (file: string): Promise<string | undefined> => {
   try {
-    return UTF8.decode(await fs.readlink(file, "buffer"));
+    return UTF8.decode(await pathBytes(file, "readlink"));
   } catch (error) {
     if (isNotFound(error)) {
       return undefined;

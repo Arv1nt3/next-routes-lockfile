@@ -97,6 +97,8 @@ Without Cache Components, a route whose `generateStaticParams` returns an empty 
 
 `update` prepares a sibling file, preserves permission bits where supported, renames it over the destination and checks the result. It follows file symlinks whose targets have valid UTF-8 names. It refuses to overwrite a file with multiple hard links or to change its owner or group. ACLs, extended attributes and other metadata may change.
 
+Some filesystems, including Yarn Plug'n'Play, can return paths only as text. In that case the CLI rejects ambiguous names such as those containing U+FFFD and checks that a resolved path identifies the original file. A missing symlink target can be created only when the link names a file in its own directory without traversing other directories. For a target elsewhere, verify the link and create the intended file before running `npx next-routes-lockfile update`.
+
 The CLI checks for content changes during the build and before replacement. It cannot detect a symlink redirected to a file with identical bytes. These checks do not lock the directory. Avoid concurrent writers and run in a trusted filesystem. A change after the last check can still race a rename.
 
 Store the app and its lockfile in a directory you trust. If an update fails after replacement, inspect `git diff -- next-routes.lock` and verify the file's permissions before retrying.
