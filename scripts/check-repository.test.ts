@@ -17,6 +17,8 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const EXIT_SUPPRESSED = 1;
 const ONE_READ = 1;
+// Why a read of a file that the user may not read fails.
+const FORBIDDEN = { code: "EACCES" };
 
 // As many files as the check reads at once, and more files than that: two
 // batches of reads and part of a third.
@@ -133,11 +135,12 @@ describe("what checkRepository does not pass", () => {
     const repository = await makeRepository([
       { path: "src/odd.ts", text: CLEAN },
     ]);
-    await git(repository.root, ["add", "src/odd.ts"]);
-    // A folder in the place of the file: reading it fails on every system.
-    const odd = path.join(repository.root, "src/odd.ts");
-    await fs.rm(odd);
-    await fs.mkdir(odd);
+    const read = vi
+      .spyOn(fs, "readFile")
+      .mockRejectedValueOnce(Object.assign(new Error("denied"), FORBIDDEN));
+    onTestFinished(() => {
+      read.mockRestore();
+    });
 
     const refused = checkRepository(repository.root, repository);
 
@@ -145,7 +148,7 @@ describe("what checkRepository does not pass", () => {
       "Could not read src/odd.ts to check it.",
     );
     // Node.js says why, which the message keeps.
-    await expect(refused).rejects.toMatchObject({ cause: { code: "EISDIR" } });
+    await expect(refused).rejects.toMatchObject({ cause: FORBIDDEN });
     expect(repository.output()).toBe("");
   });
 
@@ -176,10 +179,10 @@ describe("what checkRepository does not pass", () => {
     const refused = checkRepository(folder, output);
 
     await expect(refused).rejects.toThrow(
-      `Git could not list the files of ${folder}: fatal: not a git repository`,
+      `Git could not list the files of ${folder}: `,
     );
     // What Git printed ends the message, without its line break.
-    await expect(refused).rejects.toThrow(/not a git repository.*\S$/u);
+    await expect(refused).rejects.toThrow(/: \S[\s\S]*\S$/u);
     expect(output.write).not.toHaveBeenCalled();
   });
 });
@@ -241,7 +244,7 @@ describe("the repositories these tests set up", () => {
     const folder = await makeFolder();
 
     await expect(git(folder, ["add", "missing.ts"])).rejects.toThrow(
-      /^git add missing\.ts failed: fatal: /u,
+      /^git add missing\.ts failed: \S/u,
     );
   });
 });

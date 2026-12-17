@@ -43,9 +43,9 @@
   ],
   "scripts": {
     "audit": "npm audit",
-    "build": "npm run clean && tsc --project tsconfig.build.json",
+    "build": "node --input-type=module --eval \"import { assemble } from './scripts/assemble.ts'; import { clean } from './scripts/clean.ts'; await clean(process.cwd()); await assemble(process.cwd())\"",
     "check": "npm run audit && npm run format:check && npm run typecheck && npm run lint && npm run knip && npm run suppressions && npm run test:unit && npm run test:mutation && npm run build && npm run package:check && npm run test:integration",
-    "clean": "node --eval \"fs.rmSync('dist', { force: true, recursive: true })\"",
+    "clean": "node --input-type=module --eval \"import { clean } from './scripts/clean.ts'; await clean(process.cwd())\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knip": "knip",
@@ -69,6 +69,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
+    "@babel/parser": "8.0.10",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",

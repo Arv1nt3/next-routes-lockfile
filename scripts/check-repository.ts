@@ -1,10 +1,10 @@
+import { buffer, text } from "node:stream/consumers";
 import { describeScan, findSuppressions } from "./suppressions.ts";
 import type { Suppression } from "./suppressions.ts";
 import fs from "node:fs/promises";
 import { once } from "node:events";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { text } from "node:stream/consumers";
 
 /** Where the result of the check is printed. */
 interface Output {
@@ -21,21 +21,34 @@ const listFiles = async (root: string): Promise<string[]> => {
   const child = spawn(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { cwd: root },
+    { cwd: root, windowsHide: true },
   );
-  const listing = text(child.stdout);
-  const complaint = text(child.stderr);
-  const closed: readonly unknown[] = await once(child, "close");
+  const [closed, listing, reason] = await Promise.all([
+    once(child, "close"),
+    buffer(child.stdout),
+    text(child.stderr),
+  ]);
   // Without this, a folder Git cannot list would pass as a clean repository.
   if (closed[0] !== 0) {
-    const reason = await complaint;
     throw new Error(
       `Git could not list the files of ${root}: ${reason.trim()}`,
     );
   }
-  const files = await listing;
-  // A file in a merge conflict is listed once per version.
-  return [...new Set(files.split("\0").filter((file) => file !== ""))];
+  // Git gives raw names separated by NUL. U+FEFF at the start belongs to
+  // the first path, and replacing invalid bytes could select a different file.
+  try {
+    const files = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(listing);
+    // A file in a merge conflict is listed once per version.
+    return [...new Set(files.split("\0").filter((file) => file !== ""))];
+  } catch (error) {
+    throw new Error(
+      "Git listed a path that is not valid UTF-8. The check cannot identify every file safely. Correct the name in the working tree or index and run `npm run suppressions` again.",
+      { cause: error },
+    );
+  }
 };
 
 // The code Node.js gives an error about a path that leads to nothing.
@@ -44,12 +57,18 @@ const NOT_FOUND = "ENOENT";
 const isGone = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === NOT_FOUND;
 
-// Git stores a symbolic link as the path it leads to, which no tool reads for
-// comments, and lists the files at the other end on their own when it tracks
-// them. Reading through the link would fail on a link to a folder.
-const isLink = async (file: string): Promise<boolean> => {
-  const stats = await fs.lstat(file);
-  return stats.isSymbolicLink();
+// Whether a path that Git lists is a file to read. A symbolic link is not:
+// Git stores one as the path it leads to, which no tool reads for comments,
+// and lists the files at the other end on their own when it tracks them.
+// Anything else that is no file, such as a folder, a named pipe or a device in
+// the place of a file, is refused before it is opened: a read of a pipe waits
+// until something writes to it.
+const isFileToRead = async (target: string): Promise<boolean> => {
+  const stats = await fs.lstat(target);
+  if (!stats.isFile() && !stats.isSymbolicLink()) {
+    throw new Error("It is not a file.");
+  }
+  return stats.isFile();
 };
 
 // Git still lists a file that was deleted and not staged yet. It has nothing
@@ -62,7 +81,7 @@ const scanFile = async (
 ): Promise<readonly Suppression[] | undefined> => {
   const target = path.join(root, file);
   try {
-    if (await isLink(target)) {
+    if (!(await isFileToRead(target))) {
       return undefined;
     }
     const content = await fs.readFile(target, "utf8");
@@ -80,6 +99,24 @@ const scanFile = async (
 // limit and still keeps the disk busy.
 const READS_AT_ONCE = 32;
 
+type ScanResult = readonly Suppression[] | undefined;
+type NextFile = () => readonly [number, string] | undefined;
+type Store = (place: number, result: ScanResult) => void;
+
+const readFiles = async (
+  root: string,
+  nextFile: NextFile,
+  store: Store,
+): Promise<void> => {
+  const entry = nextFile();
+  if (entry === undefined) {
+    return;
+  }
+  const [place, file] = entry;
+  store(place, await scanFile(root, file));
+  await readFiles(root, nextFile, store);
+};
+
 // Scans every file with READS_AT_ONCE readers, each of which takes the next
 // file of the list when it is done with one. What a file holds is kept at
 // the place of the file in the list.
@@ -90,18 +127,15 @@ const scanAll = async (
   const found: (readonly Suppression[] | undefined)[] = [];
   // One list of what is left, which every reader takes from.
   const left = files.entries();
-  const read = async (): Promise<void> => {
-    const next = left.next();
-    if (next.done === true) {
-      return;
-    }
-    const [place, file] = next.value;
-    found[place] = await scanFile(root, file);
-    await read();
-  };
   await Promise.all(
     Array.from({ length: READS_AT_ONCE }, async () => {
-      await read();
+      await readFiles(
+        root,
+        () => left.next().value,
+        (place, result) => {
+          found[place] = result;
+        },
+      );
     }),
   );
   return found;

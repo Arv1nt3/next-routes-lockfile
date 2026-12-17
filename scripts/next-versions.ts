@@ -21,6 +21,21 @@ const EXIT_INCOMPLETE = 1;
 const EXIT_USAGE = 2;
 
 const NEXT = 1;
+const PUBLISHED =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/u;
+// A numeric component that loses precision could select a different release.
+const validVersion = (version: string): boolean => {
+  const stable = version.replace(/-.*$/u, "");
+  const prerelease = version.slice(stable.length + NEXT);
+  return (
+    PUBLISHED.test(version) &&
+    stable.split(".").every((part) => Number.isSafeInteger(Number(part))) &&
+    !/(?:^|\.)0\d+(?:\.|$)/u.test(prerelease)
+  );
+};
+const consistent = (published: readonly string[]): boolean =>
+  new Set(published).size === published.length &&
+  published.every((version) => validVersion(version));
 
 // GitHub runs at most 256 jobs of one matrix, and the canary takes one.
 const MATRIX_LIMIT = 256;
@@ -116,6 +131,30 @@ const batched = (versions: readonly string[], room: number): string[] => {
 const isMode = (text: string): text is Mode =>
   text === "all" || text === "some";
 
+const printPublished = (
+  mode: Mode,
+  published: readonly string[],
+  { errors, output }: { readonly output: Output; readonly errors: Output },
+): number => {
+  if (!consistent(published)) {
+    errors.write(
+      "The Next.js registry list contains duplicate or malformed versions. Inspect npm view next versions --json and retry the job.\n",
+    );
+    return EXIT_INCOMPLETE;
+  }
+  const versions = selectNextVersions(published, mode);
+  if (versions[0] !== OLDEST_NEXT_VERSION) {
+    errors.write(
+      `The versions of Next.js given do not include ${OLDEST_NEXT_VERSION}, so the list from npm is not complete, and a matrix built from it would leave versions out. Run the job again.\n`,
+    );
+    return EXIT_INCOMPLETE;
+  }
+  output.write(
+    `${JSON.stringify([...batched(versions, ROOM_FOR_RELEASES), CANARY])}\n`,
+  );
+  return EXIT_DONE;
+};
+
 /**
  * Prints the versions for the matrix of the job that builds the fixtures
  * with other versions of Next.js: the releases the mode picks, shared out
@@ -137,17 +176,7 @@ const printNextMatrix = (
     );
     return EXIT_USAGE;
   }
-  const versions = selectNextVersions(published, mode);
-  if (versions[0] !== OLDEST_NEXT_VERSION) {
-    errors.write(
-      `The versions of Next.js given do not include ${OLDEST_NEXT_VERSION}, so the list from npm is not complete, and a matrix built from it would leave versions out. Run the job again.\n`,
-    );
-    return EXIT_INCOMPLETE;
-  }
-  output.write(
-    `${JSON.stringify([...batched(versions, ROOM_FOR_RELEASES), CANARY])}\n`,
-  );
-  return EXIT_DONE;
+  return printPublished(mode, published, { errors, output });
 };
 
 export { OLDEST_NEXT_VERSION, batched, printNextMatrix, selectNextVersions };

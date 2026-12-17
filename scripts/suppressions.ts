@@ -1,3 +1,6 @@
+import { sourceOf, yamlSource } from "./source-text.ts";
+import { testControls } from "./test-structure.ts";
+
 /** A place where a check is switched off, or a test is kept from running. */
 interface Suppression {
   readonly file: string;
@@ -86,7 +89,7 @@ const LINE_COMMENT = String.raw`(?<![:/])(?<!${QUOTE})(?<!${ADDRESS})\/\/[^${LIN
 const BLOCK_COMMENT = String.raw`(?<!${ADDRESS})\/\*(?:(?!\*\/)[\s\S])*`;
 const HTML_COMMENT = String.raw`<!--(?:(?!-->)[\s\S])*`;
 // YAML ends a line only at a line feed or a carriage return.
-const HASH_COMMENT = String.raw`#[^\n\r]*`;
+const HASH_COMMENT = String.raw`(?<!\S)#[^\n\r]*`;
 
 const inComment = (...comments: readonly string[]): string =>
   String.raw`(?<=${comments.join("|")})`;
@@ -145,6 +148,15 @@ const CODE_FILE = /\.[cm]?[jt]sx?$/u;
 // The files in which a comment starts with a hash, and that Prettier reads.
 const YAML_FILE = /\.ya?ml$/u;
 
+const TEST_PATTERNS = [
+  switchedTest,
+  computedTest,
+  optionOfTest,
+  quotedOptionOfTest,
+  skippingCall,
+  aliasedTest,
+];
+
 const SCOPES: readonly Scope[] = [
   // The tools read these comments in any file they are given. Markdown takes
   // comments of HTML, and comments of code in its blocks of code.
@@ -160,14 +172,7 @@ const SCOPES: readonly Scope[] = [
   // a query or a word in a sentence.
   {
     holds: (file) => TEST_FILE.test(file),
-    patterns: [
-      switchedTest,
-      computedTest,
-      optionOfTest,
-      quotedOptionOfTest,
-      skippingCall,
-      aliasedTest,
-    ],
+    patterns: TEST_PATTERNS,
   },
   { holds: (file) => CODE_FILE.test(file), patterns: [unusedExportTag] },
 ];
@@ -190,6 +195,47 @@ const WHITE_SPACE = /\s+/gu;
 const lineAt = (text: string, index: number): number =>
   text.slice(0, index).split(LINE_BREAK).length;
 
+const commentsOnly = new RegExp(
+  [directives, `@(?:${UNUSED_EXPORT_TAGS})\\b`].join("|"),
+  "gu",
+);
+const choice = (pattern: string): ((name: string) => boolean) => {
+  const words = new Set(pattern.split("|"));
+  return (name) => words.has(name);
+};
+const switches = {
+  alias: choice(TEST_ALIASES),
+  modifier: choice(TEST_SWITCHES),
+  option: choice(OPTION_SWITCHES),
+  test: TEST_FUNCTIONS.split("|"),
+};
+
+const inComments = (
+  text: string,
+  comments: readonly { readonly start: number; readonly end: number }[],
+): Match[] => {
+  const found: Match[] = [];
+  for (const { start, end } of comments) {
+    for (const match of text.slice(start, end).matchAll(commentsOnly)) {
+      found.push({ 0: match[0], index: start + match.index });
+    }
+  }
+  return found;
+};
+
+const matches = (file: string, text: string): Match[] => {
+  const source = CODE_FILE.test(file) ? sourceOf(file, text) : undefined;
+  if (source === undefined) {
+    const input = YAML_FILE.test(file) ? yamlSource(text) : text;
+    return [...input.matchAll(forbiddenIn(file))];
+  }
+  const found = inComments(text, source.comments);
+  if (TEST_FILE.test(file)) {
+    found.push(...testControls(text, source.nodes, switches));
+  }
+  return found.toSorted((left, right) => left.index - right.index);
+};
+
 /**
  * Finds the suppressions in one file. The whole text is searched at once, so
  * that a comment broken over two lines is found too.
@@ -199,7 +245,7 @@ const lineAt = (text: string, index: number): number =>
  * @returns What was found, from the top of the file down.
  */
 const findSuppressions = (file: string, text: string): Suppression[] =>
-  Array.from(text.matchAll(forbiddenIn(file)), (found: Match) => ({
+  matches(file, text).map((found) => ({
     file,
     line: lineAt(text, found.index),
     marker: found[0].replaceAll(WHITE_SPACE, " "),
