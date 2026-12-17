@@ -164,6 +164,37 @@ describe("writeFileAtomically through a real symbolic link that leads nowhere ye
 });
 
 describe("writeFileAtomically through a real symbolic link it cannot follow", () => {
+  it.each(["target/", "target///", "sub/../target/"])(
+    "keeps a dangling link to the folder %s without creating a regular file",
+    async (name) => {
+      expect.hasAssertions();
+
+      const { folder, link } = await linkIn(name);
+      await fs.mkdir(path.join(folder, "sub"));
+
+      await expect(writeFileAtomically(link, "new\n")).rejects.toThrow(
+        "the symbolic link names a folder",
+      );
+      await expect(fs.readlink(link)).resolves.toBe(name);
+      await expect(namesIn(folder)).resolves.toStrictEqual([LOCKFILE, "sub"]);
+    },
+  );
+
+  it("refuses a chain ending in an absolute directory target", async () => {
+    expect.hasAssertions();
+
+    const { folder, link } = await linkIn("middle");
+    const middle = path.join(folder, "middle");
+    const target = `${path.join(folder, "target")}/`;
+    await fs.symlink(target, middle);
+
+    await expect(writeFileAtomically(link, "new\n")).rejects.toThrow(
+      "the symbolic link names a folder",
+    );
+    await expect(fs.readlink(middle)).resolves.toBe(target);
+    await expect(namesIn(folder)).resolves.toStrictEqual(["middle", LOCKFILE]);
+  });
+
   it("refuses a link into a folder that does not exist, and keeps the link", async () => {
     expect.hasAssertions();
 

@@ -1,12 +1,14 @@
 import {
   REPOSITORY,
-  breaksStandaloneBuilds,
   expectOutcome,
   expectRun,
   nextVersion,
   runCli,
 } from "./harness.ts";
+import { appsIn, foldersWithLockfiles } from "./discovery.ts";
 import { describe, expect, it, vi } from "vitest";
+import type { Run } from "./harness.ts";
+import { expectStandalone } from "./standalone.ts";
 import { listFiles } from "../scripts/check-repository.ts";
 import path from "node:path";
 
@@ -19,15 +21,8 @@ interface Case {
   readonly standalone?: true;
 }
 
-/** How a run of `check` ends, and what it prints on stdout. */
-interface Outcome {
-  readonly code: number;
-  readonly stdout: string;
-}
-
 const LOCKFILE = "next-routes.lock";
 const EXIT_DIFFERENT = 1;
-const EXIT_UNSURE = 2;
 
 // Every fixture whose lockfile matches its build. Other files of these tests
 // build some of them again in other ways, such as with each form of
@@ -49,53 +44,24 @@ const MATCHING: readonly Case[] = [
 const OUT_OF_DATE = "drift";
 const DRIFT_HEADLINE = `✗ fixtures/${OUT_OF_DATE}/${LOCKFILE} does not match this build: 5 routes differ.\n`;
 
-// On the releases of Next.js that stop a standalone build with an adapter,
-// the command names that failure on stderr and prints no report.
-const FAILED_IN_NEXT: Outcome = { code: EXIT_UNSURE, stdout: "" };
-
-const expectedOf = (checked: Case, version: string): Outcome =>
-  checked.standalone === true && breaksStandaloneBuilds(version)
-    ? FAILED_IN_NEXT
-    : {
-        code: 0,
-        stdout: `✓ fixtures/${checked.fixture}/${LOCKFILE} matches this build (${String(checked.routes)} routes).\n`,
-      };
-
 // A static export reports no routes that a lockfile can hold, so this one
 // fixture app has none.
 const STATIC_EXPORT = "static-export";
 
-// A file that makes the folders above it a Next.js app: its config, in any
-// form that Next.js reads (`.js`, `.mjs`, `.ts`, `.mts`), or a file under
-// `app` or `pages`, also below `src`. The app is the first such folder on the
-// path. A folder with neither, such as the TypeScript project of the
-// fixtures, is no app.
-const APP_FILE =
-  /^(?<app>.+?)\/(?:next\.config\.m?[jt]s|(?:src\/)?(?:app|pages)\/.+)$/u;
+// Listing with Git leaves out the files that the builds write.
+const FIXTURES = path.join(REPOSITORY, "fixtures");
 
-// The files under `fixtures` that Git tracks or would track when added, as
-// paths from there. What a build writes, which Git ignores, is left out.
-const fixtureFiles = async (): Promise<string[]> => {
-  const files = await listFiles(path.join(REPOSITORY, "fixtures"));
-  return files;
+const expectMatching = (run: Run, version: string, checked: Case): void => {
+  const dir = `fixtures/${checked.fixture}`;
+  if (checked.standalone === true) {
+    expectStandalone(run, version, dir);
+    return;
+  }
+  expectOutcome(run, {
+    code: 0,
+    stdout: `✓ ${dir}/${LOCKFILE} matches this build (${String(checked.routes)} routes).\n`,
+  });
 };
-
-// Every folder that holds a lockfile, but not a folder of an app that is
-// named like one.
-const foldersWithLockfiles = (files: readonly string[]): string[] =>
-  files
-    .filter((file) => path.posix.basename(file) === LOCKFILE)
-    .map((file) => path.posix.dirname(file))
-    .toSorted();
-
-const appOf = (file: string): string[] => {
-  const app = APP_FILE.exec(file)?.groups?.["app"];
-  return app === undefined ? [] : [app];
-};
-
-// Every fixture app, found by its own files, whether it has a lockfile or not.
-const appsIn = (files: readonly string[]): string[] =>
-  [...new Set(files.flatMap((file) => appOf(file)))].toSorted();
 
 describe("check against the committed lockfile of a fixture", () => {
   it.each<Case>(MATCHING)("passes for $fixture", async (checked) => {
@@ -108,7 +74,7 @@ describe("check against the committed lockfile of a fixture", () => {
 
     // When the routes differ, the report says how. When the build fails,
     // what it printed on stderr says why.
-    expectOutcome(run, expectedOf(checked, version));
+    expectMatching(run, version, checked);
 
     // What the build prints goes to stderr, where a person still sees it.
     expect(run.stderr).toContain("▲ Next.js");
@@ -158,7 +124,7 @@ describe("the fixture apps", () => {
   it("each have a lockfile, but the static export", async () => {
     expect.hasAssertions();
 
-    const files = await fixtureFiles();
+    const files = await listFiles(FIXTURES);
     const apps = appsIn(files);
 
     expect(apps).toContain(STATIC_EXPORT);
@@ -174,7 +140,7 @@ describe("the fixture apps", () => {
       ...MATCHING.map((matching) => matching.fixture),
       OUT_OF_DATE,
     ];
-    const files = await fixtureFiles();
+    const files = await listFiles(FIXTURES);
 
     expect(foldersWithLockfiles(files)).toStrictEqual(checked.toSorted());
   });

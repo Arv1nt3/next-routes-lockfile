@@ -27,7 +27,8 @@ const laterPlugin = (config) => ({
 
 // The forms of a next.config that sets an adapter, each wrapped: an object,
 // with the adapter at the top or under `experimental`, an instance of a class
-// that a later plugin reads, a function, an async function and a promise. The integration tests name one in FIXTURE_CONFIG;
+// that a later plugin reads, a function, an async function and a promise.
+// The integration tests choose one through FIXTURE_CONFIG.
 // `unwrapped` is the plain config, to show what a run reports without the
 // wrapper.
 const forms = {
@@ -39,6 +40,12 @@ const forms = {
   object: () => withRoutesLockfile(nextConfig),
   promise: () => withRoutesLockfile(Promise.resolve(nextConfig)),
   unwrapped: () => nextConfig,
+  // A preset the app creates but does not export must have no effect.
+  unused: () => {
+    const selected = withRoutesLockfile(nextConfig);
+    withRoutesLockfile({ adapterPath: "./unused.mjs" });
+    return selected;
+  },
 };
 
 export default forms[process.env.FIXTURE_CONFIG ?? "object"]();

@@ -1,5 +1,13 @@
+import {
+  REPOSITORY,
+  expectOutcome,
+  fixtureDir,
+  runCli,
+  runNode,
+} from "./harness.ts";
 import { describe, expect, it, vi } from "vitest";
-import { expectOutcome, fixtureDir, runCli } from "./harness.ts";
+import type { App } from "./fixture.ts";
+import { copyFixture } from "./fixture.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -11,9 +19,14 @@ const ADAPTER = path.join(fixtureDir("existing-adapter"), "adapter.mjs");
 // The fixture adapter writes this file when its `onBuildComplete` runs, with
 // the config value that its `modifyConfig` sets.
 const readAdapterReport = async (distDir: string): Promise<unknown> => {
+  // A second completion would append a second JSON object, which fails
+  // to parse as a single report even if the two were identical.
   const report: unknown = JSON.parse(
     await fs.readFile(path.join(distDir, "fixture-adapter.json"), "utf8"),
   );
+
+  expect(report).toHaveProperty("pages", expect.arrayContaining(["/visitor"]));
+
   return report;
 };
 
@@ -40,11 +53,11 @@ describe("an app whose next.config wraps its adapter", () => {
     async ({ config }) => {
       expect.hasAssertions();
 
-      const distDir = path.join(fixtureDir("existing-adapter"), ".next");
-      await fs.rm(distDir, { force: true, recursive: true });
+      const { cwd, dir } = await copyFixture("existing-adapter");
+      const distDir = path.join(dir, ".next");
       const run = await runCli(
         ["check", "--dir", "fixtures/existing-adapter"],
-        { environment: { FIXTURE_CONFIG: config } },
+        { cwd, environment: { FIXTURE_CONFIG: config } },
       );
 
       expectOutcome(run, {
@@ -54,7 +67,7 @@ describe("an app whose next.config wraps its adapter", () => {
       });
 
       await expect(readAdapterReport(distDir)).resolves.toMatchObject({
-        adapterPath: ADAPTER,
+        adapterPath: path.join(dir, "adapter.mjs"),
         poweredByHeader: false,
       });
     },
@@ -65,9 +78,10 @@ describe("an app whose adapter is not wrapped in next.config", () => {
   it("keeps an adapter set with NEXT_ADAPTER_PATH working", async () => {
     expect.hasAssertions();
 
-    const distDir = path.join(fixtureDir("custom-dist-dir"), "build");
-    await fs.rm(distDir, { force: true, recursive: true });
+    const { cwd, dir } = await copyFixture("custom-dist-dir");
+    const distDir = path.join(dir, "build");
     const run = await runCli(["check", "--dir", "fixtures/custom-dist-dir"], {
+      cwd,
       environment: { NEXT_ADAPTER_PATH: ADAPTER },
     });
 
@@ -78,6 +92,7 @@ describe("an app whose adapter is not wrapped in next.config", () => {
     });
 
     await expect(readAdapterReport(distDir)).resolves.toMatchObject({
+      adapterPath: ADAPTER,
       poweredByHeader: false,
     });
   });
@@ -95,5 +110,55 @@ describe("an app whose adapter is not wrapped in next.config", () => {
     expect(run.stderr).toContain("Wrap the config with `withRoutesLockfile`");
     expect(run.stdout).toBe("");
     expect(run.code).toBe(EXIT_ERROR);
+  });
+});
+
+const nativeBuild = async ({
+  cwd,
+  dir,
+}: App): Promise<{ readonly report: unknown; readonly trace: string }> => {
+  const environment = {
+    FIXTURE_CONFIG: "unused",
+    FIXTURE_TRACE: path.join(cwd, "native.jsonl"),
+  };
+  const args = [
+    path.join(REPOSITORY, "node_modules/next/dist/bin/next"),
+    "build",
+    "fixtures/existing-adapter",
+  ];
+  const native = await runNode(args, { cwd, environment });
+
+  expect(native.code).toBe(0);
+
+  const dist = path.join(dir, ".next");
+  const expected = await readAdapterReport(dist);
+  await fs.rm(dist, { recursive: true });
+  return {
+    report: expected,
+    trace: await fs.readFile(environment.FIXTURE_TRACE, "utf8"),
+  };
+};
+
+describe("an unused wrapped config", () => {
+  it("runs the same adapter hooks as the native build", async () => {
+    expect.hasAssertions();
+
+    const app = await copyFixture("existing-adapter");
+    const expected = await nativeBuild(app);
+    const dist = path.join(app.dir, ".next");
+    const trace = path.join(app.cwd, "recorded.jsonl");
+    const recorded = await runCli(
+      ["check", "--dir", "fixtures/existing-adapter"],
+      {
+        cwd: app.cwd,
+        environment: { FIXTURE_CONFIG: "unused", FIXTURE_TRACE: trace },
+      },
+    );
+
+    expect(recorded.code).toBe(0);
+    await expect(readAdapterReport(dist)).resolves.toStrictEqual(
+      expected.report,
+    );
+    await expect(fs.readFile(trace, "utf8")).resolves.toBe(expected.trace);
   });
 });

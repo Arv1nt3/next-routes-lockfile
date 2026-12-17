@@ -1,9 +1,8 @@
-import { REPOSITORY, runCli } from "./harness.ts";
+import { REPOSITORY, expectRun, readReport, runCli } from "./harness.ts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import process from "node:process";
 import { stripVTControlCharacters } from "node:util";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -58,7 +57,7 @@ describe("check of an app whose routes changed", () => {
     expect.hasAssertions();
 
     const run = await runCli([...CHECK, "--json"]);
-    const report: unknown = JSON.parse(run.stdout);
+    const report = readReport(run);
 
     expect(report).toMatchObject({
       accept: ACCEPT,
@@ -80,17 +79,23 @@ describe("check of an app whose routes changed", () => {
   });
 });
 
+const PREVIOUS = "Earlier steps\n";
+
+const makeSummary = async (): Promise<string> => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "summary-"));
+  onTestFinished(async () => {
+    await fs.rm(folder, { force: true, recursive: true });
+  });
+  const file = path.join(folder, "job.md");
+  await fs.writeFile(file, PREVIOUS);
+  return file;
+};
+
 describe("check in GitHub Actions", () => {
   it("annotates the lines of the lockfile and fills in the job summary", async () => {
     expect.hasAssertions();
 
-    const summaryFile = path.join(
-      os.tmpdir(),
-      `next-routes-lockfile-summary-${String(process.pid)}.md`,
-    );
-    onTestFinished(async () => {
-      await fs.rm(summaryFile, { force: true });
-    });
+    const summaryFile = await makeSummary();
     const run = await runCli(CHECK, {
       environment: {
         GITHUB_ACTIONS: "true",
@@ -98,6 +103,12 @@ describe("check in GitHub Actions", () => {
         GITHUB_WORKSPACE: REPOSITORY,
       },
     });
+
+    expectRun(
+      run,
+      { code: run.code, warned: run.stderr.includes("::warning") },
+      { code: EXIT_DIFFERENT, warned: false },
+    );
 
     expect(run.stderr).toContain(
       '::error file=fixtures/drift/next-routes.lock,line=3,title=Route renders differently::/blog/[slug] is recorded as "static paths=2" and now renders as "dynamic".',
@@ -108,6 +119,7 @@ describe("check in GitHub Actions", () => {
 
     const summary = await fs.readFile(summaryFile, "utf8");
 
+    expect(summary.startsWith(PREVIOUS)).toBe(true);
     expect(summary).toContain(
       "| changed | <code>/pricing</code> | <code>static</code> | <code>dynamic</code> |",
     );

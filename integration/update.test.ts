@@ -1,13 +1,13 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { expectOutcome, fixtureDir, runCli } from "./harness.ts";
+import { describe, expect, it, vi } from "vitest";
+import { expectOutcome, runCli } from "./harness.ts";
+import type { App } from "./fixture.ts";
 import type { Run } from "./harness.ts";
+import { copyFixture } from "./fixture.ts";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 300_000 });
 
-const APP = fixtureDir("app-router");
-const LOCKFILE = path.join(APP, "next-routes.lock");
 const UPDATE = ["update", "--dir", "fixtures/app-router"];
 
 const WROTE = {
@@ -16,51 +16,47 @@ const WROTE = {
     "✓ Wrote fixtures/app-router/next-routes.lock (17 routes). Commit it.\n",
 };
 
-// Reads the committed lockfile and puts it back when the test ends, so a
-// failing test leaves the working tree as it found it.
-const keepCommittedLockfile = async (): Promise<string> => {
-  const committed = await fs.readFile(LOCKFILE, "utf8");
-  onTestFinished(async () => {
-    await fs.writeFile(LOCKFILE, committed);
-  });
-  return committed;
-};
-
 // Runs update with no lockfile in place, so that the run cannot pass by
 // leaving the committed one as it is.
-const updateFromNothing = async (): Promise<Run> => {
-  await fs.rm(LOCKFILE);
-  return runCli(UPDATE);
+const updateFromNothing = async ({ cwd, lockfile }: App): Promise<Run> => {
+  await fs.rm(lockfile);
+  return runCli(UPDATE, { cwd });
 };
 
 describe("update", () => {
   it("writes the same lockfile from a clean build folder and from the one a build left", async () => {
     expect.hasAssertions();
 
-    const committed = await keepCommittedLockfile();
-    await fs.rm(path.join(APP, ".next"), { force: true, recursive: true });
-    const clean = await updateFromNothing();
+    const app = await copyFixture("app-router");
+    const committed = await fs.readFile(app.lockfile, "utf8");
+
+    await expect(fs.stat(path.join(app.dir, ".next"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+
+    const clean = await updateFromNothing(app);
 
     expectOutcome(clean, WROTE);
 
-    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(committed);
+    await expect(fs.readFile(app.lockfile, "utf8")).resolves.toBe(committed);
 
-    const again = await updateFromNothing();
+    const again = await updateFromNothing(app);
 
     expectOutcome(again, WROTE);
 
-    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(committed);
+    await expect(fs.readFile(app.lockfile, "utf8")).resolves.toBe(committed);
   });
 
   it("rewrites a lockfile that no longer matches and says what changed", async () => {
     expect.hasAssertions();
 
-    const committed = await keepCommittedLockfile();
+    const { cwd, lockfile } = await copyFixture("app-router");
+    const committed = await fs.readFile(lockfile, "utf8");
     const stale = committed
       .replace("/news isr revalidate=300\n", "/news static\n")
       .replace("/sitemap.xml isr revalidate=3600\n", "");
-    await fs.writeFile(LOCKFILE, stale);
-    const run = await runCli(UPDATE);
+    await fs.writeFile(lockfile, stale);
+    const run = await runCli(UPDATE, { cwd });
 
     expectOutcome(run, {
       code: 0,
@@ -73,24 +69,30 @@ describe("update", () => {
       ].join("\n"),
     });
 
-    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(committed);
+    await expect(fs.readFile(lockfile, "utf8")).resolves.toBe(committed);
   });
 });
 
 // The lockfile with the number of paths of /blog/[slug] left open.
-const withOpenPaths = (lockfile: string): string =>
-  lockfile.replace(
+const withOpenPaths = (lockfile: string): string => {
+  const open = lockfile.replace(
     "/blog/[slug] static paths=2\n",
     "/blog/[slug] static paths=*\n",
   );
+
+  expect(open).toContain("/blog/[slug] static paths=*\n");
+
+  return open;
+};
 
 describe("update of a lockfile that leaves a path count open", () => {
   it("accepts the paths of the build and keeps the star", async () => {
     expect.hasAssertions();
 
-    const open = withOpenPaths(await keepCommittedLockfile());
-    await fs.writeFile(LOCKFILE, open);
-    const run = await runCli(UPDATE);
+    const { cwd, lockfile } = await copyFixture("app-router");
+    const open = withOpenPaths(await fs.readFile(lockfile, "utf8"));
+    await fs.writeFile(lockfile, open);
+    const run = await runCli(UPDATE, { cwd });
 
     expectOutcome(run, {
       code: 0,
@@ -98,19 +100,20 @@ describe("update of a lockfile that leaves a path count open", () => {
         "✓ fixtures/app-router/next-routes.lock is already up to date (17 routes).\n",
     });
 
-    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
+    await expect(fs.readFile(lockfile, "utf8")).resolves.toBe(open);
   });
 
   it("keeps the star when it writes the lockfile again", async () => {
     expect.hasAssertions();
 
-    const open = withOpenPaths(await keepCommittedLockfile());
+    const { cwd, lockfile } = await copyFixture("app-router");
+    const open = withOpenPaths(await fs.readFile(lockfile, "utf8"));
     // Another line that differs, so that the run has to write the file.
     await fs.writeFile(
-      LOCKFILE,
+      lockfile,
       open.replace("/news isr revalidate=300\n", "/news static\n"),
     );
-    const run = await runCli(UPDATE);
+    const run = await runCli(UPDATE, { cwd });
 
     expectOutcome(run, {
       code: 0,
@@ -122,6 +125,6 @@ describe("update of a lockfile that leaves a path count open", () => {
       ].join("\n"),
     });
 
-    await expect(fs.readFile(LOCKFILE, "utf8")).resolves.toBe(open);
+    await expect(fs.readFile(lockfile, "utf8")).resolves.toBe(open);
   });
 });

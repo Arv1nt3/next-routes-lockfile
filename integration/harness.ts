@@ -1,3 +1,4 @@
+import { WINDOWS, watchChild } from "./lifetime.ts";
 import { expect } from "vitest";
 import { isDeepStrictEqual } from "node:util";
 import { once } from "node:events";
@@ -10,6 +11,7 @@ import { text } from "node:stream/consumers";
 interface Run {
   /** The exit code, or null when a signal ended the run. */
   readonly code: unknown;
+  readonly signal: unknown;
   readonly stderr: string;
   readonly stdout: string;
 }
@@ -34,14 +36,17 @@ const fixtureDir = (name: string): string =>
 // The tests must see what the command does by itself, wherever they run.
 // Inside GitHub Actions it would otherwise annotate the job that runs them,
 // and a colour setting of the host would change the text it prints.
-const NEUTRAL = {
-  FORCE_COLOR: undefined,
-  GITHUB_ACTIONS: undefined,
-  GITHUB_STEP_SUMMARY: undefined,
-  GITHUB_WORKSPACE: undefined,
-  NEXT_ADAPTER_PATH: undefined,
-  NEXT_TELEMETRY_DISABLED: "1",
-  NO_COLOR: undefined,
+const HOST_SETTING =
+  /^(?:GITHUB_|NEXT_ROUTES_LOCKFILE_|(?:FIXTURE_CONFIG|FIXTURE_TRACE|NEXT_ADAPTER_PATH|FORCE_COLOR|NO_COLOR|NPM_CONFIG_USER_AGENT)$)/iu;
+
+const environmentOf = (options: RunOptions): NodeJS.ProcessEnv => {
+  const clean: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!HOST_SETTING.test(key)) {
+      clean[key] = value;
+    }
+  }
+  return { ...clean, NEXT_TELEMETRY_DISABLED: "1", ...options.environment };
 };
 
 /**
@@ -56,14 +61,27 @@ const runNode = async (
 ): Promise<Run> => {
   const child = spawn(process.execPath, words, {
     cwd: options.cwd ?? REPOSITORY,
-    env: { ...process.env, ...NEUTRAL, ...options.environment },
+    detached: !WINDOWS,
+    env: environmentOf(options),
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
-  const stdout = text(child.stdout);
-  const stderr = text(child.stderr);
-  const closed: readonly unknown[] = await once(child, "close");
-  return { code: closed[0], stderr: await stderr, stdout: await stdout };
+  const close: Promise<readonly unknown[]> = once(child, "close");
+  if (child.pid !== undefined) {
+    watchChild(child.pid, async () => {
+      await close;
+    });
+  }
+  const [[code, signal], stdout, stderr] = await Promise.all([
+    close,
+    text(child.stdout),
+    text(child.stderr),
+  ]);
+  return { code, signal, stderr, stdout };
 };
+
+const diagnosticOf = (run: Run): string =>
+  `exit ${String(run.code)}, signal ${String(run.signal)}\n${run.stderr}`;
 
 /**
  * Runs the built command line to its end.
@@ -76,7 +94,23 @@ const runCli = async (
   options?: RunOptions,
 ): Promise<Run> => {
   const run = await runNode([BIN, ...words], options);
+  if (typeof run.code !== "number") {
+    throw new TypeError(`The CLI was interrupted: ${diagnosticOf(run)}`);
+  }
   return run;
+};
+
+const readReport = (run: Run): unknown => {
+  try {
+    return JSON.parse(run.stdout);
+  } catch (error) {
+    throw new Error(
+      `Invalid CLI output (${diagnosticOf(run)}):\n${run.stdout}`,
+      {
+        cause: error,
+      },
+    );
+  }
 };
 
 /** How a run ended, and the report it printed. */
@@ -98,7 +132,7 @@ const expectRun = <Said extends object>(
   said: Said,
   expected: Said,
 ): void => {
-  const stderr = isDeepStrictEqual(said, expected) ? "" : run.stderr;
+  const stderr = isDeepStrictEqual(said, expected) ? "" : diagnosticOf(run);
 
   expect({ ...said, stderr }).toStrictEqual({ ...expected, stderr: "" });
 };
@@ -139,7 +173,9 @@ const nextVersion = async (): Promise<string> => {
     "require('next/package.json').version",
   ]);
   if (run.code !== 0) {
-    throw new Error(`Could not read the version of Next.js:\n${run.stderr}`);
+    throw new Error(
+      `Could not read the version of Next.js:\n${diagnosticOf(run)}`,
+    );
   }
   return run.stdout.trim();
 };
@@ -147,10 +183,12 @@ const nextVersion = async (): Promise<string> => {
 export {
   REPOSITORY,
   breaksStandaloneBuilds,
+  diagnosticOf,
   expectOutcome,
   expectRun,
   fixtureDir,
   nextVersion,
+  readReport,
   runCli,
   runNode,
 };
