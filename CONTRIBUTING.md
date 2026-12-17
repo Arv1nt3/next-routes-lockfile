@@ -14,11 +14,20 @@ npm ci
 npm run check
 ```
 
-CI runs `npm run check` with the Node.js version in `.node-version`. It also runs unit and integration tests on Windows and macOS. The Linux jobs request the newest patches of Node.js 24 and 22 and log the resolved versions. The oldest runtime job builds with the pinned tools, then checks the exact Node.js 22.12.0 runtime before running integration tests.
+CI runs the commands from `npm run check` across several jobs with the Node.js version in `.node-version`. It also runs unit and integration tests on Windows and macOS. The Linux jobs request the newest patches of Node.js 24 and 22 and log the resolved versions. The oldest runtime job builds with the pinned tools, then checks the exact Node.js 22.12.0 runtime before running integration tests.
 
 A pull request or push to `main` tests the oldest supported Next.js release, the newest patch of each supported minor and the canary. A scheduled run checks the tip of the default branch at run time. It can miss intermediate commits. Scheduled, manual and release runs request all supported stable versions and the canary. A canary failure blocks only the scheduled run. See [Tests](#tests) for the standalone build exception.
 
-Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux after `npm ci`. They run the workflow scripts with local registry and GitHub responses. The pinned Linux job requires these tests and `npm run check`.
+Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux after `npm ci`. They run the workflow scripts with local registry and GitHub responses. The pinned Linux job requires these tests and the source, unit, package and integration checks.
+
+Six Linux jobs run mutation testing in parallel. Each runs the full test discovery and mutates a different set of source files. The jobs use the same Stryker rules and 100% threshold as the local run. The offline checks compare all six sets with the source tree and require each file exactly once. Each job also checks how many files Stryker instrumented. A failed shard blocks CI.
+
+Locally, `npm run check` still runs mutation testing in one pass. To run the mutation command from a single job on Linux, run these commands from the repository root after `npm ci`. Replace `1` with the shard number in the job name.
+
+```bash
+files="$(SHARD=1 TOTAL=6 bash .github/tests/mutation-files.sh)" &&
+  npm run test:mutation -- --mutate "$files"
+```
 
 The Action job installs the packed command and checks matching routes, drift and setup failures. The release separately tests the archive it will publish.
 

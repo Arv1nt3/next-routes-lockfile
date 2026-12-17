@@ -6,17 +6,14 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    # Every night, so that a new Next.js release that changes what a build
-    # reports is noticed without waiting for the next pull request.
+    # Detect new Next.js failures between releases.
     - cron: "17 4 * * *"
   # The release runs these same jobs before it publishes.
   workflow_call:
 
 permissions: {}
 
-# A new push to a pull request ends the run of the push before it. Every other
-# run (a push to main, the nightly run, a run started by hand, a release) has
-# a group of its own, so it is never cancelled and never waits for another.
+# Cancel superseded PR runs. Other triggers have independent groups.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -31,7 +28,7 @@ env:
 jobs:
   check:
     name: Check (${{ matrix.name }})
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: &linux ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -47,7 +44,8 @@ jobs:
           - name: Node.js 22
             node: "22"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -62,11 +60,21 @@ jobs:
       - name: Exercise CI and release controls offline
         if: matrix.node == ''
         run: bash --noprofile --norc -eo pipefail .github/tests/workflows.sh
-      - name: Run every gate
+      # Mutations run in parallel. The offline controls check that together
+      # the jobs execute every command of the local gate.
+      - name: Check the source and package
         if: matrix.node == ''
-        run: npm run check
-      # The pinned version runs mutation and static checks. Every major also
-      # runs unit tests and builds the fixtures with its own runtime.
+        run: |
+          npm run audit
+          npm run format:check
+          npm run typecheck
+          npm run lint
+          npm run knip
+          npm run suppressions
+          npm run test:unit
+          npm run build
+          npm run package:check
+          npm run test:integration
       - name: Run the tests on this Node.js
         if: matrix.node != ''
         run: |
@@ -75,18 +83,16 @@ jobs:
           npm run test:integration
 
   windows:
-    # The unit tests, and real builds of the fixture apps, whose paths and
-    # processes work differently on Windows.
+    # Windows has different path and process behavior.
     name: Windows
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - *checkout
+      - &pinned-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -97,58 +103,43 @@ jobs:
       - run: npm run test:integration
 
   macos:
-    # The same on macOS, whose file system takes names that differ only in
-    # case for one name, and whose temporary folder lies behind a link.
+    # Exercise case-insensitive paths and a temporary directory behind a link.
     name: macOS
     runs-on: macos-latest
     timeout-minutes: 40
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm ci
+      - *checkout
+      - *pinned-node
+      - &pin-npm
+        run: npm install --global "npm@${NPM_VERSION}"
+      - &install
+        run: npm ci
       - run: npm run test:unit
       - run: npm run build
       - run: npm run test:integration
 
   oldest-node:
-    # The oldest Node.js that package.json lets the package run on. The tools
-    # of this repository need a newer one, so the package is built with the
-    # usual version, and only the integration tests, which run the built
-    # command, use the oldest.
+    # Build with the pinned tools, then test on the minimum runtime.
     name: Node.js 22.12.0
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: *linux
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       OLDEST_NODE: 22.12.0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm ci
+      - *checkout
+      - *pinned-node
+      - *pin-npm
+      - *install
       - run: npm run build
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.OLDEST_NODE }}
           package-manager-cache: false
-      # Started without npm, which needs a newer Node.js itself. The tests
-      # stop before they start when the Node.js that runs them is another
-      # one, such as the newer one of the build when the step before did not
-      # run.
+      # Invoke Vitest directly because npm needs a newer runtime.
       - name: Run the integration tests on the oldest Node.js
         run: |
           running="$(node --version)"
@@ -157,6 +148,37 @@ jobs:
             exit 1
           fi
           node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts
+
+  mutations:
+    name: Mutation tests (${{ matrix.shard }})
+    runs-on: *linux
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - *checkout
+      - *pinned-node
+      - *pin-npm
+      - *install
+      - name: Test every mutant in this shard
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: |
+          files="$(bash .github/tests/mutation-files.sh)"
+          IFS=, read -ra targets <<< "$files"
+          log="${RUNNER_TEMP}/mutation-${SHARD}.log"
+          npm run test:mutation -- --mutate "$files" 2>&1 | tee "$log"
+          # A pattern Stryker did not match would otherwise only produce a warning.
+          grep -Fq " Instrumented ${#targets[@]} source file(s) with " "$log" || {
+            echo "::error::Could not confirm all ${#targets[@]} files in mutation shard ${SHARD}. Compare the Instrumented count above with ${files} and run npm run test:mutation locally."
+            exit 1
+          }
 
   action:
     permissions: { contents: read }
@@ -175,13 +197,8 @@ jobs:
     outputs:
       next: ${{ steps.pick.outputs.next }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - *checkout
+      - *pinned-node
       - name: List the versions on npm
         shell: bash
         # Outside the checkout: there, package.json lets only its own npm
@@ -208,11 +225,9 @@ jobs:
   next:
     name: Next.js ${{ matrix.next }}
     needs: versions
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: *linux
     timeout-minutes: 30
-    # A canary may break on purpose before it is released, so it does not
-    # block a pull request or a release. The nightly run is where it is
-    # watched: there it fails the run, and the failure is the notice.
+    # A canary failure alerts the nightly run and is advisory elsewhere.
     continue-on-error: ${{ matrix.next == 'canary' && github.event_name != 'schedule' }}
     permissions:
       contents: read
@@ -221,15 +236,10 @@ jobs:
       matrix:
         next: ${{ fromJSON(needs.versions.outputs.next) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm ci
+      - *checkout
+      - *pinned-node
+      - *pin-npm
+      - *install
       - run: npm run build
       - name: Build the fixtures with each version of Next.js of this job
         shell: bash
@@ -261,23 +271,20 @@ jobs:
           fi
 
   required:
-    # One of the two checks that the rules of the main branch ask for, beside
-    # the title of a pull request (title.yml). They name this job, so a job
-    # added above needs its name in `needs` and a place in the count below.
+    # Keep the dependency list and expected success count in sync.
     name: Required checks
-    needs: [check, windows, macos, oldest-node, action, versions, next]
+    needs:
+      [check, windows, macos, oldest-node, mutations, action, versions, next]
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      # Outside the nightly run the canary job never counts as failed here: it
-      # continues on error.
       - name: Fail unless every job above passed
         shell: bash
         run: |
           echo "Results of the jobs above: ${RESULTS}"
-          test "${RESULTS}" = "success success success success success success success"
+          test "${RESULTS}" = "success success success success success success success success"
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

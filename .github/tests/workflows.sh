@@ -6,7 +6,7 @@ sandbox="$(mktemp -d /tmp/next-routes-lock-ci.XXXXXXXX)"
 [[ "${sandbox}" =~ ^/tmp/next-routes-lock-ci\.[a-zA-Z0-9]{8}$ ]]
 trap 'rm -rf -- "${sandbox}"' EXIT
 mkdir "${sandbox}/bin" "${sandbox}/test"
-for tool in bash cat grep gzip jq node tar openssl base64; do
+for tool in bash cat grep gzip jq node tar tee openssl base64; do
   ln -s "$(command -v "${tool}")" "${sandbox}/bin/${tool}"
 done
 cp .github/tests/stubs.sh "${sandbox}/stubs.sh"
@@ -25,7 +25,34 @@ const { versions, next, required } = files.ci;
 const guide = await readFile("CONTRIBUTING.md", "utf8");
 const command = guide.match(/```bash\n(set -eo pipefail\ngh api [\s\S]*?)\n```/u);
 assert.ok(command, "Missing owner release listing");
+// Compare the CI steps to the local gate, including every mutation shard.
+const { check, mutations } = files.ci;
+assert.ok(mutations, "Missing parallel mutation jobs");
+assert.deepEqual(required.needs, Object.keys(files.ci).filter(name => name !== "required"));
+assert.deepEqual(mutations.strategy, {
+  "fail-fast": false,
+  matrix: { shard: [1, 2, 3, 4, 5, 6] },
+});
+assert.equal(mutations["continue-on-error"], undefined);
+assert.equal(mutations.if, undefined);
+assert.equal(mutations["runs-on"], check["runs-on"]);
+assert.ok(check.strategy.matrix.include.some(row => row.node === ""));
+const source = check.steps.find(step => step.name === "Check the source and package");
+assert.equal(source.if, "matrix.node == ''");
+assert.equal(source["continue-on-error"], undefined);
+const local = JSON.parse(await readFile("package.json", "utf8")).scripts.check.split(" && ");
+assert.equal(local.filter(step => step === "npm run test:mutation").length, 1);
+assert.deepEqual(source.run.trim().split("\n"), local.filter(step => step !== "npm run test:mutation"));
+const shard = mutations.steps.at(-1);
+assert.deepEqual(shard.env, {
+  SHARD: "${{ matrix.shard }}",
+  TOTAL: "${{ strategy.job-total }}",
+});
+assert.equal(shard.shell, "bash");
+assert.equal(check.if, undefined);
+assert.equal(check["continue-on-error"], undefined);
 const scripts = {
+  shard,
   draft: {run: command[1]},
   title: files.title.title.steps[0],
   oldest: files.ci["oldest-node"].steps.at(-1),
@@ -53,6 +80,9 @@ for (const [name, step] of Object.entries(scripts)) {
 // Enumerate all success, failure, skipped, cancelled and missing combinations.
 // The actual extracted Bash comparison is also executed per job below.
 for (const [name, job] of [["ci", required], ["complete", complete]]) {
+  assert.equal(job.if, "always()");
+  assert.equal(job["continue-on-error"], undefined);
+  assert.equal(job.steps.at(-1).env.RESULTS, "${{ join(needs.*.result, ' ') }}");
   const values = ["success", "failure", "skipped", "cancelled", ""];
   const count = job.needs.length;
   const expected = scripts[name].run.match(/^ *test "\$\{RESULTS\}" = "([a-z ]+)"$/mu)[1];
@@ -64,6 +94,48 @@ for (const [name, job] of [["ci", required], ["complete", complete]]) {
   console.log(name, values.length ** count, "dependency combinations");
 }
 NODE
+
+# Exercise the extracted job with a recording npm. The selection must match
+# the whole local source set, including files with no generated mutants.
+cat > "${sandbox}/record.sh" <<'STUB'
+npm() {
+  [[ "$#" = 5 && "$1" = run && "$2" = test:mutation && "$3" = -- && "$4" = --mutate && -n "$5" ]] || exit 98
+  IFS=, read -ra targets <<< "$5"
+  printf '%s\n' "$5" >> "${RUNNER_TEMP}/parts"
+  echo "INFO Instrumenter Instrumented $((${#targets[@]} - MISSING)) source file(s) with 10 mutant(s)"
+  return "${RESULT:-0}"
+}
+STUB
+shard_run() {
+  env -i "PATH=${sandbox}/bin" "BASH_ENV=${sandbox}/record.sh" "RUNNER_TEMP=${sandbox}" "MISSING=${4:-0}" \
+    "SHARD=$1" "TOTAL=$2" "RESULT=${3:-0}" bash --noprofile --norc -eo pipefail "${sandbox}/shard.sh"
+}
+for part in {1..6}; do
+  shard_run "${part}" 6 > /dev/null
+done
+for bad in 0 7 1.5 invalid; do
+  if shard_run "${bad}" 6 > /dev/null 2>&1; then exit 1; fi
+done
+SANDBOX="${sandbox}" node --input-type=module <<'NODE'
+import { readFile, readdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+const lines = (await readFile(process.env.SANDBOX + "/parts", "utf8")).trim().split("\n");
+assert.equal(lines.length, 6);
+assert.ok(lines.every(line => line.length > 0));
+const expected = [];
+for (const file of await readdir("src", { recursive: true, withFileTypes: true })) {
+  if (file.parentPath === "src" || !file.isFile()) continue;
+  if (/\.[cm]?ts$/u.test(file.name) && !/\.(?:fixtures|test)\.[cm]?ts$/u.test(file.name)) {
+    expected.push(file.parentPath + "/" + file.name);
+  }
+}
+assert.deepEqual(lines.flatMap(line => line.split(",")).sort(), expected.sort());
+console.log("Every mutation target covered once:", expected.length);
+NODE
+status=0
+shard_run 1 6 19 > /dev/null || status=$?
+test "${status}" = 19
+if shard_run 1 6 0 1 > /dev/null; then exit 1; fi
 
 # A case checks the observed exit and the exact write sequence, even after
 # refusal. A missing command or failed test fixture is never an expected exit.
@@ -100,7 +172,7 @@ check() {
 }
 
 for stage in ci complete; do
-  size=7
+  size=8
   if [[ "${stage}" = complete ]]; then size=6; fi
   states=()
   for ((index=0; index<size; index++)); do states+=(success); done

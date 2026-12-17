@@ -59,20 +59,78 @@ describe("release completion", () => {
   });
 });
 
+const LAST_STEP = -1;
+const PINNED = "matrix.node == ''";
+const MUTATION = "npm run test:mutation";
+
 describe("the workflow control tests", () => {
   it("requires the Linux workflow regression controls alongside the pinned gate", async () => {
     expect.hasAssertions();
 
     const workflow = await readYamlFile(CI);
     const jobs = mappingOf(workflow["jobs"], "jobs");
-    const runs = stepsOf({ jobs: { check: jobs["check"] } }).map(
-      (step) => step["run"],
-    );
+    const steps = stepsOf({ jobs: { check: jobs["check"] } });
 
-    expect(runs).toContain(
-      "bash --noprofile --norc -eo pipefail .github/tests/workflows.sh",
+    expect(jobs["check"]).not.toHaveProperty("if");
+    expect(jobs["check"]).not.toHaveProperty("continue-on-error");
+    expect(steps).toContainEqual({
+      if: PINNED,
+      name: "Exercise CI and release controls offline",
+      run: "bash --noprofile --norc -eo pipefail .github/tests/workflows.sh",
+    });
+  });
+
+  it("splits only the mutation command out of the local gate", async () => {
+    expect.hasAssertions();
+
+    const manifest = await readYamlFile("package.json");
+    const scripts = mappingOf(manifest["scripts"], "scripts");
+    const check = String(scripts["check"]).split(" && ");
+    const workflow = await readYamlFile(CI);
+    const jobs = mappingOf(workflow["jobs"], "jobs");
+
+    expect(check.filter((command) => command === MUTATION)).toStrictEqual([
+      MUTATION,
+    ]);
+    expect(stepsOf({ jobs: { check: jobs["check"] } })).toContainEqual({
+      if: PINNED,
+      name: "Check the source and package",
+      run: `${check.filter((command) => command !== MUTATION).join("\n")}\n`,
+    });
+  });
+});
+
+describe("mutation sharding", () => {
+  it("requires the mutation job to run and block", async () => {
+    expect.hasAssertions();
+
+    const workflow = await readYamlFile(CI);
+    const { mutations } = mappingOf(workflow["jobs"], "jobs");
+
+    expect(mutations).not.toHaveProperty("if");
+    expect(mutations).not.toHaveProperty("continue-on-error");
+    expect(mutations).toMatchObject({ strategy: { "fail-fast": false } });
+  });
+
+  it("requires the shard command and propagates failures through tee", async () => {
+    expect.hasAssertions();
+
+    const workflow = await readYamlFile(CI);
+    const { mutations } = mappingOf(workflow["jobs"], "jobs");
+    const step = stepsOf({ jobs: { mutations } }).at(LAST_STEP);
+
+    expect(step).toMatchObject({
+      env: {
+        SHARD: `\${{ matrix.shard }}`,
+        TOTAL: `\${{ strategy.job-total }}`,
+      },
+      shell: "bash",
+    });
+    expect(step?.["run"]).toContain(
+      `\n${MUTATION} -- --mutate "$files" 2>&1 | tee "$log"\n`,
     );
-    expect(runs).toContain("npm run check");
+    expect(step).not.toHaveProperty("if");
+    expect(step).not.toHaveProperty("continue-on-error");
   });
 });
 
