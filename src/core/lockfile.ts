@@ -1,4 +1,4 @@
-import { ANY_PATHS, isSameRoute } from "./route.js";
+import { ANY_PATHS, isSameRoute, routeFields } from "./route.js";
 import type {
   LockfileProblem,
   LockfileProblemKind,
@@ -64,19 +64,10 @@ const captureRoute = (
   entry: Route,
 ): { readonly fields: Route; readonly line: string } => {
   try {
-    const { mode, paths, revalidate, route } = entry;
-    const fields = {
-      mode,
-      paths,
-      revalidate:
-        revalidate === undefined
-          ? undefined
-          : { max: revalidate.max, min: revalidate.min },
-      route,
-    };
+    const fields = routeFields(entry);
     return {
       fields,
-      line: `${encodeRoute(route)} ${describeRendering(fields)}`,
+      line: `${encodeRoute(fields.route)} ${describeRendering(fields)}`,
     };
   } catch (error: unknown) {
     throw new RangeError(

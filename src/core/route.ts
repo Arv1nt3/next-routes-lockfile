@@ -47,5 +47,24 @@ const isSameRoute = (one: Route, other?: Route): boolean =>
   other.revalidate?.min === one.revalidate?.min &&
   other.revalidate?.max === one.revalidate?.max;
 
-export { ANY_PATHS, isSameRoute };
+/**
+ * Reads every field once so getters cannot supply different names for
+ * indexing and comparison, or two intervals for one lockfile line.
+ * @param entry - A route supplied by the caller.
+ * @returns The fields shared by comparison and serialization.
+ */
+const routeFields = (entry: Route): Route => {
+  const { mode, paths, revalidate, route } = entry;
+  return {
+    mode,
+    paths,
+    revalidate:
+      revalidate === undefined
+        ? undefined
+        : { max: revalidate.max, min: revalidate.min },
+    route,
+  };
+};
+
+export { ANY_PATHS, isSameRoute, routeFields };
 export type { PathCount, Revalidate, Route, RouteMode };

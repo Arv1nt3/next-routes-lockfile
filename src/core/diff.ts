@@ -1,4 +1,4 @@
-import { ANY_PATHS, isSameRoute } from "./route.js";
+import { ANY_PATHS, isSameRoute, routeFields } from "./route.js";
 import type { Route } from "./route.js";
 import { quoted } from "../shared/quoted.js";
 
@@ -20,15 +20,23 @@ interface RouteDiff {
   readonly removed: readonly Route[];
 }
 
-const indexByName = (routes: readonly Route[]): ReadonlyMap<string, Route> => {
-  const index = new Map<string, Route>();
-  for (const entry of routes) {
-    if (index.has(entry.route)) {
+interface IndexedRoute {
+  readonly fields: Route;
+  readonly original: Route;
+}
+
+const indexByName = (
+  routes: readonly Route[],
+): ReadonlyMap<string, IndexedRoute> => {
+  const index = new Map<string, IndexedRoute>();
+  for (const original of routes) {
+    const fields = routeFields(original);
+    if (index.has(fields.route)) {
       throw new RangeError(
-        `Route ${quoted(entry.route)} is listed more than once.`,
+        `Route ${quoted(fields.route)} is listed more than once.`,
       );
     }
-    index.set(entry.route, entry);
+    index.set(fields.route, { fields, original });
   }
   return index;
 };
@@ -63,13 +71,21 @@ const diffRoutes = (
 ): RouteDiff => {
   const lockedByName = indexByName(locked);
   const builtByName = indexByName(built);
+  const before = [...lockedByName.values()];
+  const after = [...builtByName.values()];
   return {
-    added: built.filter((route) => !lockedByName.has(route.route)),
-    changed: locked.flatMap((was) => {
-      const now = builtByName.get(was.route);
-      return now === undefined || rendersAlike(was, now) ? [] : [{ now, was }];
+    added: after.flatMap(({ fields, original }) =>
+      lockedByName.has(fields.route) ? [] : [original],
+    ),
+    changed: before.flatMap(({ fields, original }) => {
+      const now = builtByName.get(fields.route);
+      return now === undefined || rendersAlike(fields, now.fields)
+        ? []
+        : [{ now: now.original, was: original }];
     }),
-    removed: locked.filter((route) => !builtByName.has(route.route)),
+    removed: before.flatMap(({ fields, original }) =>
+      builtByName.has(fields.route) ? [] : [original],
+    ),
   };
 };
 

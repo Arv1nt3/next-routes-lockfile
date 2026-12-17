@@ -67,6 +67,38 @@ describe(largestPassing, () => {
   });
 });
 
+// The last two safe integers differ by one but their sum rounds down.
+// A valid search narrows the interval on every question.
+describe("binary search progress", () => {
+  it.each([0, MIDDLE, Number.MAX_SAFE_INTEGER])(
+    "converges without asking about %i or any other value twice",
+    (bound) => {
+      expect.hasAssertions();
+
+      const asked = new Set<number>();
+      const found = largestPassing(Number.MAX_SAFE_INTEGER, (value) => {
+        expect(Number.isSafeInteger(value)).toBe(true);
+        expect(value).toBeGreaterThan(0);
+        expect(asked.has(value)).toBe(false);
+
+        asked.add(value);
+        return value <= bound;
+      });
+
+      expect(found).toBe(bound);
+    },
+  );
+
+  it("asks nothing for an empty range", () => {
+    expect.hasAssertions();
+
+    const passes = vi.fn<() => boolean>();
+
+    expect(largestPassing(0, passes)).toBe(0);
+    expect(passes).not.toHaveBeenCalled();
+  });
+});
+
 describe(smallestOf, () => {
   it("finds the smallest value", () => {
     expect.hasAssertions();
