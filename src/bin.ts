@@ -9,9 +9,10 @@ import { runBuild } from "./build/run-build.js";
 // The arguments start after the path of Node.js and the path of this script.
 const FIRST_ARGUMENT = 2;
 
-const exitCode = await run(process.argv.slice(FIRST_ARGUMENT), {
+const args = process.argv.slice(FIRST_ARGUMENT);
+const exitCode = await run(args, {
   build: runBuild,
-  cwd: currentFolder(),
+  cwd: await currentFolder(args, process.platform),
   environment: process.env,
   github: callGitHub,
   platform: process.platform,

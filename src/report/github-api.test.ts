@@ -48,7 +48,9 @@ describe(callGitHub, () => {
     // A request that sends nothing does not say what it sends.
     expect(received.headers).not.toHaveProperty("content-type");
   });
+});
 
+describe("callGitHub when writing", () => {
   it("writes by sending JSON", async () => {
     expect.hasAssertions();
 
@@ -62,7 +64,11 @@ describe(callGitHub, () => {
     });
 
     expect(answer).toMatchObject({
-      body: { body: "The routes changed.", id: COMMENT_ID },
+      body: {
+        body: "The routes changed.",
+        id: COMMENT_ID,
+        user: { login: "github-actions[bot]", type: "Bot" },
+      },
       status: CREATED,
     });
     await expect(request).resolves.toMatchObject({

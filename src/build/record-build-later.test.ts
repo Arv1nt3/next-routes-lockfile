@@ -100,7 +100,7 @@ describe("recordBuild and the identity of the finished build", () => {
 
     expect(attempt).toStrictEqual({
       failure: {
-        detail: `The recording, BUILD_ID, route manifests or prerendered shells are missing or no longer match. A build step may have replaced or moved the output. Build the app once, keep its build directory in place and run \`npx next-routes-lockfile check\` again. If the project sets adapterPath, wrap its adapter with \`withRoutesLockfile\`: ${ADAPTER_URL}`,
+        detail: `The recording, BUILD_ID, route manifests or prerendered shells are missing or no longer match. A build step may have replaced or moved the output. Build the app once and keep its build directory in place. If the project sets \`adapterPath\`, wrap its adapter with \`withRoutesLockfile\` first (see ${ADAPTER_URL}). In the app folder, make sure the same verified CLI version or archive is installed locally. Then run \`./node_modules/.bin/next-routes-lockfile check\`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run \`yarn next-routes-lockfile check\` if no script has that name.`,
         headline:
           "The recorded routes could not be verified against the finished build.",
       },

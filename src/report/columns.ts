@@ -26,21 +26,17 @@ const NO_WIDTH = /^(?:(?!\u{AD})[\p{Cf}\p{Me}\p{Mn}])+$/u;
 // The selector that asks for a character as an emoji, as in `❤️` or a keycap
 // such as `1️⃣`. It changes only a character that has an emoji form: a letter
 // stays a letter.
-const EMOJI_STYLE = "\u{FE0F}";
-const HAS_EMOJI_FORM = /\p{Emoji}/u;
+const EMOJI_STYLE = /\p{Emoji}\u{FE0F}/u;
 
 const NO_COLUMNS = 0;
 const NARROW_COLUMNS = 1;
 const WIDE_COLUMNS = 2;
 
 const columnsOfCharacter = (character: string): number => {
-  if (WIDE.test(character)) {
-    return WIDE_COLUMNS;
-  }
   if (NO_WIDTH.test(character)) {
     return NO_COLUMNS;
   }
-  return character.includes(EMOJI_STYLE) && HAS_EMOJI_FORM.test(character)
+  return WIDE.test(character) || EMOJI_STYLE.test(character)
     ? WIDE_COLUMNS
     : NARROW_COLUMNS;
 };

@@ -181,6 +181,20 @@ describe("summarize when the parts that are always shown do not fit", () => {
 });
 
 describe("summarize of a report too long for its prompt", () => {
+  it("skips measuring a prompt when the table alone is too large", () => {
+    expect.hasAssertions();
+
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    try {
+      const summary = summarize(LONG, AT_ROOT, ROOM_FOR_TWO);
+
+      expect(summary).toContain(noteOf("1 route"));
+      expect(segment).not.toHaveBeenCalled();
+    } finally {
+      segment.mockRestore();
+    }
+  });
+
   it("writes the row of each route once", () => {
     expect.hasAssertions();
 

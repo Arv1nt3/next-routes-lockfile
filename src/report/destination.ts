@@ -3,12 +3,17 @@ import type { CallGitHub } from "./github-api.js";
 import type { Environment } from "../shared/environment.js";
 import type { System } from "../cli/system.js";
 import { codeSpan } from "./quoting.js";
+import { isRecord } from "../shared/guards.js";
+import { refusalOf } from "./refusal.js";
 import { repositoryAddressOf } from "./repository-address.js";
 import { warningOf } from "./github.js";
 
 /** The pull request a comment goes to, and what may write there. */
 interface Destination {
+  readonly author: string;
   readonly call: CallGitHub;
+  readonly head: boolean;
+  readonly sha: string | undefined;
   /** The number of the pull request. */
   readonly pull: string;
   /** The address of the repository in the GitHub API. */
@@ -22,7 +27,7 @@ interface Nowhere {
 }
 
 // GitHub checks out `refs/pull/<number>/merge` for a job of a pull request.
-const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>\d+)\//u;
+const PULL_REQUEST_REF = /^refs\/pull\/(?<pull>[1-9]\d*)\/(?:merge|head)$/u;
 // Where a match of that pattern has the number of the pull request.
 const PULL = 1;
 
@@ -45,17 +50,16 @@ const NO_TOKEN = `No token is set. With the action of next-routes-lockfile, its 
 const ON_PULL_REQUEST =
   "A comment is written in a job of a workflow that runs on `pull_request`.";
 
-const notForPullRequest = (ref: string | undefined): string =>
-  ref === undefined
-    ? `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}`
-    : `No comment was written: the job runs for ${codeSpan(ref)}, not for a pull request. ${ON_PULL_REQUEST}`;
+const notForPullRequest = (ref: string): string =>
+  ref === ""
+    ? `No comment was written: \`GITHUB_REF\` is not set, so the pull request cannot be identified. ${ON_PULL_REQUEST}`
+    : `No comment was written: unsupported pull request ref ${codeSpan(ref)}. ${ON_PULL_REQUEST}`;
 
 // A job that runs for a branch or a tag does nothing wrong, and one workflow
 // often runs for pushes and for pull requests alike. A plain line says why
 // there is no comment: a warning would mark every such run.
-const outsidePullRequest = (ref: string | undefined): Nowhere => ({
-  line: `${notForPullRequest(ref)}
-`,
+const outsidePullRequest = (ref: string): Nowhere => ({
+  line: `${notForPullRequest(ref)}\n`,
 });
 
 /**
@@ -107,18 +111,73 @@ const withToken = (
  *   nowhere.
  */
 const destinationOf = (system: System): Destination | Nowhere => {
-  const { environment } = system;
-  const ref = settingOf(environment, "GITHUB_REF");
-  const pull = ref?.match(PULL_REQUEST_REF)?.[PULL];
+  if (system.environment["GITHUB_EVENT_NAME"] === "pull_request_target") {
+    return {
+      line: `No comment was written for \`pull_request_target\`. ${ON_PULL_REQUEST}\n`,
+    };
+  }
+  const ref = settingOf(system.environment, "GITHUB_REF") ?? "";
+  const pull = PULL_REQUEST_REF.exec(ref)?.[PULL];
   if (pull === undefined) {
     return outsidePullRequest(ref);
   }
-  const repository = repositoryAddressOf(environment);
+  const repository = repositoryAddressOf(system.environment);
   if (typeof repository !== "string") {
     return blocked(repository.problem);
   }
-  return withToken({ call: system.github, pull, repository }, environment);
+  return withToken(
+    {
+      author:
+        settingOf(system.environment, "NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR") ??
+        "github-actions[bot]",
+      call: system.github,
+      head: ref.endsWith("/head"),
+      pull,
+      repository,
+      sha: settingOf(system.environment, "GITHUB_SHA"),
+    },
+    system.environment,
+  );
 };
 
-export { cannotComment, destinationOf };
+const OK = 200;
+
+const revisionOf = (body: unknown, head: boolean): unknown => {
+  if (!isRecord(body) || body["state"] !== "open") {
+    return undefined;
+  }
+  if (!head) {
+    return body["merge_commit_sha"];
+  }
+  const source = body["head"];
+  return isRecord(source) ? source["sha"] : undefined;
+};
+
+/**
+ * An old job can be run again after a push. Verify the current SHA just
+ * before writing. A workflow still serializes its jobs, since a push or
+ * another writer may race the final request.
+ * @param destination - The job and the pull request to verify.
+ */
+const verifyRevision = async (destination: Destination): Promise<void> => {
+  const { sha, pull, repository, token, head } = destination;
+  if (sha === undefined) {
+    return;
+  }
+  const answer = await destination.call({
+    method: "GET",
+    token,
+    url: `${repository}/pulls/${pull}`,
+  });
+  if (answer.status !== OK) {
+    throw new Error(refusalOf(answer));
+  }
+  if (revisionOf(answer.body, head) !== sha) {
+    throw new Error(
+      "The job does not match the current revision of an open pull request. Run the check on the latest commit.",
+    );
+  }
+};
+
+export { cannotComment, destinationOf, verifyRevision };
 export type { Destination };

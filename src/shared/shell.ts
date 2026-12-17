@@ -113,9 +113,10 @@ const writeLine = (words: readonly string[], quote: Quote): string => {
  * Writes a command as one line for the shell that Node.js starts: `sh`, or
  * `cmd.exe` on Windows.
  *
- * A single word is a line that someone wrote for a shell, so it stays as it
- * is. Several words are a program and its arguments, and each is written so
- * that the shell hands it on unchanged.
+ * A single word is already a shell line. Windows also needs the shell to
+ * start batch files such as npm.cmd, which may parse their arguments again.
+ * On POSIX, the build starts a program with separate arguments directly
+ * because a shell may interpret even a plain program name as syntax.
  * @param words - The command, word by word.
  * @param platform - The platform the shell runs on, as `process.platform`
  *   names it.
@@ -139,7 +140,7 @@ const cannotPassOn = (word: string, platform: string): boolean =>
 /**
  * Writes a command for a person to read, the same way on every system.
  * @param words - The command, word by word.
- * @returns The command as it is typed in a POSIX shell.
+ * @returns The command for display, with POSIX quoting of its arguments.
  */
 const commandTextOf = (words: readonly string[]): string =>
   writeLine(words, quoteWord);

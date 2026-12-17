@@ -1,3 +1,4 @@
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { finished } from "node:stream/promises";
 import fs from "node:fs/promises";
 import { onTestFinished } from "vitest";
@@ -42,6 +43,29 @@ const sent = async (write: () => Promise<void>): Promise<Error | undefined> => {
   }
 };
 
+// The test can time out while Git is still writing its index. Finish each
+// process before the earlier hook removes the repository it is writing to.
+const startGit = (
+  root: string,
+  command: readonly string[],
+): {
+  child: ChildProcessWithoutNullStreams;
+  exit: Promise<readonly unknown[]>;
+} => {
+  const child = spawn("git", command, { cwd: root, windowsHide: true });
+  const exit: Promise<readonly unknown[]> = once(child, "close");
+  onTestFinished(async () => {
+    if (
+      typeof child.exitCode !== "number" &&
+      typeof child.signalCode !== "string"
+    ) {
+      child.kill("SIGKILL");
+    }
+    await exit;
+  });
+  return { child, exit };
+};
+
 // Runs Git in a folder, with the given text as its input, and gives what it
 // printed. A command that fails stops the test with what Git said, so that no
 // test goes on from a repository that is not as it thinks.
@@ -50,7 +74,7 @@ const git = async (
   command: readonly string[],
   input?: string,
 ): Promise<string> => {
-  const child = spawn("git", command, { cwd: root, windowsHide: true });
+  const { child, exit } = startGit(root, command);
   const writing = sent(async () => {
     await finished(child.stdin, { readable: false });
   });
@@ -58,7 +82,7 @@ const git = async (
   // command that does not read its input has already exited.
   child.stdin.end(input);
   const [closed, printed, said, error] = await Promise.all([
-    once(child, "close"),
+    exit,
     text(child.stdout),
     text(child.stderr),
     writing,
@@ -130,5 +154,6 @@ export {
   git,
   makeFolder,
   makeRepository,
+  startGit,
   trackLinkToFolder,
 };

@@ -28,7 +28,7 @@ const keyOf = (file: string): string => {
  * Makes the mark that a comment about a lockfile starts with. It is hidden
  * in the comment, so that the next run finds the comment and writes over it
  * instead of adding another. Each lockfile of a repository has its own.
- * @param file - Path of the lockfile inside the repository.
+ * @param file - Path of the lockfile in this workspace.
  * @returns The mark.
  */
 const markerOf = (file: string): string =>
@@ -41,7 +41,7 @@ const markerOf = (file: string): string =>
  * @returns The text of the comment.
  */
 const commentOf = (report: Report, place: Place): string => {
-  const start = `${markerOf(place.file)}${LINE_BREAK}`;
+  const start = `${markerOf(place.key ?? place.file)}${LINE_BREAK}`;
   const room = COMMENT_ROOM - Buffer.byteLength(start);
   return `${start}${summarize(report, place, room)}`;
 };

@@ -1,6 +1,6 @@
 import { DRIFT_REPORT, MATCH_REPORT, PRICING } from "./report.fixtures.js";
 import { SUBJECT, buildThatRecords } from "../build/project.fixtures.js";
-import { annotate, publishToGitHub, warningOf } from "./github.js";
+import { annotate, locationOf, publishToGitHub, warningOf } from "./github.js";
 import { describe, expect, it, vi } from "vitest";
 import { driftReport, failureReport } from "./report.js";
 import type { Environment } from "../shared/environment.js";
@@ -86,7 +86,7 @@ describe(publishToGitHub, () => {
       const recorded = recordSystem(cwd, buildThatRecords(), environment);
       await publishToGitHub(
         DRIFT_REPORT,
-        path.join(cwd, "next-routes.lock"),
+        await locationOf(path.join(cwd, "next-routes.lock"), recorded.system),
         recorded.system,
       );
 
@@ -104,7 +104,7 @@ describe(publishToGitHub, () => {
     });
     await publishToGitHub(
       DRIFT_REPORT,
-      path.join(cwd, "next-routes.lock"),
+      await locationOf(path.join(cwd, "next-routes.lock"), recorded.system),
       recorded.system,
     );
 
@@ -122,7 +122,7 @@ describe(publishToGitHub, () => {
     });
     await publishToGitHub(
       DRIFT_REPORT,
-      path.join(cwd, "next-routes.lock"),
+      await locationOf(path.join(cwd, "next-routes.lock"), recorded.system),
       recorded.system,
     );
 

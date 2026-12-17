@@ -12,32 +12,34 @@ const failCwd = (code: string): void => {
 };
 
 describe(currentFolder, () => {
-  it("gives the folder of the process", () => {
+  it("gives the folder of the process", async () => {
     expect.hasAssertions();
 
     vi.spyOn(process, "cwd").mockReturnValue("/work/app");
 
-    expect(currentFolder()).toBe("/work/app");
+    await expect(currentFolder([], process.platform)).resolves.toBe(
+      "/work/app",
+    );
   });
 
-  it("says that the folder is gone when it was deleted", () => {
+  it("says that the folder is gone when it was deleted", async () => {
     expect.hasAssertions();
 
     failCwd("ENOENT");
 
-    expect(currentFolder()).toStrictEqual({
+    await expect(currentFolder([], process.platform)).resolves.toStrictEqual({
       detail:
         "It was deleted or moved after the shell went into it. Go to the folder of the app with `cd`, then run this again.",
       headline: "The current folder no longer exists.",
     });
   });
 
-  it("says why the system gives no path for the folder", () => {
+  it("says why the system gives no path for the folder", async () => {
     expect.hasAssertions();
 
     failCwd("EACCES");
 
-    expect(currentFolder()).toStrictEqual({
+    await expect(currentFolder([], process.platform)).resolves.toStrictEqual({
       detail:
         "Let the user that runs this command open the folder and the folders above it, or go to the folder of the app with `cd`, then run this again.",
       headline:

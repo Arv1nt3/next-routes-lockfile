@@ -3,6 +3,7 @@ import { codeSpan, quoteBlock } from "../report/quoting.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildExit } from "./run-build.js";
 import type { BuildPlan } from "./plan-build.js";
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import { defectOf } from "../report/render.js";
 import { failed } from "./attempt.js";
 import { reasonOf } from "../shared/errors.js";
@@ -109,7 +110,7 @@ const staticExport = <Value>(): Attempt<Value> =>
 const laterBuild = <Value>(): Attempt<Value> =>
   failed(
     "The recorded routes could not be verified against the finished build.",
-    `The recording, BUILD_ID, route manifests or prerendered shells are missing or no longer match. A build step may have replaced or moved the output. Build the app once, keep its build directory in place and run \`npx next-routes-lockfile check\` again. If the project sets adapterPath, wrap its adapter with \`withRoutesLockfile\`: ${ADAPTER_URL}`,
+    `The recording, BUILD_ID, route manifests or prerendered shells are missing or no longer match. A build step may have replaced or moved the output. Build the app once and keep its build directory in place. If the project sets \`adapterPath\`, wrap its adapter with \`withRoutesLockfile\` first (see ${ADAPTER_URL}). ${CHECK_AGAIN}`,
   );
 
 export {

@@ -127,7 +127,9 @@ describe("loadAdapter with more than one Next.js installation", () => {
     );
 
     await expect(nameOfWrapped(monorepo, files)).rejects.toThrow(
-      "multiple Next.js",
+      new Error(
+        "Cannot choose an adapter because multiple Next.js installations are loaded. Remove the preload or run the build with a single Next.js installation. In the app folder, make sure the same verified CLI version or archive is installed locally. Then run `./node_modules/.bin/next-routes-lockfile check`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run `yarn next-routes-lockfile check` if no script has that name.",
+      ),
     );
   });
 });

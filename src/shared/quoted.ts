@@ -17,9 +17,11 @@ const escapeOf = (character: string): string => {
 };
 
 /**
- * Tells whether a text holds a character that does not show as itself.
+ * Tests for Unicode controls (Cc), format characters (Cf), line separators
+ * (Zl) and paragraph separators (Zp).
  * @param text - The text.
- * @returns True when {@link quoted} would escape a character of it.
+ * @returns True for these four categories. A quote or backslash is escaped
+ *   by {@link quoted} only to keep the delimiters and escapes unambiguous.
  */
 const hasInvisible = (text: string): boolean => INVISIBLE.test(text);
 

@@ -135,6 +135,7 @@ describe("driftReport of another number of paths", () => {
     const detail = detailOf(BLOG_WAS, { ...BLOG_WAS, paths: THREE_PATHS });
 
     expect(detail).toContain("write `paths=*`\non its line of the lockfile");
+    expect(detail).toContain("while the route still has a path count");
     // The command that accepts the change still follows the last line.
     expect(detail).toMatch(/record it and commit the lockfile:$/u);
   });

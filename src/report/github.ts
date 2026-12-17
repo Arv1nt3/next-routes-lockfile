@@ -1,9 +1,11 @@
 import type { Finding, Report } from "./report.js";
 import { Buffer } from "node:buffer";
+import type { ReportPlace } from "./repository-place.js";
 import type { System } from "../cli/system.js";
 import fs from "node:fs/promises";
-import { reasonOf } from "../shared/errors.js";
-import { repositoryPlaceOf } from "./repository-place.js";
+import { isRecord } from "../shared/guards.js";
+import path from "node:path";
+import { publicPlaceOf } from "./repository-place.js";
 import { settingOf } from "../shared/environment.js";
 import { sizeIfPresent } from "../shared/files.js";
 import { summarize } from "./markdown.js";
@@ -15,6 +17,8 @@ const NOTHING = "";
 const SUMMARY_ROOM = 1_048_576;
 const NO_ROOM_LEFT =
   "Could not add this report to the summary of the job: the reports before it in this step leave too little of the 1 MiB that GitHub takes from a step. Run each check in a step of its own.";
+const COLLISION =
+  "The job summary could overwrite the lockfile. Set GITHUB_STEP_SUMMARY to a separate file and run the job again.";
 
 // GitHub reads a workflow command up to the end of the line, and splits its
 // properties at `,` and `:`. These characters are sent in their escaped form.
@@ -94,28 +98,101 @@ const asSentence = (text: string): string =>
 const warningOf = (text: string): string =>
   `::warning title=next-routes-lockfile::${escapeMessage(asSentence(text))}\n`;
 
+const codeOf = (error: unknown): unknown =>
+  isRecord(error) ? error["code"] : undefined;
+
+// Check the directory entry first. If it is a link whose target cannot
+// be identified, refuse the write, including through a dangling link.
+// For absent entries reserve the lockfile name even through directory
+// aliases and on systems that ignore case or trailing dots and spaces.
+const outputId = async (file: string): Promise<string> => {
+  try {
+    await fs.lstat(file);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") {
+      // Include both simple case aliases of letters in next-routes.lock.
+      // Lowercasing maps the Kelvin sign to k, uppercasing maps long s to S.
+      return path
+        .basename(file)
+        .toLowerCase()
+        .toUpperCase()
+        .replace(/[. ]+$/u, "");
+    }
+    throw error;
+  }
+  const { dev, ino } = await fs.stat(file, { bigint: true });
+  return `${String(dev)}/${String(ino)}`;
+};
+
+const summaryFailure = (error: unknown): string => {
+  const code = codeOf(error);
+  const reason = typeof code === "string" ? `${code}: ` : "";
+  return `Could not write the summary of the job. ${reason}Set GITHUB_STEP_SUMMARY to a separate writable file and run the job again.`;
+};
+
+const NO_STREAM = -1;
+
+// Windows can create a file when writing one of its named streams. Inspect
+// the owning file even when the stream itself does not exist. Keep the drive
+// colon and resolve trailing dot components as Windows does before opening.
+const summaryEntry = (file: string, platform: string): string => {
+  if (platform !== "win32") {
+    return file;
+  }
+  const resolved = path.resolve(file);
+  const stream = resolved.indexOf(":", path.parse(resolved).root.length);
+  return stream === NO_STREAM ? resolved : resolved.slice(0, stream);
+};
+
 // The check has its result by now, and the summary only shows it. A summary
 // that cannot be written is a warning, so that the run still ends as the
 // check did.
 const addToSummary = async (
-  summaryFile: string,
+  {
+    lockfile,
+    summaryFile,
+  }: { readonly lockfile: string; readonly summaryFile: string },
   markdownIn: (room: number) => string,
   system: System,
 ): Promise<void> => {
   try {
+    if (
+      (await outputId(summaryEntry(summaryFile, system.platform))) ===
+      (await outputId(lockfile))
+    ) {
+      system.stderr.write(warningOf(COLLISION));
+      return;
+    }
     const room = SUMMARY_ROOM - (await sizeIfPresent(summaryFile));
     const markdown = markdownIn(room);
     if (Buffer.byteLength(markdown) > room) {
       system.stderr.write(warningOf(NO_ROOM_LEFT));
-      return;
+    } else {
+      await fs.appendFile(summaryFile, markdown);
     }
-    await fs.appendFile(summaryFile, markdown);
   } catch (error) {
-    system.stderr.write(
-      warningOf(`Could not write the summary of the job. ${reasonOf(error)}`),
-    );
+    system.stderr.write(warningOf(summaryFailure(error)));
   }
 };
+
+interface ReportLocation {
+  readonly lockfile: string;
+  readonly place: ReportPlace;
+}
+
+/**
+ * Resolve the workspace boundary once for annotations, summaries and comments.
+ * @param lockfile - Absolute path of the lockfile.
+ * @param system - Where the command line runs.
+ * @returns The local filename and the paths safe to share.
+ */
+const locationOf = async (
+  lockfile: string,
+  system: System,
+): Promise<ReportLocation> => ({
+  lockfile,
+  place: await publicPlaceOf(lockfile, system),
+});
 
 /**
  * Shows a report in GitHub Actions: as annotations on the lockfile when
@@ -123,28 +200,27 @@ const addToSummary = async (
  * `GITHUB_STEP_SUMMARY` names its file. Each is decided on its own, so a run
  * that sets only the second still writes the summary.
  * @param report - The report.
- * @param lockfile - Absolute path of the lockfile.
+ * @param location - The paths for this report.
  * @param system - Where the command line runs.
  */
 const publishToGitHub = async (
   report: Report,
-  lockfile: string,
+  location: ReportLocation,
   system: System,
 ): Promise<void> => {
   const { environment } = system;
-  const place = await repositoryPlaceOf(lockfile, system);
+  const { lockfile, place } = location;
   if (environment["GITHUB_ACTIONS"] === "true") {
     system.stderr.write(annotate(report, place.file));
   }
   const summaryFile = settingOf(environment, "GITHUB_STEP_SUMMARY");
   if (summaryFile !== undefined) {
     await addToSummary(
-      summaryFile,
+      { lockfile, summaryFile },
       (room) => summarize(report, place, room),
       system,
     );
   }
 };
 
-export { annotate, publishToGitHub, warningOf };
-export { repositoryPlaceOf } from "./repository-place.js";
+export { annotate, locationOf, publishToGitHub, warningOf };

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { publicPlaceOf, repositoryPlaceOf } from "./repository-place.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
-import { repositoryPlaceOf } from "./repository-place.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -57,6 +57,7 @@ describe("repositoryPlaceOf a checkout below the workspace of the job", () => {
     expect(place).toStrictEqual({
       file: "apps/web/next-routes.lock",
       folder: "",
+      key: "checkout/apps/web/next-routes.lock",
     });
   });
 
@@ -72,6 +73,7 @@ describe("repositoryPlaceOf a checkout below the workspace of the job", () => {
     expect(place).toStrictEqual({
       file: "apps/web/next-routes.lock",
       folder: "apps/web",
+      key: "checkout/apps/web/next-routes.lock",
     });
   });
 
@@ -87,11 +89,64 @@ describe("repositoryPlaceOf a checkout below the workspace of the job", () => {
     expect(place).toStrictEqual({
       file: "apps/web/next-routes.lock",
       folder: "..",
+      key: "checkout/apps/web/next-routes.lock",
+    });
+  });
+});
+
+describe("repositoryPlaceOf nested repositories", () => {
+  it("includes the path to a submodule in annotations", async () => {
+    expect.hasAssertions();
+
+    const job = await makeJob();
+    await fs.mkdir(path.join(job.workspace, ".git"));
+    const place = await repositoryPlaceOf(path.join(job.app, LOCKFILE), {
+      cwd: job.app,
+      environment: inJob(job.workspace),
+    });
+
+    expect(place).toStrictEqual({
+      file: "checkout/apps/web/next-routes.lock",
+      folder: "checkout/apps/web",
+    });
+  });
+
+  it("finds the outer checkout even below the workspace", async () => {
+    expect.hasAssertions();
+
+    const job = await makeJob();
+    await fs.writeFile(path.join(job.app, ".git"), "gitdir: elsewhere\n");
+    const place = await repositoryPlaceOf(path.join(job.app, LOCKFILE), {
+      cwd: job.app,
+      environment: inJob(job.workspace),
+    });
+
+    expect(place).toStrictEqual({
+      file: "apps/web/next-routes.lock",
+      folder: "apps/web",
+      key: "checkout/apps/web/next-routes.lock",
     });
   });
 });
 
 describe("repositoryPlaceOf a lockfile in no repository below the workspace", () => {
+  it("checks a workspace root only once", async () => {
+    expect.hasAssertions();
+
+    const cwd = await makeTempDir();
+    const entries = vi.spyOn(fs, "lstat");
+    try {
+      await repositoryPlaceOf(path.join(cwd, LOCKFILE), {
+        cwd,
+        environment: {},
+      });
+
+      expect(entries.mock.calls).toStrictEqual([[path.join(cwd, ".git")]]);
+    } finally {
+      entries.mockRestore();
+    }
+  });
+
   it("names the lockfile from the workspace, as when the workspace is the repository", async () => {
     expect.hasAssertions();
 
@@ -135,6 +190,38 @@ describe("repositoryPlaceOf a lockfile in no repository below the workspace", ()
 });
 
 describe("repositoryPlaceOf a lockfile outside the workspace", () => {
+  it("omits the external folder from every public path", async () => {
+    expect.hasAssertions();
+
+    const workspace = await makeTempDir();
+    const cwd = await makeTempDir();
+    const place = await publicPlaceOf(path.join(cwd, LOCKFILE), {
+      cwd,
+      environment: inJob(workspace),
+    });
+
+    expect(place.file).toBe(LOCKFILE);
+    expect(place.folder).toBe("");
+    expect(place.key).toMatch(/^external-[a-f0-9]{64}$/u);
+  });
+});
+
+describe("repositoryPlaceOf and external repositories", () => {
+  it("uses the nearest nested repository outside the workspace", async () => {
+    expect.hasAssertions();
+
+    const job = await makeJob();
+    const elsewhere = await makeTempDir();
+    await fs.mkdir(path.join(job.app, ".git"));
+    const place = await repositoryPlaceOf(path.join(job.app, LOCKFILE), {
+      cwd: job.app,
+      environment: inJob(elsewhere),
+    });
+
+    expect(place.file).toBe(LOCKFILE);
+    expect(place.folder).toBe("");
+  });
+
   it("names it from the top of the repository that holds it", async () => {
     expect.hasAssertions();
 
@@ -181,5 +268,33 @@ describe("repositoryPlaceOf a folder named in other letters", () => {
     });
 
     expect(place.file).toBe(await heldAs(job.app));
+  });
+});
+
+describe("repositoryPlaceOf when a link leads to a non-UTF-8 path", () => {
+  it("uses the spelling of the link and keeps a distinct comment key", async () => {
+    expect.hasAssertions();
+
+    const job = await makeJob();
+    const alias = path.join(job.checkout, "alias");
+    const bytes = Buffer.concat([
+      Buffer.from(job.checkout + path.sep),
+      Buffer.from("782dfe", "hex"),
+    ]);
+    const resolved = vi.spyOn(fs, "realpath").mockResolvedValueOnce(bytes);
+    try {
+      const place = await repositoryPlaceOf(path.join(alias, LOCKFILE), {
+        cwd: job.checkout,
+        environment: inJob(job.workspace),
+      });
+
+      expect(place).toStrictEqual({
+        file: "alias/next-routes.lock",
+        folder: "",
+        key: "checkout/alias/next-routes.lock",
+      });
+    } finally {
+      resolved.mockRestore();
+    }
   });
 });

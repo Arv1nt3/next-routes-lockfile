@@ -1,5 +1,9 @@
 import type { CallGitHub, GitHubAnswer } from "./github-api.js";
-import { WARNING, commentThrough } from "./pull-request.fixtures.js";
+import {
+  PULL_REQUEST,
+  WARNING,
+  commentThrough,
+} from "./pull-request.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   fakeGitHub,
@@ -87,19 +91,20 @@ describe("commentOnPullRequest with a list that GitHub would not send", () => {
     expect(recorded.errors()).toBe(NOT_A_LIST);
   });
 
-  it("writes a new comment over none whose id GitHub would not give", async () => {
+  it("warns without posting when a marked comment has an impossible id", async () => {
     expect.hasAssertions();
 
     const github = githubThatLists([
-      { body: OLD, id: -1, user: { type: "Bot" } },
+      {
+        body: OLD,
+        id: -1,
+        user: { login: "github-actions[bot]", type: "Bot" },
+      },
     ]);
     const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
-    expect(github.calls.map((call) => call.method)).toStrictEqual([
-      "GET",
-      "POST",
-    ]);
-    expect(recorded.errors()).toBe("");
+    expect(github.calls.map((call) => call.method)).toStrictEqual(["GET"]);
+    expect(recorded.errors()).toBe(NOT_A_LIST);
   });
 });
 
@@ -145,6 +150,9 @@ describe("commentOnPullRequest with a write that GitHub would not answer so", ()
     { id: UNSAFE_ID },
     { body: "another comment" },
     { body: MARKER },
+    { user: undefined },
+    { user: { type: "Bot" } },
+    { user: { login: "github-actions[bot]" } },
   ])("warns when the new comment is answered with %o", async (fields) => {
     expect.hasAssertions();
 
@@ -176,6 +184,51 @@ describe("commentOnPullRequest with a write that GitHub would not answer so", ()
     );
 
     expect(recorded.errors()).toBe(NOT_WRITTEN);
+  });
+});
+
+describe("the account that actually wrote the comment", () => {
+  it("warns when the token belongs to a different bot", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringCommentWith(() => ({
+        user: { login: "another[bot]", type: "Bot" },
+      })),
+    );
+
+    expect(recorded.errors()).toContain("NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR");
+  });
+
+  it("confirms a trusted writer with a configured login", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringCommentWith(() => ({
+        author_association: "MEMBER",
+        user: { login: "team", type: "User" },
+      })),
+      { ...PULL_REQUEST, NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR: "team" },
+    );
+
+    expect(recorded.errors()).toBe("");
+  });
+
+  it("warns when the configured writer lacks the required association", async () => {
+    expect.hasAssertions();
+
+    const recorded = await commentThrough(
+      DRIFT_REPORT,
+      answeringCommentWith(() => ({
+        author_association: "CONTRIBUTOR",
+        user: { login: "team", type: "User" },
+      })),
+      { ...PULL_REQUEST, NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR: "team" },
+    );
+
+    expect(recorded.errors()).toContain("NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR");
   });
 });
 

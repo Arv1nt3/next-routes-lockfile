@@ -7,6 +7,7 @@ import {
   settingOf,
 } from "../shared/environment.js";
 import { isList, isRecord } from "../shared/guards.js";
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import type { Environment } from "../shared/environment.js";
 import { env } from "node:process";
 import path from "node:path";
@@ -29,8 +30,7 @@ const entryName = (index: number, root = ADAPTER_PATH): string => {
 };
 const CONFIGURED_PATH: string = entryName(0);
 
-const INVALID =
-  "The selected adapter cannot be identified. Wrap the final exported config with withRoutesLockfile, then run `npx next-routes-lockfile check`.";
+const INVALID = `The selected adapter cannot be identified. Wrap the final exported config with \`withRoutesLockfile\`. ${CHECK_AGAIN}`;
 
 // All copies of the wrapper in this process share these names.
 const bindingsOf = (environment: Environment): readonly string[] => {

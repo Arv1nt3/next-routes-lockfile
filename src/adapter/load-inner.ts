@@ -1,3 +1,4 @@
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import { createRequire } from "node:module";
 import { isRecord } from "../shared/guards.js";
 import path from "node:path";
@@ -112,7 +113,7 @@ const lookupBaseOf = async ({
   );
   if (current === undefined) {
     throw new Error(
-      "Cannot choose an adapter because multiple Next.js installations are loaded. Remove the preload or run `npx next-routes-lockfile check` with a single Next.js installation.",
+      `Cannot choose an adapter because multiple Next.js installations are loaded. Remove the preload or run the build with a single Next.js installation. ${CHECK_AGAIN}`,
     );
   }
   return current;

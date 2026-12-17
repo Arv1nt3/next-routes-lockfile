@@ -1,5 +1,6 @@
 import type { Command, RunRequest } from "./args.js";
 import type { System } from "./system.js";
+import { VERSION } from "./version.js";
 import { runnerOf } from "./package-manager.js";
 import { toPosix } from "../shared/files.js";
 import { typedWordOf } from "../shared/shell.js";
@@ -26,6 +27,23 @@ const wordsOf = (
   ...(build.length > 0 ? ["--", ...build] : []),
 ];
 
+/**
+ * The Action installs its own package independently of the checkout. An
+ * archive may be unpublished, so use the local install of the same archive.
+ * @param shell - The shell whose environment identifies the installation.
+ * @returns The command up to and including the package name or binary.
+ */
+const invocationOf = (shell: Shell): string => {
+  const { environment } = shell;
+  const source = environment["NEXT_ROUTES_LOCKFILE_ACTION"];
+  if (source === "registry") {
+    return `npx next-routes-lockfile@${VERSION}`;
+  }
+  return source === "archive"
+    ? "./node_modules/.bin/next-routes-lockfile"
+    : `${runnerOf(environment)} next-routes-lockfile`;
+};
+
 // Written to be pasted into a shell of this platform, so a word that a shell
 // would not read as it is goes in quotes. The folder has forward slashes,
 // which every shell on Windows takes too.
@@ -33,7 +51,7 @@ const typedLineOf = (words: readonly string[], shell: Shell): string => {
   const typed = words
     .map((word) => typedWordOf(word, shell.platform))
     .join(" ");
-  return `${runnerOf(shell.environment)} next-routes-lockfile ${typed}`;
+  return `${invocationOf(shell)} ${typed}`;
 };
 
 /**
@@ -62,4 +80,4 @@ const rerunOf =
   (dir: string, build: readonly string[]): string =>
     typedLineOf(wordsOf(request.command, dir, build), shell);
 
-export { acceptCommandOf, rerunOf };
+export { acceptCommandOf, invocationOf, rerunOf };

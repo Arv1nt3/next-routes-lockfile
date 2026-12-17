@@ -1,6 +1,6 @@
+import { ADVISORY_URL, ISSUES_URL } from "../shared/links.js";
 import { isList, isRecord } from "../shared/guards.js";
 import type { GitHubAnswer } from "./github-api.js";
-import { ISSUES_URL } from "../shared/links.js";
 
 type Headers = GitHubAnswer["headers"];
 
@@ -26,7 +26,7 @@ const PERMISSION_HINT =
 const MISSING_HINT = `GitHub gives that answer as well for a repository, a pull request or an API address that does not exist: check that \`GITHUB_REPOSITORY\`, \`GITHUB_REF\` and \`GITHUB_API_URL\` name this pull request. ${PERMISSION_HINT}`;
 const OUTAGE_HINT =
   "GitHub could not handle the request just now. Run the job again.";
-const BUG_HINT = `GitHub did not take the request that next-routes-lockfile sent. Please report it at ${ISSUES_URL} with this message.`;
+const BUG_HINT = `GitHub did not take the request that next-routes-lockfile sent. Before reporting it at ${ISSUES_URL}, remove private details from this message. Report security issues privately at ${ADVISORY_URL}.`;
 const RATE_LIMIT_HINT =
   "GitHub limits how many requests a token may send, and this token has sent too many.";
 
@@ -48,7 +48,7 @@ const describeError = (entry: unknown): string => {
 
 const bounded = (text: string): string =>
   text.length > ERRORS_ROOM
-    ? `${text.slice(0, ERRORS_ROOM - ELLIPSIS.length)}${ELLIPSIS}`
+    ? `${text.slice(0, ERRORS_ROOM - ELLIPSIS.length).replaceAll(/\p{Cs}/gu, "")}${ELLIPSIS}`
     : text;
 
 const errorsIn = (body: unknown): string => {
@@ -82,7 +82,8 @@ const waitOf = (headers: Headers): string => {
   // A header that is not there reads as `undefined`, which has no digits.
   const seconds = String(headers["retry-after"]);
   if (SECONDS.test(seconds)) {
-    return `Wait ${seconds} seconds, as GitHub asks, then run the job again.`;
+    const unit = seconds === "1" ? "second" : "seconds";
+    return `Wait ${seconds} ${unit}, as GitHub asks, then run the job again.`;
   }
   // A primary limit counts the requests of an hour.
   return headers["x-ratelimit-remaining"] === "0"

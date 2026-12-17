@@ -1,6 +1,7 @@
 import { acceptCommandOf, rerunOf } from "./accept-command.js";
 import { describe, expect, it, vi } from "vitest";
 import type { RunRequest } from "./args.js";
+import { VERSION } from "./version.js";
 import { parseInvocation } from "./args.js";
 import path from "node:path";
 
@@ -21,6 +22,31 @@ interface Typed {
   readonly typed: string;
   readonly word: string;
 }
+
+describe("commands produced by the GitHub Action", () => {
+  it("uses the verified version even when the checkout uses a different package manager", () => {
+    expect.hasAssertions();
+
+    const environment = {
+      NEXT_ROUTES_LOCKFILE_ACTION: "registry",
+      npm_config_user_agent: "pnpm/10.0.0",
+    };
+
+    expect(acceptCommandOf(REQUEST, { ...LINUX, environment })).toBe(
+      `npx next-routes-lockfile@${VERSION} update`,
+    );
+  });
+
+  it("uses the local binary for a checked archive rather than a registry version", () => {
+    expect.hasAssertions();
+
+    const environment = { NEXT_ROUTES_LOCKFILE_ACTION: "archive" };
+
+    expect(acceptCommandOf(REQUEST, { ...WINDOWS, environment })).toBe(
+      "./node_modules/.bin/next-routes-lockfile update",
+    );
+  });
+});
 
 describe(acceptCommandOf, () => {
   it("records the routes of the app in the current folder", () => {

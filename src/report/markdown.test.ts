@@ -6,6 +6,7 @@ import type { Report } from "./report.js";
 import { SUBJECT } from "../build/project.fixtures.js";
 import { routeOf } from "../core/classify.fixtures.js";
 import { summarize } from "./markdown.js";
+import { unreadableReport } from "./unreadable.js";
 
 vi.setConfig({ testTimeout: 1000 });
 
@@ -85,7 +86,63 @@ describe(summarize, () => {
   });
 });
 
+describe("repository paths in summaries", () => {
+  it("uses the repository name for the lockfile in an error with a line", () => {
+    expect.hasAssertions();
+
+    const report = unreadableReport(SUBJECT, {
+      kind: "content",
+      line: 1,
+      reason: "Missing header",
+    });
+    const summary = summarize(
+      report,
+      { file: "apps/web/next-routes.lock", folder: "apps/web" },
+      ROOMY,
+    );
+
+    expect(summary).toContain(
+      "Cannot read apps/web/next-routes&#46;lock&#58;1",
+    );
+  });
+
+  it("explains the external working folder separately in both the command and prompt", () => {
+    expect.hasAssertions();
+
+    const summary = summarize(
+      DRIFT_REPORT,
+      { file: FILE, folder: "../sibling" },
+      ROOMY,
+    );
+
+    expect(summary).toContain(
+      "This command ran outside the checkout in <code>&#46;&#46;/sibling</code>. Reproduce the same directory layout before running it.\n\n```sh\nnpx next-routes-lockfile update\n```",
+    );
+    expect(summary).toContain(
+      "The command ran outside the checkout in `../sibling`. Reproduce the same directory layout before using these paths.",
+    );
+  });
+});
+
 describe("summarize with text that Markdown would read as syntax", () => {
+  it("does not rewrite an unrelated path containing the lockfile name", () => {
+    expect.hasAssertions();
+
+    const report = failureReport(SUBJECT, {
+      detail: "Install dependencies.",
+      headline: "Next.js is not installed in next-routes.lock-admin.",
+    });
+    const summary = summarize(
+      report,
+      { file: "apps/web/next-routes.lock", folder: "apps/web" },
+      ROOMY,
+    );
+
+    expect(summary).toContain(
+      "Next&#46;js is not installed in next-routes&#46;lock-admin",
+    );
+  });
+
   it("writes a route so that GitHub shows it as it is", () => {
     expect.hasAssertions();
 

@@ -4,6 +4,7 @@ import type { Report } from "./report.js";
 import { buildThatRecords } from "../build/project.fixtures.js";
 import { commentOnPullRequest } from "./comment.js";
 import path from "node:path";
+import { publicPlaceOf } from "./repository-place.js";
 import { recordSystem } from "../cli/system.fixtures.js";
 
 // A job of pull request 7 of acme/shop that comments on it. The app is in the
@@ -44,7 +45,8 @@ const commentThrough = async (
   environment: JobEnvironment = PULL_REQUEST,
 ): Promise<RecordedSystem> => {
   const recorded = recordSystem(SHOP_DIR, buildThatRecords(), environment);
-  await commentOnPullRequest(report, LOCKFILE, { ...recorded.system, github });
+  const place = await publicPlaceOf(LOCKFILE, recorded.system);
+  await commentOnPullRequest(report, place, { ...recorded.system, github });
   return recorded;
 };
 

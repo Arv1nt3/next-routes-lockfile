@@ -1,12 +1,12 @@
 import { DRIFT_REPORT, MATCH_REPORT, mixedDriftOf } from "./report.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
+import { locationOf, publishToGitHub } from "./github.js";
 import type { Environment } from "../shared/environment.js";
 import type { RecordedSystem } from "../cli/system.fixtures.js";
 import { buildThatRecords } from "../build/project.fixtures.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
-import { publishToGitHub } from "./github.js";
 import { recordSystem } from "../cli/system.fixtures.js";
 import { summarize } from "./markdown.js";
 
@@ -51,13 +51,21 @@ const startJob = async (environment: Environment = {}): Promise<Job> => {
   };
 };
 
+const publish = async (
+  { lockfile, recorded }: Job,
+  report: typeof DRIFT_REPORT,
+): Promise<void> => {
+  const { system } = recorded;
+  await publishToGitHub(report, await locationOf(lockfile, system), system);
+};
+
 describe("publishToGitHub with a summary of the job", () => {
   it("adds every report to the summary", async () => {
     expect.hasAssertions();
 
     const job = await startJob();
-    await publishToGitHub(MATCH_REPORT, job.lockfile, job.recorded.system);
-    await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
+    await publish(job, MATCH_REPORT);
+    await publish(job, DRIFT_REPORT);
 
     await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(
       summarize(MATCH_REPORT, PLACE, SUMMARY_ROOM) +
@@ -70,7 +78,7 @@ describe("publishToGitHub with a summary of the job", () => {
     expect.hasAssertions();
 
     const job = await startJob();
-    await publishToGitHub(MATCH_REPORT, job.lockfile, job.recorded.system);
+    await publish(job, MATCH_REPORT);
     const summary = await fs.readFile(job.summaryFile, "utf8");
 
     expect(summary.split("\n").at(0)).toBe(
@@ -85,7 +93,7 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
 
     const job = await startJob();
     const report = mixedDriftOf(MANY_ROUTES);
-    await publishToGitHub(report, job.lockfile, job.recorded.system);
+    await publish(job, report);
     const { size } = await fs.stat(job.summaryFile);
 
     expect(size).toBeLessThanOrEqual(SUMMARY_ROOM);
@@ -99,7 +107,7 @@ describe("publishToGitHub with a summary it cannot write whole", () => {
 
     // A folder is in the place of the file.
     const job = await startJob({ GITHUB_STEP_SUMMARY: await makeTempDir() });
-    await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
+    await publish(job, DRIFT_REPORT);
 
     expect(job.recorded.errors()).toMatch(
       /^::warning title=next-routes-lockfile::Could not write the summary of the job\. E[A-Z]+: .+[^.]\.\n$/u,
@@ -114,7 +122,7 @@ describe("publishToGitHub after other reports of the same step", () => {
     const job = await startJob();
     await fs.writeFile(job.summaryFile, EARLIER);
     const report = mixedDriftOf(MANY_ROUTES);
-    await publishToGitHub(report, job.lockfile, job.recorded.system);
+    await publish(job, report);
     const summary = await fs.readFile(job.summaryFile, "utf8");
 
     expect(sizeOf(summary)).toBeLessThanOrEqual(SUMMARY_ROOM);
@@ -129,7 +137,7 @@ describe("publishToGitHub after other reports of the same step", () => {
     const report = summarize(MATCH_REPORT, PLACE, SUMMARY_ROOM);
     const earlier = "x".repeat(SUMMARY_ROOM - sizeOf(report));
     await fs.writeFile(job.summaryFile, earlier);
-    await publishToGitHub(MATCH_REPORT, job.lockfile, job.recorded.system);
+    await publish(job, MATCH_REPORT);
 
     await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(
       earlier + report,
@@ -142,7 +150,7 @@ describe("publishToGitHub after other reports of the same step", () => {
     const job = await startJob();
     const earlier = "x".repeat(SUMMARY_ROOM - ALMOST_NOTHING);
     await fs.writeFile(job.summaryFile, earlier);
-    await publishToGitHub(DRIFT_REPORT, job.lockfile, job.recorded.system);
+    await publish(job, DRIFT_REPORT);
 
     await expect(fs.readFile(job.summaryFile, "utf8")).resolves.toBe(earlier);
     expect(job.recorded.errors()).toBe(

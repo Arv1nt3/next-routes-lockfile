@@ -55,7 +55,7 @@ const expectRefusal = async (text: string, problem: string): Promise<void> => {
   assert.ok(!result.ok);
 
   expect(result.failure.evidence).toContain(
-    `The build produced a malformed prerender-manifest.json. ${problem} Route modes and revalidation times cannot be verified. Check that no build step rewrites this file, then run \`npx next-routes-lockfile check\` from the app folder.`,
+    `The build produced a malformed prerender-manifest.json. ${problem} Route modes and revalidation times cannot be verified. Check that no build step rewrites this file. In the app folder, make sure the same verified CLI version or archive is installed locally. Then run \`./node_modules/.bin/next-routes-lockfile check\`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run \`yarn next-routes-lockfile check\` if no script has that name.`,
   );
 };
 

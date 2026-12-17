@@ -1,5 +1,6 @@
 import type { EdgeRoutes, FunctionOutput } from "../core/build-result.js";
 import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import type { Manifests } from "../shared/build-identity.js";
 
 // How the middleware manifest starts the name of a function of the Pages
@@ -20,7 +21,7 @@ const NO_EDGE_ROUTES: EdgeRoutes = {};
 
 const cannotUse = (file: string, reason: string): never => {
   throw new SyntaxError(
-    `Cannot use ${file}. ${reason} The route list cannot be verified. Check that no build step changes the manifests, then run \`npx next-routes-lockfile check\` from the app folder.`,
+    `Cannot use ${file}. ${reason} The route list cannot be verified. Check that no build step changes the manifests. ${CHECK_AGAIN}`,
   );
 };
 

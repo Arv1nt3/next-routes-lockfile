@@ -1,5 +1,6 @@
 import type { PathOwners, RevalidateTimes } from "../core/build-result.js";
 import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import type { Manifests } from "../shared/build-identity.js";
 
 /** What the prerender manifest of a build says. */
@@ -81,7 +82,7 @@ const dataRouteOf = ([, entry]: Entry): readonly string[] =>
 // revalidates. Never let a partial reading prove a lockfile matches.
 const malformedManifest = (problem: string): never => {
   throw new SyntaxError(
-    `The build produced a malformed prerender-manifest.json. ${problem} Route modes and revalidation times cannot be verified. Check that no build step rewrites this file, then run \`npx next-routes-lockfile check\` from the app folder.`,
+    `The build produced a malformed prerender-manifest.json. ${problem} Route modes and revalidation times cannot be verified. Check that no build step rewrites this file. ${CHECK_AGAIN}`,
   );
 };
 

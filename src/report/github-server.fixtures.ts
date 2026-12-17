@@ -74,7 +74,7 @@ const startLocalGitHub = async (): Promise<LocalGitHub> => {
 
 /**
  * Answers a request to write a comment as GitHub does: with the comment, as
- * the request gave it, and its id.
+ * the request gave it, with its id and author.
  * @param id - The id of the comment.
  * @returns What makes the answer from the body of the request.
  */
@@ -83,7 +83,11 @@ const writtenComment =
   (body: string): string => {
     const comment: unknown = JSON.parse(body);
     ok(isRecord(comment));
-    return JSON.stringify({ ...comment, id });
+    return JSON.stringify({
+      ...comment,
+      id,
+      user: { login: "github-actions[bot]", type: "Bot" },
+    });
   };
 
 /**

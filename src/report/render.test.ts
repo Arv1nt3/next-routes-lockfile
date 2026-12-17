@@ -86,6 +86,29 @@ describe(renderText, () => {
 });
 
 describe("renderText of a large diff", () => {
+  it("keeps a long outlier intact without padding every line to its width", () => {
+    expect.hasAssertions();
+
+    const columns = 64;
+    const length = 2000;
+    const long = `/${"z".repeat(length)}`;
+    const short = "/one";
+    const report = driftReport(
+      SUBJECT,
+      {
+        added: [routeOf(short, "static"), routeOf(long, "static")],
+        changed: [],
+        removed: [],
+      },
+      "",
+    );
+
+    expect(renderText(report, plainly)).toContain(
+      `${short.padEnd(columns)}  static\n  + added    ${long}  static\n`,
+    );
+    expect(renderJson(report)).toContain(`${short.padEnd(columns)}  static`);
+  });
+
   it("measures each route once", () => {
     expect.hasAssertions();
 
@@ -223,7 +246,11 @@ describe(describeUsageError, () => {
     expect.hasAssertions();
 
     expect(
-      describeUsageError("Unknown option `--fast`.", "pnpm exec", marking),
+      describeUsageError(
+        "Unknown option `--fast`.",
+        "pnpm exec next-routes-lockfile",
+        marking,
+      ),
     ).toBe(
       "<failure>✗ Unknown option `--fast`.</failure>\nRun `pnpm exec next-routes-lockfile --help` to see how it is used.\n",
     );

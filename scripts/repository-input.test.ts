@@ -1,9 +1,38 @@
-import { describe, expect, it, vi } from "vitest";
-import { git, makeRepository } from "./repository.fixtures.ts";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { git, makeRepository, startGit } from "./repository.fixtures.ts";
+import { once } from "node:events";
 
 vi.setConfig({ testTimeout: 20_000 });
 
 const PIPE_OVERFLOW = 8_388_608;
+
+describe("a test ending with Git still running", () => {
+  it("stops and joins the writer before removing its repository", async () => {
+    expect.hasAssertions();
+
+    const { root } = await makeRepository([]);
+    // Register the observer before the writer so it runs after its cleanup.
+    const started = Promise.withResolvers<ReturnType<typeof startGit>>();
+    let ended = false;
+    onTestFinished(async () => {
+      const { child, exit } = await started.promise;
+      const alreadyClosed = ended;
+      child.stdin.end();
+      await exit;
+
+      expect(alreadyClosed).toBe(true);
+    });
+    // Keep stdin open so the real Git writer is still waiting at teardown.
+    const writer = startGit(root, ["hash-object", "-w", "--stdin"]);
+    started.resolve(writer);
+    writer.child.once("close", () => {
+      ended = true;
+    });
+    await once(writer.child, "spawn");
+
+    expect(ended).toBe(false);
+  });
+});
 
 describe(git, () => {
   it("distinguishes no input from a blob on standard input", async () => {

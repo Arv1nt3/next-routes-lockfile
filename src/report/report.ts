@@ -46,6 +46,8 @@ interface Report {
   /** Path of the lockfile, relative to where the command ran. */
   readonly lockfile: string;
   readonly status: Status;
+  /** The command uses the quoting rules of PowerShell on Windows. */
+  readonly powerShell?: boolean;
 }
 
 /** What a run is about. Every report of the run repeats it. */
@@ -91,7 +93,8 @@ a decision, so it has to be recorded.`;
 
 const OPEN_PATHS_HINT = `The number of paths of a route follows your content when its pages come from
 a CMS or a database. To stop recording it for such a route, write \`paths=*\`
-on its line of the lockfile. \`update\` keeps it there.`;
+on its line of the lockfile. \`update\` keeps it while the route still has a path count,
+including zero. If the count disappears and returns, set the star again.`;
 
 const ACCEPT_INTRO =
   "If this change is intended, record it and commit the lockfile:";
@@ -180,11 +183,17 @@ const onlyPathsDiffer = ({ now, was }: RouteChange): boolean =>
   now.paths !== undefined &&
   withoutPaths(was) === withoutPaths(now);
 
-const driftDetailOf = (diff: RouteDiff): string =>
+/**
+ * Explains the differences and how to review them in this environment.
+ * @param diff - What changed in the build.
+ * @param next - The safe next step for the reader.
+ * @returns The explanation, including how to handle variable path counts.
+ */
+const driftDetailOf = (diff: RouteDiff, next: string = ACCEPT_INTRO): string =>
   [
     DRIFT_REASON,
     ...(diff.changed.some(onlyPathsDiffer) ? [OPEN_PATHS_HINT] : []),
-    ACCEPT_INTRO,
+    next,
   ].join(PARAGRAPH_BREAK);
 
 /**
@@ -262,6 +271,7 @@ const exitCodeOf = (report: Report): number => EXIT_CODES[report.status];
 
 export {
   countOf,
+  driftDetailOf,
   driftReport,
   exitCodeOf,
   failureReport,

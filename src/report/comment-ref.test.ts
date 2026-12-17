@@ -15,6 +15,11 @@ describe("commentOnPullRequest outside a pull request", () => {
     "refs/heads/main",
     "refs/tags/v1",
     "refs/pull/abc/merge",
+    "refs/pull/0/merge",
+    "refs/pull/01/merge",
+    "refs/pull/7/",
+    "refs/pull/7/merge/extra",
+    "refs/pull/7/other",
     // A branch may be named like the ref of a pull request.
     "refs/heads/refs/pull/7/merge",
   ])("says in a plain line why it wrote no comment for %s", async (ref) => {
@@ -28,10 +33,12 @@ describe("commentOnPullRequest outside a pull request", () => {
 
     expect(github.calls).toHaveLength(0);
     expect(recorded.errors()).toBe(
-      `No comment was written: the job runs for \`${ref}\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
+      `No comment was written: unsupported pull request ref \`${ref}\`. ${ON_PULL_REQUEST}\n`,
     );
   });
+});
 
+describe("commentOnPullRequest with an unusual ref", () => {
   it("shows a character of the ref that does not show as itself", async () => {
     expect.hasAssertions();
 
@@ -42,7 +49,7 @@ describe("commentOnPullRequest outside a pull request", () => {
     });
 
     expect(recorded.errors()).toBe(
-      `No comment was written: the job runs for \`"refs/heads/a${BACKSLASH}u200bb"\`, not for a pull request. ${ON_PULL_REQUEST}\n`,
+      `No comment was written: unsupported pull request ref \`"refs/heads/a${BACKSLASH}u200bb"\`. ${ON_PULL_REQUEST}\n`,
     );
   });
 
@@ -60,10 +67,25 @@ describe("commentOnPullRequest outside a pull request", () => {
 
       expect(github.calls).toHaveLength(0);
       expect(recorded.errors()).toBe(
-        `No comment was written: \`GITHUB_REF\` is not set, so this is not a job of a pull request. ${ON_PULL_REQUEST}\n`,
+        `No comment was written: \`GITHUB_REF\` is not set, so the pull request cannot be identified. ${ON_PULL_REQUEST}\n`,
       );
     },
   );
+});
+
+describe("commentOnPullRequest for pull_request_target", () => {
+  it("does not use a privileged event even with an overridden merge ref", async () => {
+    expect.hasAssertions();
+
+    const github = fakeGitHub();
+    const recorded = await commentThrough(DRIFT_REPORT, github.call, {
+      ...PULL_REQUEST,
+      GITHUB_EVENT_NAME: "pull_request_target",
+    });
+
+    expect(github.calls).toHaveLength(0);
+    expect(recorded.errors()).toContain("pull_request_target");
+  });
 });
 
 describe("commentOnPullRequest without the address of the repository", () => {

@@ -26,7 +26,7 @@ const MISSING_HINT = `GitHub gives that answer as well for a repository, a pull 
 const OUTAGE_HINT =
   "GitHub could not handle the request just now. Run the job again.";
 const BUG_HINT =
-  "GitHub did not take the request that next-routes-lockfile sent. Please report it at https://github.com/Arv1nt3/next-routes-lockfile/issues with this message.";
+  "GitHub did not take the request that next-routes-lockfile sent. Before reporting it at https://github.com/Arv1nt3/next-routes-lockfile/issues, remove private details from this message. Report security issues privately at https://github.com/Arv1nt3/next-routes-lockfile/security/advisories/new.";
 const LIMITED =
   "GitHub limits how many requests a token may send, and this token has sent too many.";
 const SECONDARY = "You have exceeded a secondary rate limit.";
@@ -194,6 +194,50 @@ describe("refusalOf with the reasons that GitHub lists", () => {
 });
 
 describe("refusalOf with a long list of reasons", () => {
+  it("keeps Unicode characters whole around the limit", () => {
+    expect.hasAssertions();
+
+    const emoji = "😀";
+    const prefix = "x".repeat(ERRORS_ROOM - emoji.length);
+    const atLimit = prefix + emoji;
+
+    expect(refusalOf(answerOf(UNPROCESSABLE, { errors: [atLimit] }))).toContain(
+      `(${atLimit})`,
+    );
+    expect(
+      refusalOf(answerOf(UNPROCESSABLE, { errors: [`${atLimit}x`] })),
+    ).toContain(`(${prefix}…)`);
+    expect(
+      refusalOf(answerOf(UNPROCESSABLE, { errors: [`${prefix}x${emoji}`] })),
+    ).toContain(`(${prefix}x…)`);
+  });
+
+  it.each([
+    ["0", "seconds"],
+    ["1", "second"],
+    ["2", "seconds"],
+  ])("uses the unit requested for %s", (duration, unit) => {
+    expect.hasAssertions();
+
+    const answer = answerOf(TOO_MANY_REQUESTS, {}, { "retry-after": duration });
+
+    expect(refusalOf(answer)).toContain(`Wait ${duration} ${unit},`);
+  });
+
+  it("directs a server diagnostic to a private channel when appropriate", () => {
+    expect.hasAssertions();
+
+    const answer = answerOf(UNPROCESSABLE, {
+      message: "Sample tenant id: blue-team",
+    });
+
+    expect(refusalOf(answer)).toBe(
+      `GitHub answered 422 (Sample tenant id: blue-team). ${BUG_HINT}`,
+    );
+  });
+});
+
+describe("refusalOf with many reasons", () => {
   it("keeps the start of a long list", () => {
     expect.hasAssertions();
 

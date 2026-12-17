@@ -146,7 +146,14 @@ describe("run update", () => {
     await run(argv, app.system);
 
     expect(app.builds).toMatchObject([
-      { command: { cwd: app.system.cwd, file: "npm run build", shell: true } },
+      {
+        command: {
+          arguments: ["run", "build"],
+          cwd: app.system.cwd,
+          file: "npm",
+          shell: false,
+        },
+      },
     ]);
   });
 });

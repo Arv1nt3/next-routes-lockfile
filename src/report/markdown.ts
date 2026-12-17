@@ -1,6 +1,12 @@
 import { countOf, lockfileIn } from "./report.js";
 import { fenceFor, visibly } from "./quoting.js";
-import { headlineOf, joinSections, plainly, renderPrompt } from "./render.js";
+import {
+  headlineOf,
+  joinSections,
+  outsideCheckout,
+  plainly,
+  renderPrompt,
+} from "./render.js";
 import { Buffer } from "node:buffer";
 import type { Report } from "./report.js";
 import type { RouteDiff } from "../core/diff.js";
@@ -122,6 +128,8 @@ interface Place {
   readonly file: string;
   /** The folder the command ran in; empty for the root. */
   readonly folder: string;
+  /** Workspace-relative name when the checkout sits below the workspace. */
+  readonly key?: string;
 }
 
 // What a summary shows of its report. The rows and the prompt are the parts
@@ -139,14 +147,23 @@ interface Shown {
 const headlineIn = (report: Report, file: string): string =>
   headlineOf(
     report.status,
-    report.headline.replace(lockfileIn(report), () => visibly(file)),
+    report.status === "error" && report.findings.length === 0
+      ? report.headline
+      : report.headline.replace(lockfileIn(report), () => visibly(file)),
     plainly,
   );
 
 // Someone who copies the command from a comment runs it at the root of the
 // repository, unless the comment says where the job ran it.
-const acceptBlock = (accept: string, folder: string): string => {
-  const block = fenced(accept, "sh");
+const acceptBlock = (
+  accept: string,
+  folder: string,
+  powershell: boolean,
+): string => {
+  const block = fenced(accept, powershell ? "powershell" : "sh");
+  if (outsideCheckout(folder)) {
+    return `This command ran outside the checkout in ${code(folder)}. Reproduce the same directory layout before running it.${SECTION_BREAK}${block}`;
+  }
   return folder === ""
     ? block
     : `Run it in ${code(folder)}:${SECTION_BREAK}${block}`;
@@ -154,7 +171,8 @@ const acceptBlock = (accept: string, folder: string): string => {
 
 const HEADING = "### next-routes-lockfile";
 
-const headingOf = (place: Place): string => `${HEADING}: ${code(place.file)}`;
+const headingOf = (place: Place): string =>
+  `${HEADING}: ${code(place.key ?? place.file)}`;
 
 // The blank line at the end keeps a report that is added after this one, in
 // the same summary, from running into it.
@@ -172,7 +190,7 @@ const compose = (report: Report, place: Place, shown: Shown): string => {
     report.evidence === undefined ? undefined : EVIDENCE_NOTE,
     report.accept === undefined
       ? undefined
-      : acceptBlock(report.accept, place.folder),
+      : acceptBlock(report.accept, place.folder, report.powerShell === true),
     prompt === undefined ? undefined : promptBlock(prompt),
   ]);
 };
@@ -214,10 +232,9 @@ const withoutPrompt = (
       prompt: undefined,
       rows: rows.slice(0, count),
     });
-  const complete = withRows(rows.length);
-  return fits(complete)
-    ? complete
-    : withRows(largestPassing(rows.length, (count) => fits(withRows(count))));
+  return withRows(
+    largestPassing(rows.length, (count) => fits(withRows(count))),
+  );
 };
 
 /**
@@ -241,13 +258,16 @@ const summarize = (report: Report, place: Place, room: number): string => {
   // of a large app, and a report that is too long is written again with some.
   const rows = rowsOf(report.diff);
   const drafted = (shown: Shown): string => compose(report, place, shown);
-  const whole = drafted({
-    leftOut: 0,
-    prompt: renderPrompt(report, place.folder),
-    rows,
-  });
-  if (fits(whole)) {
-    return whole;
+  // A full table takes priority over the prompt. Measuring every route
+  // again for a prompt that cannot fit would dominate large summaries.
+  const complete = drafted({ leftOut: 0, prompt: undefined, rows });
+  if (fits(complete)) {
+    const whole = drafted({
+      leftOut: 0,
+      prompt: renderPrompt(report, place.folder),
+      rows,
+    });
+    return fits(whole) ? whole : complete;
   }
   const shown = withoutPrompt(rows, drafted, fits);
   return fits(shown) ? shown : shortForm(report, place, room);

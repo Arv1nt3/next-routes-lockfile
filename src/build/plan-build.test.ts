@@ -12,7 +12,6 @@ vi.setConfig({ testTimeout: 5000 });
 
 const CWD = path.resolve("work");
 
-// Creates the folder of an app whose Next.js has no failure of its own.
 const makeNewerProject = async (): Promise<string> => {
   const projectDir = await makeTempDir();
   await installNext(projectDir, '{"version":"16.3.5"}');
@@ -69,14 +68,65 @@ describe("planBuild for a Next.js with a known failure", () => {
   );
 });
 
+describe("planBuild with a POSIX build command", () => {
+  it.each(["if", "case", "a=b", "ok=demo", "echo", "npm"])(
+    "executes %s as the program, keeping literal argument boundaries",
+    async (name) => {
+      expect.hasAssertions();
+
+      const words = ["", "one two", "&&", "*", "$HOME"];
+      const subject = {
+        command: [name, ...words],
+        cwd: CWD,
+        platform: "linux",
+        projectDir: await makeProject(),
+        rerun,
+      };
+
+      await expect(planBuild(subject)).resolves.toMatchObject({
+        ok: true,
+        value: {
+          command: { arguments: words, cwd: CWD, file: name, shell: false },
+        },
+      });
+    },
+  );
+
+  it("retains a single shell command line", async () => {
+    expect.hasAssertions();
+
+    const line = "cd app && npm run build";
+    const subject = {
+      command: [line],
+      cwd: CWD,
+      platform: "linux",
+      projectDir: await makeProject(),
+      rerun,
+    };
+
+    await expect(planBuild(subject)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        command: {
+          arguments: [],
+          cwd: CWD,
+          file: line,
+          shell: true,
+          text: line,
+        },
+      },
+    });
+  });
+});
+
 describe("planBuild with a build command of the user", () => {
-  it("runs it in a shell, where the user is", async () => {
+  it("uses a shell on Windows, where the user is", async () => {
     expect.hasAssertions();
 
     const subject = {
       command: ["npm", "run", "build"],
       cwd: CWD,
-      platform,
+      platform: "win32",
       projectDir: await makeNewerProject(),
       rerun,
     };
@@ -101,11 +151,11 @@ describe("planBuild with a build command of the user", () => {
     const subject = {
       command,
       cwd: CWD,
-      platform,
+      platform: "win32",
       projectDir: await makeProject(),
       rerun,
     };
-    const line = commandLineOf(command, platform);
+    const line = commandLineOf(command, subject.platform);
 
     expect(line).not.toBe(command.join(" "));
     await expect(planBuild(subject)).resolves.toMatchObject({
@@ -124,7 +174,7 @@ describe("planBuild with a build command and no Next.js in the app", () => {
     const subject = {
       command: ["make", "build"],
       cwd: CWD,
-      platform,
+      platform: "win32",
       projectDir: await makeTempDir(),
       rerun,
     };

@@ -66,7 +66,14 @@ describe(examine, () => {
     await examine(request, targetOf(request, system), system);
 
     expect(builds).toMatchObject([
-      { command: { cwd: system.cwd, file: "npm run build", shell: true } },
+      {
+        command: {
+          arguments: ["run", "build"],
+          cwd: system.cwd,
+          file: "npm",
+          shell: false,
+        },
+      },
     ]);
   });
 });

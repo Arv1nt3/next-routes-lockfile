@@ -1,10 +1,10 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { restoreProcessAfterTest, saveListeners } from "./terminal.fixtures.js";
+import type { StreamName } from "./terminal.fixtures.js";
 import { outputOf } from "./terminal.js";
 import process from "node:process";
 
 vi.setConfig({ testTimeout: 1000 });
-
-type StreamName = "stderr" | "stdout";
 
 const EXIT_DIFFERENT = 1;
 const EXIT_ERROR = 2;
@@ -12,33 +12,6 @@ const ONE_LISTENER = 1;
 
 // What was written to each stream of the process, call by call.
 type Written = Readonly<Record<StreamName, readonly unknown[]>>;
-
-// A listener of a stream, which the stream hands back as any function.
-const isListener = (value: unknown): value is (error: unknown) => void =>
-  typeof value === "function";
-
-// Takes the listeners that a test adds to a stream away again when it ends.
-const removeListenersAfterTest = (name: StreamName): void => {
-  const stream = process[name];
-  const before = new Set(stream.listeners("error"));
-  onTestFinished(() => {
-    for (const listener of stream.listeners("error")) {
-      if (!before.has(listener) && isListener(listener)) {
-        stream.off("error", listener);
-      }
-    }
-  });
-};
-
-// Puts the streams and the exit code of the process back when the test ends.
-const restoreProcessAfterTest = (): void => {
-  const { exitCode } = process;
-  removeListenersAfterTest("stderr");
-  removeListenersAfterTest("stdout");
-  onTestFinished(() => {
-    process.exitCode = exitCode;
-  });
-};
 
 // Writes to an output of a stream twice, and the stream fails in between
 // with an error of this code.
@@ -57,6 +30,21 @@ const writeAroundFailure = (
 };
 
 describe("outputOf writing", () => {
+  it("keeps earlier error handlers when removing the one from the test", () => {
+    expect.hasAssertions();
+
+    restoreProcessAfterTest();
+    const earlier = vi.fn<() => void>();
+    process.stdout.on("error", earlier);
+    const before = process.stdout.listeners("error");
+    const restore = saveListeners("stdout");
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    outputOf("stdout").write("text");
+    restore();
+
+    expect(process.stdout.listeners("error")).toStrictEqual(before);
+  });
+
   it.each<StreamName>(["stderr", "stdout"])(
     "writes to the %s stream of the process",
     (name) => {

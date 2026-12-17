@@ -64,7 +64,11 @@ describe(registerAdapter, () => {
     registerAdapter(PRIMARY);
 
     expect(selectedAdapter(env, FALLBACK)).toBe("./default.mjs");
-    expect(() => selectedAdapter(env, ENTRY)).toThrow("cannot be identified");
+    expect(() => selectedAdapter(env, ENTRY)).toThrow(
+      new Error(
+        "The selected adapter cannot be identified. Wrap the final exported config with `withRoutesLockfile`. In the app folder, make sure the same verified CLI version or archive is installed locally. Then run `./node_modules/.bin/next-routes-lockfile check`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run `yarn next-routes-lockfile check` if no script has that name.",
+      ),
+    );
   });
 
   it("defaults to the recording module in this copy of the package", () => {
@@ -219,7 +223,11 @@ describe("the configuration actually selected by Next.js", () => {
     await expect(modifyThrough(adapter, config)).resolves.toBeUndefined();
     await expect(
       adapter.onBuildComplete({ ...contextOf(cwd), config }),
-    ).rejects.toThrow("No matching configuration");
+    ).rejects.toThrow(
+      new Error(
+        "No matching configuration for this build. The recorder cannot select the original adapter. Wrap the final exported config with `withRoutesLockfile`. In the app folder, make sure the same verified CLI version or archive is installed locally. Then run `./node_modules/.bin/next-routes-lockfile check`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run `yarn next-routes-lockfile check` if no script has that name.",
+      ),
+    );
   });
 });
 

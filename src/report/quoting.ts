@@ -42,8 +42,8 @@ const fenceFor = (text: string, shortest: number): string => {
  * its characters shows. Unquoted, a line break would split the name in two,
  * and two of them would end a paragraph of Markdown. So a name with a line
  * break, a tab, a zero-width space or another character that does not show
- * as itself is written in double quotes with escapes, as JSON writes a
- * string and as Git quotes such a path.
+ * as itself is written in double quotes with JavaScript display escapes.
+ * A format character above U+FFFF uses braces, which JSON does not accept.
  * @param name - The name.
  * @returns The name as it is, or quoted.
  */

@@ -12,6 +12,7 @@ interface QuoteCase {
 
 describe(quoted, () => {
   it.each<QuoteCase>([
+    { name: "a backslash", text: "\\", written: String.raw`"\\"` },
     { name: "a plain text", text: "2.1", written: '"2.1"' },
     { name: "a quote", text: 'a"b', written: String.raw`"a\"b"` },
     { name: "a line break", text: "a\nb", written: String.raw`"a\nb"` },
@@ -61,7 +62,7 @@ describe(hasInvisible, () => {
     },
   );
 
-  it.each(["apps/web", "漢", "\u{1F600}", "a b"])(
+  it.each(["apps/web", "漢", "\u{1F600}", "a b", '"', "\\"])(
     "finds nothing in %j",
     (text) => {
       expect.hasAssertions();

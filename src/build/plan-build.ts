@@ -42,17 +42,31 @@ interface BuildPlan {
   readonly knownFailure: string | undefined;
 }
 
-// A shell runs the command, as the user's own terminal would. It starts where
-// the user is, which is where a command like `npm run build` belongs.
-const customBuildOf = (subject: BuildSubject): BuildCommand => ({
-  arguments: [],
-  cwd: subject.cwd,
-  file: commandLineOf(subject.command, subject.platform),
-  shell: true,
-  text: commandTextOf(subject.command),
-});
-
 const WINDOWS = "win32";
+const ONE_WORD = 1;
+
+// A single shell line stays a shell line. On POSIX a program and arguments
+// go straight to spawn: sh can treat the program name as a reserved word,
+// assignment or built-in. Windows needs cmd.exe to start scripts like npm.cmd.
+const customBuildOf = ({
+  command,
+  cwd,
+  platform,
+}: BuildSubject): BuildCommand => {
+  const text = commandTextOf(command);
+  if (platform === WINDOWS || command.length === ONE_WORD) {
+    return {
+      arguments: [],
+      cwd,
+      file: commandLineOf(command, platform),
+      shell: true,
+      text,
+    };
+  }
+  const [file, ...words] = command;
+  return { arguments: words, cwd, file: String(file), shell: false, text };
+};
+
 // The longest path of a folder that Windows starts a program in. Starting
 // Node.js in a folder with a longer path fails with ENOENT, although Node.js
 // is there.

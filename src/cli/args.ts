@@ -1,4 +1,5 @@
 import { cannotPassOn } from "../shared/shell.js";
+import { codeSpan } from "../report/quoting.js";
 import { parseArgs } from "node:util";
 
 /** What the command line does with the routes of a build. */
@@ -90,7 +91,9 @@ Options:
   --json         Print the result as JSON
   --comment      In GitHub Actions, also write the result as a comment on the
                  pull request. Needs the token of the job, with
-                 pull-requests: write, in NEXT_ROUTES_LOCKFILE_TOKEN
+                 pull-requests: write. Prefer NEXT_ROUTES_LOCKFILE_TOKEN,
+                 hidden from the build. The fallback GITHUB_TOKEN is also
+                 available to the build.
   -h, --help     Show this help
   -v, --version  Show the version
 
@@ -99,9 +102,9 @@ command last, for example:
 
   next-routes-lockfile check -- npm run build
 
-Everything after \`--\` is the build command. Without \`--\`, the build command
-starts at the first word after \`check\` or \`update\` that is not one of the
-options above, so the options come first.
+Put options first. Everything after \`--\` is the build command. Use \`'--'\` in
+PowerShell. Always include the separator if the program name starts with
+\`-\` or is itself \`check\` or \`update\`.
 `;
 
 // `parseArgs` only splits the words here. It runs in its lenient mode, because
@@ -177,7 +180,7 @@ const optionProblem = (
     return dirProblem(option);
   }
   if (!FLAGS.has(option.name)) {
-    return `Unknown option \`${wordOf(option, words)}\`.`;
+    return `Unknown option ${codeSpan(wordOf(option, words))}.`;
   }
   return option.value === undefined
     ? undefined
@@ -189,10 +192,8 @@ const isCommand = (word: string | undefined): word is Command =>
 
 const invalid = (problem: string): Invocation => ({ kind: "invalid", problem });
 
-// A blank program name, empty or of white space only, is refused rather than
-// started. It most often comes from a quoted variable that was not set, and
-// even where a file of that name could exist, it is not a build command that
-// anyone meant to type.
+// An unset variable can give an empty word. Treat white space alone as blank
+// too, even where a file with that name could exist.
 const isBlank = (word: string): boolean => word.trim() === "";
 
 const hasFlag = (options: readonly OptionToken[], name: string): boolean =>
@@ -238,7 +239,7 @@ const toRunRequest = (
   }
   if (!isCommand(command)) {
     return invalid(
-      `Unknown command \`${command}\`. Expected \`check\` or \`update\`.`,
+      `Unknown command ${codeSpan(command)}. Expected \`check\` or \`update\`.`,
     );
   }
   const problem = buildCommandProblem(command, words);

@@ -1,20 +1,12 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { VERSION } from "./cli/version.js";
 import process from "node:process";
+import { restoreProcessAfterTest } from "./cli/terminal.fixtures.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
 const EXIT_ERROR = 2;
-
-// Puts back what a run of the command sets on the process that runs the
-// tests, when the test ends.
-const restoreProcessAfterTest = (): void => {
-  const { argv, exitCode } = process;
-  onTestFinished(() => {
-    process.argv = argv;
-    process.exitCode = exitCode;
-  });
-};
+const ONE_DIAGNOSTIC = 1;
 
 // Runs the command with these arguments, as a new process would.
 const runCommand = async (...words: readonly string[]): Promise<void> => {
@@ -52,6 +44,7 @@ describe("the next-routes-lockfile command", () => {
     expect(errors).toHaveBeenCalledWith(
       expect.stringContaining("no space left on device"),
     );
+    expect(errors).toHaveBeenCalledTimes(ONE_DIAGNOSTIC);
     expect(process.exitCode).toBe(EXIT_ERROR);
   });
 

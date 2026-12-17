@@ -62,6 +62,8 @@ describe("columnsOf a character asked for as an emoji", () => {
     ["a copyright sign", "\u{A9}\u{FE0F}", TWO],
     ["a keycap of the number sign", "#\u{FE0F}\u{20E3}", TWO],
     ["a letter, which has no emoji form", "a\u{FE0F}", ONE],
+    ["a selector after a separate combining mark", "1\u{301}\u{FE0F}", ONE],
+    ["a standalone combining tone mark from a wide block", "\u{302A}", NONE],
   ])("counts the columns of %s", (_case, text, columns) => {
     expect.hasAssertions();
 

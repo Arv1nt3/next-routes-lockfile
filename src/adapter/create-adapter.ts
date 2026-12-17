@@ -8,6 +8,7 @@ import {
 import { bindingsOf, selectedAdapter } from "./bindings.js";
 import { setFields, withFields } from "../shared/objects.js";
 import type { BuildContext } from "./read-build.js";
+import { CHECK_AGAIN } from "../shared/check-command.js";
 import type { Environment } from "../shared/environment.js";
 import type { Paths } from "./visible-paths.js";
 import type { Place } from "./load-inner.js";
@@ -90,7 +91,7 @@ const modifyConfigOf = (
           const target = result["adapterPath"];
           if (Boolean(target) && typeof target !== "string") {
             throw new TypeError(
-              "modifyConfig returned a non-string adapterPath. Return a module name or remove the field, then run `npx next-routes-lockfile check`.",
+              `modifyConfig returned a non-string adapterPath. The build cannot load that adapter. Return a module name or remove the field. ${CHECK_AGAIN}`,
             );
           }
           handOff(typeof target === "string" ? target : undefined);
@@ -203,7 +204,7 @@ const forSelection = (environment: Environment, place: Place): Adapter => {
       const selected: unknown = Reflect.get(context.config, completion);
       if (!isHook(selected)) {
         throw new Error(
-          "No matching configuration for this build. Wrap the final exported config and run `npx next-routes-lockfile check` again.",
+          `No matching configuration for this build. The recorder cannot select the original adapter. Wrap the final exported config with \`withRoutesLockfile\`. ${CHECK_AGAIN}`,
         );
       }
       await selected(context);

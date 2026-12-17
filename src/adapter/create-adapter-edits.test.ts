@@ -7,6 +7,8 @@ import path from "node:path";
 vi.setConfig({ testTimeout: 5000 });
 
 const NEXT = "./second.mjs";
+const INVALID_TARGET =
+  "modifyConfig returned a non-string adapterPath. The build cannot load that adapter. Return a module name or remove the field. In the app folder, make sure the same verified CLI version or archive is installed locally. Then run `./node_modules/.bin/next-routes-lockfile check`. If that file is absent, use your package manager to run the same verified installation. With Yarn, run `yarn next-routes-lockfile check` if no script has that name.";
 
 describe("configuration changes by a project modifier", () => {
   it("refuses a truthy non-string completion target instead of skipping completion", async () => {
@@ -18,7 +20,7 @@ describe("configuration changes by a project modifier", () => {
     const config = { adapterPath: OWN_PATH };
 
     await expect(modifyThrough(adapter, config)).rejects.toThrow(
-      "modifyConfig returned a non-string adapterPath",
+      new TypeError(INVALID_TARGET),
     );
     expect(config.adapterPath).toBe(OWN_PATH);
   });

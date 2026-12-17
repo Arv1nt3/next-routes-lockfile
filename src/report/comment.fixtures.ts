@@ -1,4 +1,6 @@
 import type { CallGitHub, GitHubAnswer, GitHubCall } from "./github-api.js";
+import { isRecord } from "../shared/guards.js";
+import { ok } from "node:assert/strict";
 
 // Stand-ins for the part of the GitHub API that holds the comments of one
 // pull request. What was asked of them can be looked at afterwards.
@@ -20,7 +22,9 @@ const idIn = (url: string): number =>
   Number(url.slice(url.lastIndexOf("/") + FIRST));
 
 // Who wrote a comment that a job wrote with its token.
-const BY_A_JOB = { user: { type: "Bot" } } as const;
+const BY_A_JOB = {
+  user: { login: "github-actions[bot]", type: "Bot" },
+} as const;
 
 // A GitHub with the comments of one pull request, each written by a job. The
 // id of a comment is its position, starting at one.
@@ -29,9 +33,12 @@ const fakeGitHub = (written: readonly string[] = []): FakeGitHub => {
   const calls: GitHubCall[] = [];
   const pageOf = (url: string): readonly unknown[] => {
     const end = Number(new URL(url).searchParams.get("page")) * PAGE_SIZE;
-    return bodies
-      .map((body, index) => ({ ...BY_A_JOB, body, id: index + FIRST }))
-      .slice(end - PAGE_SIZE, end);
+    const start = end - PAGE_SIZE;
+    return bodies.slice(start, end).map((body, index) => ({
+      body,
+      id: start + index + FIRST,
+      user: BY_A_JOB.user,
+    }));
   };
   // Answers like GitHub: a page of comments, a new comment, a changed one.
   const answerOf = (call: GitHubCall): GitHubAnswer => {
@@ -69,13 +76,23 @@ const githubThatAnswers = (answer: GitHubAnswer): CallGitHub => {
 };
 
 // A GitHub that lists the same comments on every page, and takes any comment.
-const githubThatLists = (comments: unknown): FakeGitHub => {
+const githubThatLists = (
+  comments: unknown,
+  author?: {
+    readonly author_association: string;
+    readonly user: { readonly login: string; readonly type: string };
+  },
+): FakeGitHub => {
   const real = fakeGitHub();
   return {
     ...real,
     call: async (call): Promise<GitHubAnswer> => {
       const answer = await real.call(call);
-      return call.method === "GET" ? { ...answer, body: comments } : answer;
+      if (call.method === "GET") {
+        return { ...answer, body: comments };
+      }
+      ok(isRecord(answer.body));
+      return { ...answer, body: { ...answer.body, ...author } };
     },
   };
 };

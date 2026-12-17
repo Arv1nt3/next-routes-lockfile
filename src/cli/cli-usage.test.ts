@@ -113,3 +113,29 @@ describe("run in a folder that is not known", () => {
     expect(app.errors()).toBe("");
   });
 });
+
+describe("visible command-line spelling", () => {
+  it("shows a hidden character instead of rejecting an apparently valid command", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+
+    await expect(run(["check\u{200B}"], app.system)).resolves.toBe(EXIT_ERROR);
+    expect(app.errors()).toContain('Unknown command `"check\\u200b"`.');
+    expect(app.output()).toBe("");
+    expect(app.builds).toHaveLength(0);
+  });
+
+  it("keeps a line break in an unknown option on the diagnostic line", async () => {
+    expect.hasAssertions();
+
+    const app = await appWith();
+
+    await expect(run(["check", "--json\nextra"], app.system)).resolves.toBe(
+      EXIT_ERROR,
+    );
+    expect(app.errors()).toContain('Unknown option `"--json\\nextra"`.');
+    expect(app.output()).toBe("");
+    expect(app.builds).toHaveLength(0);
+  });
+});

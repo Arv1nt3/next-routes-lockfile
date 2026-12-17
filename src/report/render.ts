@@ -7,6 +7,7 @@ import { describeRendering } from "../core/lockfile.js";
 import { encodeRoute } from "../core/route-encoding.js";
 import { inspect } from "node:util";
 import { largestOf } from "../shared/numbers.js";
+import path from "node:path";
 
 /**
  * What a piece of the text report means. A terminal shows each meaning in a
@@ -102,17 +103,18 @@ const changesOf = (diff: RouteDiff): readonly ChangeLine[] => [
   ),
 ];
 
-// The routes are padded to the widest one on a terminal, so that how they
-// render lines up in a column of its own, also after a route in Japanese.
+// A single long route should not add thousands of spaces on every other
+// line. Keep every name intact and bound only the alignment.
+const ALIGNMENT_LIMIT = 64;
 const changeLines = (diff: RouteDiff, paint: Paint): readonly string[] => {
   const changes = changesOf(diff);
   const width = largestOf(
-    changes.map((change) => change.columns),
+    changes.map((change) => Math.min(ALIGNMENT_LIMIT, change.columns)),
     0,
   );
   return changes.map(
     ({ columns, label, rendering, route, tone }) =>
-      `  ${paint(label, tone)}  ${route}${" ".repeat(width - columns)}  ${rendering}`,
+      `  ${paint(label, tone)}  ${route}${" ".repeat(Math.max(0, width - columns))}  ${rendering}`,
   );
 };
 
@@ -145,10 +147,18 @@ const renderText = (report: Report, paint: Paint): string =>
 // A prompt copied from GitHub goes to an agent that starts at the root of the
 // repository. The paths and commands of the report start in the folder the
 // command ran in, and an `update` run anywhere else records another app.
-const placeOf = (folder: string): string =>
-  folder === ""
+// A job can start one level above its checkout or in a sibling folder.
+const outsideCheckout = (folder: string): boolean =>
+  folder === ".." || folder.startsWith("../") || path.isAbsolute(folder);
+
+const placeOf = (folder: string): string => {
+  if (outsideCheckout(folder)) {
+    return ` The command ran outside the checkout in ${codeSpan(folder)}. Reproduce the same directory layout before using these paths.`;
+  }
+  return folder === ""
     ? ""
     : ` It ran in the folder ${codeSpan(folder)} of the repository: run the commands of the report there, where its paths start.`;
+};
 
 /**
  * Renders a report as a prompt: text that can be handed to a coding agent as
@@ -200,17 +210,16 @@ const renderJson = (report: Report): string => {
 /**
  * Describes a command line that cannot be read.
  * @param problem - What is wrong with it.
- * @param runner - What runs the command of an installed package, such as
- *   `npx`, which a local install needs in front of the name.
+ * @param invocation - How to start this installation of the command.
  * @param paint - Colours the parts of the text for where it is printed.
  * @returns The text to print.
  */
 const describeUsageError = (
   problem: string,
-  runner: string,
+  invocation: string,
   paint: Paint,
 ): string =>
-  `${headlineOf("error", problem, paint)}\nRun \`${runner} next-routes-lockfile --help\` to see how it is used.\n`;
+  `${headlineOf("error", problem, paint)}\nRun \`${invocation} --help\` to see how it is used.\n`;
 
 /**
  * Describes a defect of next-routes-lockfile, which the person is asked to
@@ -260,6 +269,7 @@ export {
   describeUsageError,
   headlineOf,
   joinSections,
+  outsideCheckout,
   plainly,
   renderJson,
   renderPrompt,

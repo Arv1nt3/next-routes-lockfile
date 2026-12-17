@@ -18,13 +18,6 @@ interface Listing {
   readonly comments: unknown;
 }
 
-/** Who GitHub says wrote a comment, and whether it is taken for an earlier one. */
-interface Author {
-  readonly association: string;
-  readonly methods: readonly string[];
-  readonly type: string;
-}
-
 const MARKER = markerOf("next-routes.lock");
 // The comment of an earlier run.
 const OLD = `${MARKER}\nold`;
@@ -172,7 +165,7 @@ describe("commentOnPullRequest on a long pull request", () => {
     ]);
   });
 
-  it("stops looking at the page that has its comment", async () => {
+  it("checks the next page for duplicate markers before replacing its comment", async () => {
     expect.hasAssertions();
 
     const others = Array.from({ length: PAGE_SIZE }, () => "Looks good to me.");
@@ -180,6 +173,7 @@ describe("commentOnPullRequest on a long pull request", () => {
     await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual([
+      "GET",
       "GET",
       "PATCH",
     ]);
@@ -202,12 +196,17 @@ describe("commentOnPullRequest on a long pull request", () => {
       "PATCH",
     ]);
   });
+});
 
+describe("commentOnPullRequest beyond the pagination limit", () => {
   it("warns, and adds no comment, when there are too many to look through", async () => {
     expect.hasAssertions();
 
-    const page = Array.from({ length: PAGE_SIZE }, () => ({ body: "", id: 0 }));
-    const github = githubThatLists(page);
+    const comments = Array.from(
+      { length: PAGE_SIZE * LAST_PAGE },
+      () => "unrelated",
+    );
+    const github = fakeGitHub(comments);
     const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
     expect(github.calls.map((call) => call.method)).toStrictEqual(
@@ -227,45 +226,34 @@ describe("commentOnPullRequest with an answer it cannot read", () => {
     // A comment that does not say who wrote it.
     { comments: [{ body: OLD, id: 2 }] },
     { comments: [{ body: OLD, id: 2, user: "ghost" }] },
-  ])("takes $comments for no comment of its own", async ({ comments }) => {
-    expect.hasAssertions();
-
-    const github = githubThatLists(comments);
-    const recorded = await commentThrough(DRIFT_REPORT, github.call);
-
-    expect(github.calls.map((call) => call.method)).toStrictEqual([
-      "GET",
-      "POST",
-    ]);
-    expect(recorded.errors()).toBe("");
-  });
-});
-
-describe("commentOnPullRequest and who wrote the earlier comment", () => {
-  // Anyone can write a comment that starts with the mark.
-  it.each<Author>([
-    { association: "NONE", methods: ["GET", "PATCH"], type: "Bot" },
-    { association: "OWNER", methods: ["GET", "PATCH"], type: "User" },
-    { association: "MEMBER", methods: ["GET", "PATCH"], type: "User" },
-    { association: "COLLABORATOR", methods: ["GET", "PATCH"], type: "User" },
-    { association: "CONTRIBUTOR", methods: ["GET", "POST"], type: "User" },
-    { association: "NONE", methods: ["GET", "POST"], type: "User" },
+    {
+      comments: [
+        { ...BY_A_JOB, body: OLD, id: 1 },
+        { body: "other", id: 2, user: {} },
+      ],
+    },
+    {
+      comments: [
+        { ...BY_A_JOB, body: OLD, id: 1 },
+        { body: "other", id: 2, user: { login: "stranger" } },
+      ],
+    },
+    {
+      comments: [
+        { ...BY_A_JOB, body: OLD, id: 1 },
+        { body: "other", id: 2, user: { login: "", type: "User" } },
+      ],
+    },
   ])(
-    "asks $methods when a $type with the role $association wrote it",
-    async ({ association, methods, type }) => {
+    "refuses a malformed page $comments without publishing",
+    async ({ comments }) => {
       expect.hasAssertions();
 
-      const github = githubThatLists([
-        {
-          author_association: association,
-          body: OLD,
-          id: 2,
-          user: { type },
-        },
-      ]);
-      await commentThrough(DRIFT_REPORT, github.call);
+      const github = githubThatLists(comments);
+      const recorded = await commentThrough(DRIFT_REPORT, github.call);
 
-      expect(github.calls.map((call) => call.method)).toStrictEqual(methods);
+      expect(github.calls.map((call) => call.method)).toStrictEqual(["GET"]);
+      expect(recorded.errors()).toContain("not a list of comments");
     },
   );
 });

@@ -182,6 +182,28 @@ describe("parseInvocation --dir without a folder", () => {
 });
 
 describe("usage text", () => {
+  it("explains the preferred comment token, fallback and what reaches the build", () => {
+    expect.hasAssertions();
+
+    expect(USAGE).toContain("NEXT_ROUTES_LOCKFILE_TOKEN");
+    expect(USAGE).toContain("GITHUB_TOKEN");
+    expect(USAGE).toContain("hidden from the build");
+  });
+
+  it("displays unknown names on one line even with backticks or controls", () => {
+    expect.hasAssertions();
+
+    expect(parseInvocation(["bad\nname"], "linux")).toMatchObject({
+      problem: 'Unknown command `"bad\\nname"`. Expected `check` or `update`.',
+    });
+    expect(parseInvocation(["check", "--a`b"], "linux")).toMatchObject({
+      problem: "Unknown option ``--a`b``.",
+    });
+    expect(parseInvocation(["check", "--a\u{200B}b"], "linux")).toMatchObject({
+      problem: 'Unknown option `"--a\\u200bb"`.',
+    });
+  });
+
   it.each([
     "check",
     "update",

@@ -292,6 +292,7 @@ export {
   isDirectory,
   readTextIfPresent,
   readUtf8IfPresent,
+  realPathOf,
   sizeIfPresent,
   toPosix,
   writeFileAtomically,
