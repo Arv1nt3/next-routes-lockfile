@@ -1,18 +1,21 @@
 import {
+  ADAPTER_PATH_VARIABLE,
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
   settingOf,
 } from "../shared/environment.js";
+import { bindingsOf, selectedAdapter } from "./bindings.js";
+import { setFields, withFields } from "../shared/objects.js";
 import type { BuildContext } from "./read-build.js";
 import type { Environment } from "../shared/environment.js";
+import type { Paths } from "./visible-paths.js";
+import type { Place } from "./load-inner.js";
 import type { Recording } from "./record-routes.js";
-import { createRequire } from "node:module";
+import { adapterOf } from "./load-inner.js";
 import { isRecord } from "../shared/guards.js";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { recordRoutes } from "./record-routes.js";
-import { setFields } from "../shared/objects.js";
+import { showingPath } from "./visible-paths.js";
 
 /**
  * A Next.js adapter that records the routes of a build. Everything else it is
@@ -23,21 +26,6 @@ interface Adapter {
   /** The name of the adapter it wraps, or its own when it wraps none. */
   readonly name: string;
   readonly onBuildComplete: (context: BuildContext) => Promise<void>;
-}
-
-/** Where the adapter is loaded. */
-interface Place {
-  /** The command line of the process, as `process.argv` holds it. */
-  readonly argv: readonly string[];
-  /** The folder that the build runs in. */
-  readonly cwd: string;
-  /**
-   * The files of the CommonJS modules loaded so far in the process, among
-   * them the module of Next.js that imports this adapter.
-   */
-  readonly loaded: readonly string[];
-  /** The absolute path of the module of this adapter. */
-  readonly self: string;
 }
 
 /** The adapter that the project set, which this one wraps. */
@@ -54,20 +42,6 @@ interface Inner {
 type Hook = (...parameters: readonly unknown[]) => unknown;
 
 const ADAPTER_NAME = "next-routes-lockfile";
-// Stands in for the wrapped adapter when there is none.
-const NO_ADAPTER: object = {};
-// The module of Next.js that imports an adapter when it reads the config.
-const NEXT_CONFIG_MODULE = ["next", "dist", "server", "config.js"];
-// The module of the same Next.js that imports the adapter that the config
-// names once the build is complete, as a path from the one above.
-const BUILD_COMPLETE_MODULE = [
-  "..",
-  "..",
-  "build",
-  "adapter",
-  "build-complete.js",
-];
-
 // One run of the command line asks the adapter for the routes of one app.
 const recordingOf = (
   environment: Environment,
@@ -82,67 +56,6 @@ const recordingOf = (
 
 const isHook = (value: unknown): value is Hook => typeof value === "function";
 
-// An adapter is an object with hooks. A function can carry hooks as well: a
-// class with static methods is one.
-const isAdapter = (value: unknown): value is object =>
-  isRecord(value) || isHook(value);
-
-const hasDefault = (loaded: Readonly<Record<string, unknown>>): boolean =>
-  Boolean(loaded["default"]);
-
-// Next.js takes the default export of an adapter module, or the module itself
-// when it has none, or one that counts as false. The wrapped adapter must load
-// the same way.
-const unwrapDefault = (loaded: unknown): unknown =>
-  isRecord(loaded) && hasDefault(loaded) ? loaded["default"] : loaded;
-
-// Two spellings of one path, on Windows also in another case, are one file.
-const isSameFile = (one: string, other: string): boolean =>
-  path.relative(one, other) === "";
-
-const isNextConfigModule = (file: string): boolean =>
-  file.endsWith(path.join(path.sep, ...NEXT_CONFIG_MODULE));
-
-// Next.js looks an adapter up with `require.resolve` in its own modules, so a
-// package name finds the copy installed beside the Next.js that runs the
-// build, whatever folder the build runs in: in a monorepo the root may hold
-// another copy. The wrapped adapter is looked up from the same module. Each
-// build of a run that builds several apps loads its own Next.js and finds its
-// own adapter. Without that module, which a build always loads, the folder
-// of the build stands in for it.
-const lookupBaseOf = ({ cwd, loaded }: Place): string =>
-  loaded.find((file) => isNextConfigModule(file)) ??
-  path.join(cwd, "package.json");
-
-// An adapter that a hook of the config names takes over only once the build
-// is complete, and Next.js looks it up then, from another of its modules: a
-// relative path counts from there.
-const completionBaseOf = (place: Place): string => {
-  const base = lookupBaseOf(place);
-  return isNextConfigModule(base)
-    ? path.join(base, ...BUILD_COMPLETE_MODULE)
-    : base;
-};
-
-// A specifier that cannot be found fails the build, as it would without
-// next-routes-lockfile in between.
-//
-// This adapter is never the one it wraps. A module that imports itself while
-// it loads waits for itself, and Node.js then ends the build without an error
-// and without having built anything.
-const loadInner = async (
-  specifier: string,
-  base: string,
-  self: string,
-): Promise<object> => {
-  const file = createRequire(base).resolve(specifier);
-  if (isSameFile(file, self)) {
-    return NO_ADAPTER;
-  }
-  const adapter = unwrapDefault(await import(pathToFileURL(file).href));
-  return isAdapter(adapter) ? adapter : NO_ADAPTER;
-};
-
 // Reads a member of the wrapped adapter. A hook is handed out tied to that
 // adapter, so it runs as it would without next-routes-lockfile in between:
 // an adapter may be an instance of a class, with state and private fields
@@ -155,20 +68,9 @@ const memberOf = (inner: object, name: string | symbol): unknown => {
     : member;
 };
 
-// The wrapped adapter sees the config as it would without
-// next-routes-lockfile in between, with its own path in `adapterPath`. The
-// path is set on the config itself, so that a config built from a class keeps
-// what only it holds, and set back once the hook has returned.
-//
-// It may hand the end of the build to another adapter: its `modifyConfig`
-// returns a config whose `adapterPath` names that adapter, and Next.js loads
-// that one when the build is complete. The config keeps naming this adapter,
-// so that the routes are still recorded, and the adapter it named ends the
-// build. A config that names no adapter leaves none to end it.
 const modifyConfigOf = (
   inner: Inner,
-  place: Place,
-  handOff: (finisher: Inner) => void,
+  handOff: (target: string | undefined) => void,
 ): unknown => {
   const hook = memberOf(inner.adapter, "modifyConfig");
   if (!isHook(hook)) {
@@ -179,48 +81,43 @@ const modifyConfigOf = (
     ...rest: readonly unknown[]
   ): Promise<unknown> => {
     const own: unknown = Reflect.get(config, "adapterPath");
-    const shown = setFields(config, { adapterPath: inner.path });
-    const modified: unknown = await hook(shown, ...rest);
-    if (!isRecord(modified)) {
-      return modified;
-    }
-    const named = modified["adapterPath"];
-    setFields(config, { adapterPath: own });
-    // An adapter that keeps its own path is loaded again as the same module,
-    // which Node.js imports only once.
-    handOff(
-      typeof named === "string"
-        ? {
-            adapter: await loadInner(
-              named,
-              completionBaseOf(place),
-              place.self,
-            ),
-            path: named,
+    const modified = await showingPath(
+      config,
+      { original: inner.path, path: inner.path },
+      async (shown) => {
+        const result: unknown = await hook(shown, ...rest);
+        if (isRecord(result)) {
+          const target = result["adapterPath"];
+          if (Boolean(target) && typeof target !== "string") {
+            throw new TypeError(
+              "modifyConfig returned a non-string adapterPath. Return a module name or remove the field, then run `npx next-routes-lockfile check`.",
+            );
           }
-        : { adapter: NO_ADAPTER, path: undefined },
+          handOff(typeof target === "string" ? target : undefined);
+        }
+        return result;
+      },
     );
-    return setFields(modified, { adapterPath: own });
+    return isRecord(modified)
+      ? setFields(modified, { adapterPath: own })
+      : modified;
   };
 };
 
-// The adapter that ends the build sees the config as Next.js would hand it
-// to that adapter, with its own path in `adapterPath`: an adapter may look
-// for files beside it. As for `modifyConfig`, the path is set on the config
-// itself and set back once the hook has returned.
 const complete = async (
-  finisher: Inner,
+  paths: Paths,
   context: BuildContext,
-): Promise<void> => {
-  const hook = memberOf(finisher.adapter, "onBuildComplete");
-  if (!isHook(hook)) {
-    return;
+  place: Place,
+): Promise<object> => {
+  // A finisher can read the fresh build during module initialization.
+  const current = await adapterOf(paths.path, place, true);
+  const hook = memberOf(current, "onBuildComplete");
+  if (isHook(hook)) {
+    await showingPath(context.config, paths, async (config) => {
+      await hook({ ...context, config });
+    });
   }
-  const { config } = context;
-  const own = config.adapterPath;
-  const shown = setFields(config, { adapterPath: finisher.path });
-  await hook({ ...context, config: shown });
-  setFields(config, { adapterPath: own });
+  return current;
 };
 
 // The wrapped adapter is consulted on every read, not copied: a copy would
@@ -232,18 +129,15 @@ const wrap = (
   recording: Recording | undefined,
   place: Place,
 ): Adapter => {
-  // The adapter whose hooks end the build.
-  let finisher = inner;
-  const handOff = (next: Inner): void => {
-    finisher = next;
-  };
+  let current = inner.adapter;
+  let { path } = inner;
   const own: Adapter = {
     name: ADAPTER_NAME,
     onBuildComplete: async (context: BuildContext): Promise<void> => {
       if (recording !== undefined) {
         await recordRoutes(context, recording);
       }
-      await complete(finisher, context);
+      current = await complete({ original: inner.path, path }, context, place);
     },
   };
   return new Proxy(own, {
@@ -252,12 +146,69 @@ const wrap = (
         return target.onBuildComplete;
       }
       if (name === "modifyConfig") {
-        return modifyConfigOf(inner, place, handOff);
+        return modifyConfigOf(inner, (targetPath) => {
+          path = targetPath;
+        });
       }
-      const member = memberOf(finisher.adapter, name);
+      const member = memberOf(current, name);
       return name === "name" ? (member ?? target.name) : member;
     },
   });
+};
+
+const forTarget = async (
+  environment: Environment,
+  place: Place,
+  path: string | undefined,
+): Promise<Adapter> => {
+  const adapter = await adapterOf(path, place, false);
+  return wrap({ adapter, path }, recordingOf(environment, place), place);
+};
+
+// Next.js tells us which wrapped config was exported only when it calls
+// modifyConfig. Keep the two hooks paired by the config that it receives
+// back, independently of other configs loaded in the same process.
+const forSelection = (environment: Environment, place: Place): Adapter => {
+  const completion = Symbol(ADAPTER_NAME);
+  return {
+    modifyConfig: async (
+      config: object,
+      ...rest: readonly unknown[]
+    ): Promise<unknown> => {
+      const path = selectedAdapter(
+        environment,
+        Reflect.get(config, "adapterPath"),
+      );
+      const adapter = await forTarget(environment, place, path);
+      const hook = adapter["modifyConfig"];
+      const result: unknown = isHook(hook)
+        ? await hook(config, ...rest)
+        : config;
+      if (!isRecord(result)) {
+        return result;
+      }
+      // Next.js 16.5 copies the returned config, including its accessors.
+      // Keep the paired hook private across that copy without making it a
+      // configuration option or including it in serialized build data.
+      const bound = Object.isExtensible(result)
+        ? result
+        : withFields(result, {});
+      return Object.defineProperty(bound, completion, {
+        configurable: true,
+        get: () => adapter.onBuildComplete,
+      });
+    },
+    name: ADAPTER_NAME,
+    onBuildComplete: async (context: BuildContext): Promise<void> => {
+      const selected: unknown = Reflect.get(context.config, completion);
+      if (!isHook(selected)) {
+        throw new Error(
+          "No matching configuration for this build. Wrap the final exported config and run `npx next-routes-lockfile check` again.",
+        );
+      }
+      await selected(context);
+    },
+  };
 };
 
 /**
@@ -276,14 +227,19 @@ const loadAdapter = async (
   environment: Environment,
   place: Place,
 ): Promise<Adapter> => {
-  const recording = recordingOf(environment, place);
-  const specifier = settingOf(environment, INNER_ADAPTER_VARIABLE);
-  const adapter =
-    specifier === undefined
-      ? NO_ADAPTER
-      : await loadInner(specifier, lookupBaseOf(place), place.self);
-  return wrap({ adapter, path: specifier }, recording, place);
+  // Next.js can reuse the loaded adapter for more than one project. The
+  // first can be an ordinary app, before any wrappers have registered.
+  if (
+    settingOf(environment, ADAPTER_PATH_VARIABLE) !== undefined ||
+    bindingsOf(environment).length > 0
+  ) {
+    return forSelection(environment, place);
+  }
+  const path = settingOf(environment, INNER_ADAPTER_VARIABLE);
+  const adapter = await adapterOf(path, place, false);
+  return wrap({ adapter, path }, recordingOf(environment, place), place);
 };
 
 export { loadAdapter };
-export type { Adapter, Place };
+export type { Adapter };
+export type { Place } from "./load-inner.js";

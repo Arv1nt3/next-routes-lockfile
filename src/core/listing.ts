@@ -117,115 +117,128 @@ const routerOfFile = (
   return file.filePath.startsWith(pagesRouterDir) ? "pages" : "app";
 };
 
-// Next.js before 16.5 hands a path of an App Router route with dynamic
-// segments to an adapter as a plain file when the path is named like a
-// metadata file: `/downloads/icon.png` of `/downloads/[file]`. The prerender
-// manifest says which route the path belongs to. A file that is a path of
-// its own route stays a route, and so does a metadata file that lies in a
-// dynamic segment itself: it is prerendered once, with a dash for each value.
-const ownerOfFile = (
-  file: StaticFileOutput,
-  build: BuildResult,
-): string | undefined => {
-  const owner = build.pathOwners[file.id];
-  const isPathOfAnother =
-    owner !== undefined &&
-    withPlaceholders(owner) !== file.id &&
-    routerOfFile(file, build) === "app";
-  return isPathOfAnother ? owner : undefined;
-};
-
-// Such a file is a path of its route, as a prerender of that route would be.
-const ownedPaths = (build: BuildResult): PrerenderOutput[] =>
-  build.outputs.staticFiles.flatMap((file) => {
-    const owner = ownerOfFile(file, build);
-    return owner === undefined ? [] : [{ id: file.id, parentOutputId: owner }];
-  });
-
-// A page without server-side data in the Pages Router has no function and no
-// prerender: it is only an HTML file among the static files. The same goes for
-// some static metadata routes of the App Router, such as `/sitemap.xml`.
-//
-// Next.js writes both below the `server` folder of the build. Where exactly
-// has moved between versions (`server/app` in 16.2, `server/route-cache`
-// later), so the whole folder counts. Assets live elsewhere.
-const routesOfStaticFiles = (
+// Pages with no server-side data and some metadata handlers have only a
+// file. Next.js before 16.5 also lists a rendered path as a file when it
+// looks like metadata, as /downloads/icon.png for /downloads/[file].
+// Require an independent declaration or function before assigning that
+// file to another route. A metadata file with a dash for every parameter
+// keeps its own name.
+const staticFilesOf = (
   build: BuildResult,
   tests: RouteTests,
-): Map<string, Router> => {
-  const served = build.outputs.staticFiles
-    .filter((file) => ownerOfFile(file, build) === undefined)
-    .flatMap((file): Served[] => {
-      const router = routerOfFile(file, build);
-      return router === undefined ? [] : [[file.id, router]];
-    })
-    .filter(([name, router]) => tests[router](name))
-    .map(([name, router]): Served => [
-      router === "pages" ? withoutLocale(name, build.locales) : name,
-      router,
-    ]);
-  return new Map(served);
+  hasAppRoute: RouteTest,
+): {
+  readonly files: Map<string, Router>;
+  readonly paths: readonly PrerenderOutput[];
+} => {
+  const files = new Map<string, Router>();
+  const paths: PrerenderOutput[] = [];
+  for (const file of build.outputs.staticFiles) {
+    const { id } = file;
+    const router = routerOfFile(file, build);
+    const owner = build.pathOwners[id];
+    if (
+      router === "app" &&
+      owner !== undefined &&
+      withPlaceholders(owner) !== id &&
+      hasAppRoute(owner)
+    ) {
+      paths.push({ id, parentOutputId: owner });
+    } else if (router !== undefined && tests[router](id)) {
+      files.set(
+        router === "pages" ? withoutLocale(id, build.locales) : id,
+        router,
+      );
+    }
+  }
+  return { files, paths };
 };
 
-// A prerender names its route by the id of the function that renders it,
-// which for a page of the Pages Router is not its route. A page of the App
-// Router at `/index` has the id of the home page of the Pages Router, and its
-// prerender tells the two apart: it has that same name, while the home page
-// is prerendered as `/`.
-//
-// A prerender with an empty shell prerenders nothing: the whole page waits
-// for the request, so the route is rendered on request, even where the route
-// table of Next.js marks a route with dynamic segments as partly prerendered.
-//
-// The payloads of a prerender are those of the router of its function.
-//
-// A route of its own may be named like the payload of a path, as
-// `/posts/one.rsc` is beside `/posts/one`, and the build still lists the
-// payload under the route of the path. The prerender manifest tells the two
-// apart: it names the payload of each path, and the route of each path. A
-// value may name a path like that payload, as `one.rsc` does for
-// `/posts/[slug]`, and that path belongs to the route.
+const listedIn = (names: readonly string[]): RouteTest => {
+  const listed = new Set(names);
+  return (name) => listed.has(name);
+};
+
+interface Sources {
+  readonly appFunctions: RouteTest;
+  readonly appRoutes: RouteTest;
+  readonly dataRoutes: RouteTest;
+  readonly emptyShells: RouteTest;
+  readonly ownerOf: (id: string) => string | undefined;
+  readonly rendered: RouteTest;
+  readonly routeOfPage: (id: string) => string | undefined;
+  readonly tests: RouteTests;
+}
+
+// A Pages function can have the id of an App payload. Prefer that function
+// when the App Router has no route there.
+const isApp = (parent: string, sources: Sources): boolean =>
+  sources.appFunctions(parent) &&
+  (sources.appRoutes(parent) || sources.routeOfPage(parent) === undefined);
+
+// An App page at /index has the id of the Pages home page. Their
+// prerenders tell them apart, as /index and / respectively.
+const routeOf = (
+  { id, parentOutputId }: PrerenderOutput,
+  sources: Sources,
+): string =>
+  id === parentOutputId && sources.appRoutes(id)
+    ? id
+    : (sources.routeOfPage(parentOutputId) ?? parentOutputId);
+
+// An empty shell leaves the entire App page to the request. That says
+// nothing about a Pages route that shares an id with an App payload.
+// Within the App Router, an explicit owner tells a rendered path from
+// another page's payload that happens to have the same name.
+const isPrerender = (prerender: PrerenderOutput, sources: Sources): boolean => {
+  const { id, parentOutputId } = prerender;
+  if (!isApp(parentOutputId, sources)) {
+    return sources.tests.pages(id);
+  }
+  if (sources.emptyShells(id)) {
+    return false;
+  }
+  const owner = sources.ownerOf(id);
+  if (owner !== undefined) {
+    return owner === routeOf(prerender, sources);
+  }
+  return (
+    !sources.dataRoutes(id) &&
+    (sources.tests.app(id, parentOutputId) ||
+      (sources.rendered(id) && sources.routeOfPage(id) === undefined))
+  );
+};
+
 const prerendersByRoute = (
-  build: BuildResult,
-  routeOfPage: (id: string) => string,
-  tests: RouteTests,
-): Map<string, PrerenderOutput[]> => {
-  const appRoutes = new Set(appFunctionRoutes(build, tests.app));
-  const appFunctions = new Set(
-    [...build.outputs.appPages, ...build.outputs.appRoutes].map(({ id }) => id),
+  entries: readonly PrerenderOutput[],
+  sources: Sources,
+): Map<string, PrerenderOutput[]> =>
+  Map.groupBy(
+    entries.filter((entry) => isPrerender(entry, sources)),
+    (entry) => routeOf(entry, sources),
   );
-  const emptyShells = new Set(build.emptyShells);
-  const dataRoutes = new Set(build.dataRoutes);
-  const routeOf = ({ id, parentOutputId }: PrerenderOutput): string =>
-    id === parentOutputId && appRoutes.has(id)
-      ? id
-      : routeOfPage(parentOutputId);
-  const isPayload = (prerender: PrerenderOutput): boolean =>
-    dataRoutes.has(prerender.id) &&
-    build.pathOwners[prerender.id] !== routeOf(prerender);
-  const prerenders = [...build.outputs.prerenders, ...ownedPaths(build)].filter(
-    (prerender) =>
-      tests[appFunctions.has(prerender.parentOutputId) ? "app" : "pages"](
-        prerender.id,
-      ) &&
-      !emptyShells.has(prerender.id) &&
-      !isPayload(prerender),
-  );
-  return Map.groupBy(prerenders, routeOf);
-};
 
 // The route handlers that a function serves. The routes manifest of the build
 // lists every handler, also one that the outputs leave out. A handler that
 // was prerendered and has no function is among the files. A metadata file in
 // a dynamic segment is there under the name Next.js prerenders it by, with a
-// dash for every value.
+// dash for every value. A literal dash can also belong to a different
+// handler, so consult the path owner before treating the file as an alias.
 const handlersWithFunction = (
   build: BuildResult,
   isFile: (route: string) => boolean,
-): string[] =>
-  build.handlerRoutes.filter(
-    (route) => !isFile(route) && !isFile(withPlaceholders(route)),
-  );
+): string[] => {
+  const handlers = new Set(build.handlerRoutes);
+  return build.handlerRoutes.filter((route) => {
+    if (isFile(route)) {
+      return false;
+    }
+    const file = withPlaceholders(route);
+    const owner = build.pathOwners[file];
+    const isAlias = owner === undefined ? !handlers.has(file) : owner === route;
+    return !isFile(file) || !isAlias;
+  });
+};
 
 /**
  * Sorts what a build lists by route: the functions, the prerenders and the
@@ -234,17 +247,31 @@ const handlersWithFunction = (
  * @returns What the build lists, by route.
  */
 const listingOf = (build: BuildResult): Listing => {
-  const named = new Set([...build.appRouterRoutes, ...build.renderedPaths]);
-  const tests = routeTestsOf(listedNames(build), (name) => named.has(name));
+  const named = listedIn(build.appRouterRoutes);
+  const tests = routeTestsOf(listedNames(build), named);
   const pages = pagesRouterRoutes(build, tests.pages);
-  const prerenders = prerendersByRoute(
+  const functions = appFunctionRoutes(build, tests.app);
+  const { files, paths } = staticFilesOf(
     build,
-    (id) => pages.get(id) ?? id,
     tests,
+    listedIn([...functions, ...build.appRouterRoutes]),
   );
-  const files = routesOfStaticFiles(build, tests);
+  const { appPages, appRoutes: handlers } = build.outputs;
+  const prerenders = prerendersByRoute(
+    [...build.outputs.prerenders, ...paths],
+    {
+      appFunctions: listedIn([...appPages, ...handlers].map(({ id }) => id)),
+      appRoutes: listedIn(functions),
+      dataRoutes: listedIn(build.dataRoutes),
+      emptyShells: listedIn(build.emptyShells),
+      ownerOf: (id) => build.pathOwners[id],
+      rendered: listedIn(build.renderedPaths),
+      routeOfPage: (id) => pages.get(id),
+      tests,
+    },
+  );
   const appRoutes = [
-    ...appFunctionRoutes(build, tests.app),
+    ...functions,
     ...handlersWithFunction(build, (route) => files.has(route)),
   ];
   const served: readonly Served[] = [

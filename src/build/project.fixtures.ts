@@ -3,6 +3,7 @@ import type { Recording } from "./read-recording.js";
 import type { Route } from "../core/lockfile.js";
 import { SNAPSHOT_FILE_VARIABLE } from "../shared/environment.js";
 import type { Subject } from "../report/report.js";
+import { buildFingerprint } from "../shared/build-identity.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -49,7 +50,22 @@ const buildThatRecords =
   (text?: string): RunBuild =>
   async (_command, environment): Promise<BuildExit> => {
     if (text !== undefined) {
-      await fs.writeFile(String(environment[SNAPSHOT_FILE_VARIABLE]), text);
+      const file = String(environment[SNAPSHOT_FILE_VARIABLE]);
+      const distDir = path.dirname(file);
+      const buildId = "first";
+      await fs.writeFile(path.join(distDir, "BUILD_ID"), buildId);
+      await fs.writeFile(path.join(distDir, "prerender-manifest.json"), "{}");
+      const fingerprint = await buildFingerprint(distDir);
+      await fs.writeFile(
+        file,
+        JSON.stringify({
+          buildId,
+          distDir,
+          fingerprint,
+          lockfile: text,
+          shells: [],
+        }),
+      );
     }
     return 0;
   };

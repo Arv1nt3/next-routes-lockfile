@@ -12,7 +12,7 @@ const commandWith = (options: string): string[] => [
   ...options.split(" "),
 ];
 
-describe("partialBuildOf for a build of the whole app", () => {
+describe("partialBuildOf without an option that reports a partial route set", () => {
   it.each([
     "",
     "--webpack apps/web",

@@ -2,11 +2,13 @@ import {
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
-  failureFileOf,
   otherBuildsFileOf,
-  staticExportFileOf,
 } from "../shared/environment.js";
-import { NOWHERE, contextOf } from "./wrapped-project.fixtures.js";
+import {
+  NOWHERE,
+  contextOf,
+  recordedText,
+} from "./wrapped-project.fixtures.js";
 import {
   buildOf,
   localizedOf,
@@ -41,8 +43,6 @@ const HOURLY = {
   srcRoute: "/sitemap.xml",
 };
 
-// No test here has another adapter, so where one would be looked for does
-// not matter.
 const load = async (environment: Environment): Promise<Adapter> => {
   const adapter = await loadAdapter(environment, NOWHERE);
   return adapter;
@@ -106,7 +106,7 @@ describe("loadAdapter recording", () => {
     const adapter = await load(run.environment);
     await adapter.onBuildComplete(run.context);
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       HOME_PAGE_SNAPSHOT,
     );
   });
@@ -123,7 +123,7 @@ describe("loadAdapter recording", () => {
       outputs: buildOf({ pages }).outputs,
     });
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       "# next-routes-lockfile format 1\n/about dynamic\n",
     );
   });
@@ -140,7 +140,7 @@ describe("loadAdapter recording", () => {
       outputs: buildOf({ appPages }).outputs,
     });
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       "# next-routes-lockfile format 1\n/news dynamic\n",
     );
   });
@@ -157,7 +157,7 @@ describe("loadAdapter without another adapter", () => {
     });
     await adapter.onBuildComplete(run.context);
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       HOME_PAGE_SNAPSHOT,
     );
   });
@@ -184,7 +184,7 @@ describe("loadAdapter and the prerender manifest", () => {
       outputs: buildOf({ staticFiles: [sitemap] }).outputs,
     });
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       "# next-routes-lockfile format 1\n/sitemap.xml isr revalidate=3600\n",
     );
   });
@@ -201,7 +201,7 @@ describe("loadAdapter in a build of several apps", () => {
     });
     await adapter.onBuildComplete(run.context);
 
-    await expect(fs.readFile(run.snapshotFile, "utf8")).resolves.toBe(
+    await expect(recordedText(run.snapshotFile)).resolves.toBe(
       HOME_PAGE_SNAPSHOT,
     );
   });
@@ -213,8 +213,8 @@ describe("loadAdapter in a build of several apps", () => {
     // Two folders that a folder telling case apart may hold side by side.
     const resolved = vi
       .spyOn(fs, "realpath")
-      .mockResolvedValueOnce(path.join(run.projectDir, "Web"))
-      .mockResolvedValueOnce(path.join(run.projectDir, "web"));
+      .mockResolvedValueOnce(Buffer.from(path.join(run.projectDir, "Web")))
+      .mockResolvedValueOnce(Buffer.from(path.join(run.projectDir, "web")));
     const adapter = await load(run.environment);
     await adapter.onBuildComplete(run.context);
     resolved.mockRestore();
@@ -256,12 +256,14 @@ describe("loadAdapter for a static export", () => {
       config: { output: "export" },
     });
 
-    const note = staticExportFileOf(run.snapshotFile);
+    const note = run.snapshotFile;
 
     await expect(fs.readdir(run.projectDir)).resolves.toStrictEqual([
       path.basename(note),
     ]);
-    await expect(fs.readFile(note, "utf8")).resolves.toBe("");
+    await expect(fs.readFile(note, "utf8")).resolves.toBe(
+      JSON.stringify({ exported: true }),
+    );
   });
 });
 
@@ -270,7 +272,7 @@ describe("loadAdapter when recording fails", () => {
     expect.hasAssertions();
 
     const run = await startRun();
-    const failureFile = failureFileOf(run.snapshotFile);
+    const failureFile = run.snapshotFile;
     const adapter = await load({
       ...run.environment,
       [PROJECT_DIR_VARIABLE]: path.join(run.projectDir, "missing"),

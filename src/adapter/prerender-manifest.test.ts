@@ -1,8 +1,16 @@
+import {
+  buildOf,
+  functionsOf,
+  routeOf,
+  withFacts,
+} from "../core/classify.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import { prerenderedOf, readPrerendered } from "./prerender-manifest.js";
+import { classifyRoutes } from "../core/classify.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
+import { readManifests } from "../shared/build-identity.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -120,13 +128,10 @@ describe(prerenderedOf, () => {
     expect(prerenderedOf(manifest)).toStrictEqual(NOTHING);
   });
 
-  it("leaves out a route or a payload that is not named like a path", () => {
+  it("rejects the whole entry when its route or payload is not a path", () => {
     expect.hasAssertions();
 
-    expect(prerenderedOf(WITHOUT_ROUTE_NAMES)).toStrictEqual({
-      ...NOTHING,
-      paths: ["/a", "/b"],
-    });
+    expect(prerenderedOf(WITHOUT_ROUTE_NAMES)).toStrictEqual(NOTHING);
   });
 });
 
@@ -177,7 +182,7 @@ describe("prerenderedOf an entry that Next.js did not write", () => {
   });
 });
 
-describe("prerenderedOf with times it cannot take", () => {
+describe("prerenderedOf with invalid field values", () => {
   it.each<Case>([
     {
       manifest: { routes: { "/a": entryAfter(BELOW_ZERO) } },
@@ -187,13 +192,18 @@ describe("prerenderedOf with times it cannot take", () => {
       manifest: { routes: { "/a": entryAfter(Number.POSITIVE_INFINITY) } },
       what: "a time too large to be a number",
     },
-  ])("finds a path without a time in $what", ({ manifest }) => {
+    {
+      manifest: { routes: { "/a": entryWith("srcRoute", "relative") } },
+      what: "a relative source route",
+    },
+    {
+      manifest: { routes: { "/a": entryWith("dataRoute", "relative") } },
+      what: "a relative data route",
+    },
+  ])("rejects the entire entry for $what", ({ manifest }) => {
     expect.hasAssertions();
 
-    expect(prerenderedOf(manifest)).toStrictEqual({
-      ...NOTHING,
-      paths: ["/a"],
-    });
+    expect(prerenderedOf(manifest)).toStrictEqual(NOTHING);
   });
 
   it("keeps a time of zero seconds, which a lockfile can hold", () => {
@@ -207,13 +217,39 @@ describe("prerenderedOf with times it cannot take", () => {
   });
 });
 
+describe("prerenderedOf with a damaged entry named like a payload", () => {
+  it("uses only the intact entries to classify routes", () => {
+    expect.hasAssertions();
+
+    const damaged = {
+      dataRoute: "bogus",
+      initialRevalidateSeconds: BELOW_ZERO,
+      srcRoute: "nonsense",
+    };
+    const facts = prerenderedOf({
+      routes: { "/a": WRITTEN, "/a.rsc": damaged },
+    });
+    const build = withFacts(buildOf({ appPages: functionsOf("/a") }), {
+      dataRoutes: facts.dataRoutes,
+      pathOwners: facts.owners,
+      renderedPaths: facts.paths,
+      revalidateTimes: facts.revalidateTimes,
+    });
+
+    expect(facts.paths).toStrictEqual(["/a"]);
+    expect(classifyRoutes(build)).toStrictEqual([routeOf("/a", "dynamic")]);
+  });
+});
+
 describe(readPrerendered, () => {
   it("reads the paths and times from the manifest in the build directory", async () => {
     expect.hasAssertions();
 
     const distDir = await writeManifest(JSON.stringify(MANIFEST));
 
-    await expect(readPrerendered(distDir)).resolves.toStrictEqual(PRERENDERED);
+    expect(readPrerendered(await readManifests(distDir))).toStrictEqual(
+      PRERENDERED,
+    );
   });
 
   it("finds nothing in a build directory without the manifest", async () => {
@@ -221,7 +257,9 @@ describe(readPrerendered, () => {
 
     const distDir = await makeTempDir();
 
-    await expect(readPrerendered(distDir)).resolves.toStrictEqual(NOTHING);
+    expect(readPrerendered(await readManifests(distDir))).toStrictEqual(
+      NOTHING,
+    );
   });
 
   it("fails on a manifest that is not JSON, so nothing wrong is recorded", async () => {
@@ -229,6 +267,8 @@ describe(readPrerendered, () => {
 
     const distDir = await writeManifest("not json");
 
-    await expect(readPrerendered(distDir)).rejects.toThrow(SyntaxError);
+    const files = await readManifests(distDir);
+
+    expect(() => readPrerendered(files)).toThrow(SyntaxError);
   });
 });

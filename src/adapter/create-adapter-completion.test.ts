@@ -49,11 +49,6 @@ const finishedBuildOf = (projectDir: string): BuildContext => ({
   config: { adapterPath: OWN_PATH },
 });
 
-const seenPath = async (projectDir: string): Promise<string | undefined> => {
-  const seen = await readTextIfPresent(path.join(projectDir, "seen-path"));
-  return seen;
-};
-
 // Hands the end of the build on by `specifier`, in a build that has loaded
 // the files that `loadedIn` gives for the project.
 const handOffIn = async (
@@ -96,7 +91,9 @@ describe("loadAdapter at the end of a build", () => {
 
     await adapter.onBuildComplete(context);
 
-    await expect(seenPath(projectDir)).resolves.toBe("./adapter.mjs");
+    await expect(
+      readTextIfPresent(path.join(projectDir, "seen-path")),
+    ).resolves.toBe("./adapter.mjs");
     expect(context.config).toStrictEqual({ adapterPath: OWN_PATH });
   });
 
@@ -115,6 +112,8 @@ describe("loadAdapter at the end of a build", () => {
     await modifyThrough(adapter, { adapterPath: OWN_PATH });
     await adapter.onBuildComplete(finishedBuildOf(projectDir));
 
-    await expect(seenPath(projectDir)).resolves.toBe(noting);
+    await expect(
+      readTextIfPresent(path.join(projectDir, "seen-path")),
+    ).resolves.toBe(noting);
   });
 });

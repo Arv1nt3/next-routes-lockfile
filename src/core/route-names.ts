@@ -44,7 +44,10 @@ const withoutPrefix = (name: string, prefix: string): string | undefined => {
 };
 
 /** Tells a route from the payloads listed beside it, for each router. */
-type RouteTests = Readonly<Record<Router, (name: string) => boolean>>;
+interface RouteTests {
+  readonly app: (name: string, parent?: string) => boolean;
+  readonly pages: (name: string) => boolean;
+}
 
 const isPagesRouterRoute = (name: string): boolean =>
   !name.startsWith(DATA_ROUTES);
@@ -62,24 +65,23 @@ const isPagesRouterRoute = (name: string): boolean =>
  * folder writes the underscore as `%5F`, and the manifests then list it.
  *
  * A route of the App Router may be named like a payload too, as
- * `app/guide.rsc` is, and a value may make a path look like one, as `one.rsc`
- * makes `/chapters/one.rsc`. The manifests of the build list every route and
- * every rendered path by its name, and a name on that list is never taken
- * for a payload. Otherwise a name that ends in `.rsc` is a payload only when
+ * `app/guide.rsc` is. Its declaration names the route itself. It says
+ * nothing about a payload with that name listed under a different parent.
+ * Otherwise a name that ends in `.rsc` is a payload only when
  * the page it belongs to is listed too. The payload of the home page is
  * `/index.rsc`, and that of a page at `/index` is `/index/index.rsc`.
  * @param names - Every name the build lists, without the `basePath`.
- * @param isNamedRoute - Tells a name that the manifests of the build give a
- *   route or a rendered path.
- * @returns The test of each router, which takes the name of an output.
+ * @param isNamedRoute - Tells a name declared by the App Router manifest.
+ * @returns The test of each router, which takes the name of an output and,
+ *   for an App Router prerender, the id of the function that rendered it.
  */
 const routeTestsOf = (
   names: readonly string[],
   isNamedRoute: (name: string) => boolean,
 ): RouteTests => {
   const listed = new Set(names);
-  const app = (name: string): boolean => {
-    if (isNamedRoute(name)) {
+  const app = (name: string, parent: string = name): boolean => {
+    if (name === parent && isNamedRoute(name)) {
       return true;
     }
     if (!isPagesRouterRoute(name) || SEGMENT_PAYLOAD.test(name)) {

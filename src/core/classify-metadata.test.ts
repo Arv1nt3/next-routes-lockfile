@@ -2,7 +2,7 @@ import type { BuildResult, RevalidateTimes } from "./build-result.js";
 import {
   buildOf,
   every,
-  functionsOf,
+  handlersOf,
   prerenderOf,
   routeOf,
   spanOf,
@@ -78,7 +78,7 @@ describe("classifyRoutes routes that are more than a file", () => {
     expect.hasAssertions();
 
     const build = withTimes(
-      buildOf({ appRoutes: functionsOf("/sitemap.xml") }),
+      buildOf({ appRoutes: handlersOf("/sitemap.xml") }),
       {
         "/sitemap.xml": ONE_HOUR,
       },

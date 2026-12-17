@@ -1,16 +1,11 @@
-import {
-  failureFileOf,
-  otherBuildsFileOf,
-  partialBuildFileOf,
-  recordedBuildFileOf,
-  staticExportFileOf,
-} from "../shared/environment.js";
+import { failureFileOf, otherBuildsFileOf } from "../shared/environment.js";
 import type { BuildContext } from "./read-build.js";
 import { classifyRoutes } from "../core/classify.js";
 import { failureOf } from "../shared/errors.js";
 import fs from "node:fs/promises";
 import { inspect } from "node:util";
 import { partialBuildOf } from "./build-scope.js";
+import { publish } from "../shared/build-identity.js";
 import { readBuild } from "./read-build.js";
 import { serializeLockfile } from "../core/lockfile.js";
 
@@ -27,81 +22,51 @@ interface Recording {
   readonly snapshotFile: string;
 }
 
-// What a build of the app ended in: its routes, a note that it is a static
-// export or built only part of the app, or why its routes could not be
-// recorded. Each is a file of its own beside the snapshot, and so is the
-// note of the build that the snapshot comes from.
-const outcomeFilesOf = (snapshotFile: string): string[] => [
-  snapshotFile,
-  failureFileOf(snapshotFile),
-  partialBuildFileOf(snapshotFile),
-  recordedBuildFileOf(snapshotFile),
-  staticExportFileOf(snapshotFile),
-];
-
-// A build command may build the app more than once, and the last build
-// decides: its outcome takes the place of every earlier one.
-const writeOutcome = async (
-  snapshotFile: string,
-  file: string,
-  text: string,
-): Promise<void> => {
-  await Promise.all(
-    outcomeFilesOf(snapshotFile).map(async (earlier) => {
-      await fs.rm(earlier, { force: true });
-    }),
-  );
-  await fs.writeFile(file, text);
-};
-
 // Compares real paths, so a symlink or a different spelling of the same
 // folder still counts as that folder. The system spells a real path as the
 // folder is named, so two folders whose names differ only in case, as a folder
-// of Windows that tells case apart may hold, stay two.
+// of Windows that tells case apart may hold, stay two. Compare the bytes
+// before any invalid UTF-8 could become the same replacement character.
 const isSameDirectory = async (
   one: string,
   other: string,
 ): Promise<boolean> => {
   const [first, second] = await Promise.all([
-    fs.realpath(one),
-    fs.realpath(other),
+    fs.realpath(one, "buffer"),
+    fs.realpath(other, "buffer"),
   ]);
-  return first === second;
+  return first.equals(second);
 };
 
-// Writes the routes of a build of the whole app, and notes which build they
-// come from. A later build in the same folder that is not recorded leaves
-// another ID there, which the command line can then tell. A folder may have
-// a line break in its name, so the note is JSON.
 const writeRoutes = async (
   context: BuildContext,
   snapshotFile: string,
 ): Promise<void> => {
-  const routes = classifyRoutes(await readBuild(context));
-  await writeOutcome(snapshotFile, snapshotFile, serializeLockfile(routes));
   const { buildId, distDir } = context;
-  await fs.writeFile(
-    recordedBuildFileOf(snapshotFile),
-    JSON.stringify({ buildId, distDir }),
-  );
+  const build = await readBuild(context);
+  const routes = classifyRoutes(build);
+  await publish(snapshotFile, {
+    buildId,
+    distDir,
+    fingerprint: build.fingerprint,
+    lockfile: serializeLockfile(routes),
+    shells: build.shells.map(({ file }) => file),
+  });
 };
 
-// A static export lists its pages as files of its own folder, and no route
-// that a lockfile can hold. Only a note says so: a snapshot without routes
-// would read as an app that has none left. The same goes for a build of part
-// of the app, whose missing routes would read as removed.
+// A static export or a partial build must never look like deleted routes.
 const writeSnapshot = async (
   context: BuildContext,
   recording: Recording,
 ): Promise<void> => {
   const { snapshotFile } = recording;
   if (context.config.output === "export") {
-    await writeOutcome(snapshotFile, staticExportFileOf(snapshotFile), "");
+    await publish(snapshotFile, { exported: true });
     return;
   }
   const partial = partialBuildOf(recording.command);
   if (partial !== undefined) {
-    await writeOutcome(snapshotFile, partialBuildFileOf(snapshotFile), partial);
+    await publish(snapshotFile, { partial });
     return;
   }
   await writeRoutes(context, snapshotFile);
@@ -140,18 +105,23 @@ const recordRoutes = async (
   const { projectDir, snapshotFile } = recording;
   const failure = await failureOf(async () => {
     const asked = await isSameDirectory(context.projectDir, projectDir);
+    // Failing to list a different app cannot invalidate the requested one.
     await (asked
       ? writeSnapshot(context, recording)
-      : noteOtherBuild(context, recording));
+      : failureOf(async () => {
+          await noteOtherBuild(context, recording);
+        }));
   });
   if (failure !== undefined) {
-    await failureOf(async () => {
-      await writeOutcome(
-        snapshotFile,
-        failureFileOf(snapshotFile),
-        inspect(failure),
-      );
+    const detail = inspect(failure);
+    const failed = await failureOf(async () => {
+      await publish(snapshotFile, { failure: detail });
     });
+    if (failed !== undefined) {
+      await failureOf(async () => {
+        await fs.writeFile(failureFileOf(snapshotFile), detail);
+      });
+    }
   }
 };
 

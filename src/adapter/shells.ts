@@ -1,5 +1,6 @@
 import type { PrerenderOutput } from "../core/build-result.js";
-import fs from "node:fs/promises";
+import { isEmptyFile } from "../shared/build-identity.js";
+import path from "node:path";
 
 // A prerendered file together with the prerender it belongs to.
 interface Shell {
@@ -7,7 +8,9 @@ interface Shell {
   readonly id: string;
 }
 
-const EMPTY = 0;
+interface ShellState extends Shell {
+  readonly empty: boolean;
+}
 
 // Only a prerender that leaves part of the page to the request has a shell.
 // Any other prerender is the whole response, and an empty one is a response
@@ -16,20 +19,13 @@ const shellOf = (prerender: PrerenderOutput): readonly Shell[] => {
   const { fallback, id } = prerender;
   return typeof fallback?.postponedState === "string" &&
     fallback.filePath !== undefined
-    ? [{ file: fallback.filePath, id }]
+    ? [{ file: path.resolve(fallback.filePath), id }]
     : [];
 };
 
-// Next.js writes every shell before it calls the adapter. One that cannot be
-// looked at leaves the mode of its route unknown, `dynamic` or `ppr`, so the
-// error ends the recording rather than a guess going into the lockfile.
-const isEmptyFile = async (file: string): Promise<boolean> => {
-  const stats = await fs.stat(file);
-  return stats.size === EMPTY;
-};
-
 /**
- * Finds the prerenders that prerendered nothing.
+ * Checks which prerenders have empty shells and retains the exact files
+ * observed so a later build with the same ID cannot change that answer.
  *
  * With Cache Components a route may leave its whole page to the request: one
  * without a `Suspense` boundary below the `<html>` element, or one that opts
@@ -39,16 +35,21 @@ const isEmptyFile = async (file: string): Promise<boolean> => {
  * marks as partly prerendered. Newer versions say in the output that the
  * shell is empty; the file says it in every supported version.
  * @param prerenders - The prerenders of a build.
- * @returns The ids of those whose shell is empty.
+ * @returns The file and emptiness of each shell.
  */
-const findEmptyShells = async (
+const readShells = async (
   prerenders: readonly PrerenderOutput[],
-): Promise<readonly string[]> => {
+): Promise<readonly ShellState[]> => {
   const shells = prerenders.flatMap((prerender) => shellOf(prerender));
-  const empty = await Promise.all(
-    shells.map(async ({ file, id }) => ((await isEmptyFile(file)) ? [id] : [])),
+  const states = await Promise.all(
+    shells.map(async ({ file, id }) => ({
+      empty: await isEmptyFile(file),
+      file,
+      id,
+    })),
   );
-  return empty.flat();
+  return states;
 };
 
-export { findEmptyShells };
+export { readShells };
+export type { ShellState };

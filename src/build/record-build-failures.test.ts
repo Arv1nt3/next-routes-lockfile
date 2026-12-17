@@ -5,8 +5,6 @@ import {
   SNAPSHOT_FILE_VARIABLE,
   failureFileOf,
   otherBuildsFileOf,
-  partialBuildFileOf,
-  staticExportFileOf,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildThatRecords } from "./project.fixtures.js";
@@ -36,7 +34,7 @@ const partOfTheApp =
   (option: string): RunBuild =>
   async (_command, environment) => {
     const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
-    await fs.writeFile(partialBuildFileOf(snapshotFile), option);
+    await fs.writeFile(snapshotFile, JSON.stringify({ partial: option }));
     return 0;
   };
 
@@ -124,7 +122,7 @@ describe("recordBuild without routes", () => {
 
     const { attempt } = await record(async (_command, environment) => {
       const snapshotFile = String(environment[SNAPSHOT_FILE_VARIABLE]);
-      await fs.writeFile(staticExportFileOf(snapshotFile), "");
+      await fs.writeFile(snapshotFile, JSON.stringify({ exported: true }));
       return 0;
     });
 

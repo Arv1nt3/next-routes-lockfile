@@ -1,9 +1,9 @@
 import {
-  ADAPTER_PATH,
-  INNER_ADAPTER_VARIABLE,
+  BINDINGS_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
+import { CONFIGURED_PATH } from "./bindings.js";
 import { withRoutesLockfile } from "./with-routes-lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
@@ -25,7 +25,7 @@ const thenableOf = (then: Then): object => {
 // that what the function writes there is undone after the test.
 const startRun = (): void => {
   vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
-  vi.stubEnv(INNER_ADAPTER_VARIABLE, "");
+  vi.stubEnv(BINDINGS_VARIABLE, "");
 };
 
 describe("withRoutesLockfile and a config that is a thenable", () => {
@@ -39,7 +39,7 @@ describe("withRoutesLockfile and a config that is a thenable", () => {
     });
 
     await expect(withRoutesLockfile(config)).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
     });
   });
 
@@ -57,7 +57,7 @@ describe("withRoutesLockfile and a config that is a thenable", () => {
     calls.push("returned");
 
     await expect(wrapped).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
     });
     expect(calls).toStrictEqual(["returned", "then"]);
   });

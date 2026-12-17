@@ -42,12 +42,12 @@ const METADATA_FILES_FAILURE =
   'Next.js before 16.3.0 has a failure of its own here. With an adapter attached, it cannot build a metadata file such as `icon.png` or `opengraph-image.png` in a folder below a dynamic segment, and it stops with "Invariant: failed to find source route" and the path of that file, such as `/blog/[slug]/icon.png`. If that is what the build printed, upgrade Next.js to 16.3.0 or newer, for example with `npm install next@latest`.';
 
 // The first release after 16.3.0 that finishes, with an adapter attached, a
-// build of an app that has `output: "standalone"`. The releases before 16.3.0
+// Turbopack build of an app that has `output: "standalone"`. The releases before 16.3.0
 // finish it too.
 const STANDALONE_RELEASE: Release = { major: 16, minor: 3, patch: 5 };
 
 const STANDALONE_FAILURE =
-  'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.';
+  'Next.js 16.3.0 to 16.3.4 have a failure of their own here. When an adapter is attached to a Turbopack build with `output: "standalone"`, the build can stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.';
 
 // A semver version: three numbers without a leading zero, then a prerelease
 // after `-` and a build after `+`, each of words joined by dots. A word of the

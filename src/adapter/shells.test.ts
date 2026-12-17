@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrerenderOutput } from "../core/build-result.js";
-import { findEmptyShells } from "./shells.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
+import { readShells } from "./shells.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -25,7 +25,7 @@ const partialOf = (id: string, filePath?: string): PrerenderOutput => ({
   parentOutputId: id,
 });
 
-describe(findEmptyShells, () => {
+describe(readShells, () => {
   it("finds the prerenders whose shell is an empty file", async () => {
     expect.hasAssertions();
 
@@ -39,9 +39,10 @@ describe(findEmptyShells, () => {
       partialOf("/shop/[id]", empty),
     ];
 
-    await expect(findEmptyShells(prerenders)).resolves.toStrictEqual([
-      "/account",
-      "/shop/[id]",
+    await expect(readShells(prerenders)).resolves.toStrictEqual([
+      { empty: true, file: empty, id: "/account" },
+      { empty: false, file: full, id: "/cart" },
+      { empty: true, file: empty, id: "/shop/[id]" },
     ]);
   });
 
@@ -58,15 +59,15 @@ describe(findEmptyShells, () => {
       { id: "/docs/[...parts]", parentOutputId: "/docs/[...parts]" },
     ];
 
-    await expect(findEmptyShells(prerenders)).resolves.toStrictEqual([]);
+    await expect(readShells(prerenders)).resolves.toStrictEqual([]);
   });
 
   it("leaves out a prerender that names no shell", async () => {
     expect.hasAssertions();
 
-    await expect(
-      findEmptyShells([partialOf("/nowhere")]),
-    ).resolves.toStrictEqual([]);
+    await expect(readShells([partialOf("/nowhere")])).resolves.toStrictEqual(
+      [],
+    );
   });
 
   it("fails for a shell that the build names and that cannot be looked at", async () => {
@@ -74,19 +75,31 @@ describe(findEmptyShells, () => {
 
     const missing = path.join(await makeTempDir(), "gone.html");
 
-    await expect(
-      findEmptyShells([partialOf("/gone", missing)]),
-    ).rejects.toThrow(missing);
+    await expect(readShells([partialOf("/gone", missing)])).rejects.toThrow(
+      missing,
+    );
   });
 });
 
-describe("findEmptyShells and the files it looks at", () => {
+describe("readShells and the files it looks at", () => {
+  it("rejects a directory even when its size is zero", async () => {
+    expect.hasAssertions();
+
+    const directory = await makeTempDir();
+
+    await expect(
+      readShells([partialOf("/account", directory)]),
+    ).rejects.toThrow(
+      `Expected a regular file for the prerendered shell at ${directory}.`,
+    );
+  });
+
   it("looks only at the shells that the build names", async () => {
     expect.hasAssertions();
 
     const shell = await writeShell("cart.html", "<html></html>");
     const looked = vi.spyOn(fs, "stat");
-    await findEmptyShells([
+    await readShells([
       partialOf("/cart", shell),
       partialOf("/nowhere"),
       { id: "/docs", parentOutputId: "/docs" },

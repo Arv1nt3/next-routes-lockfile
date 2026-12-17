@@ -28,11 +28,15 @@ const isMapping = (
 
 /**
  * Tells whether a value is the name of a route or of a path, which starts
- * with `/` wherever Next.js writes one.
+ * with `/` wherever Next.js writes one. A raw NUL or a lone surrogate
+ * cannot name a build file. A percent escape remains ordinary text.
  * @param value - Anything.
- * @returns Whether the value is a text that starts with `/`.
+ * @returns Whether the value is a well-formed route name.
  */
 const isRouteName = (value: unknown): value is string =>
-  typeof value === "string" && value.startsWith("/");
+  typeof value === "string" &&
+  value.startsWith("/") &&
+  value.isWellFormed() &&
+  !value.includes("\u0000");
 
 export { isList, isMapping, isRecord, isRouteName };

@@ -1,4 +1,19 @@
 /**
+ * Keeps computed fields bound to the receiver that supplies their inputs.
+ * @param source - The config or configuration factory.
+ * @returns Descriptors of its own fields, including plugin metadata.
+ */
+const propertiesOf = (source: object): PropertyDescriptorMap => {
+  const all = Object.getOwnPropertyDescriptors(source);
+  for (const descriptor of Object.values(all)) {
+    if (descriptor.get !== undefined) {
+      descriptor.get = descriptor.get.bind(source);
+    }
+  }
+  return all;
+};
+
+/**
  * Copies an object with some of its fields set, as a spread does, and keeps
  * its prototype. A config built from a class then keeps its methods for a
  * plugin that is applied after this package, while Next.js reads its fields
@@ -7,27 +22,27 @@
  * @param fields - The fields to set on the copy.
  * @returns The copy.
  */
-const withFields = <Value extends object>(
-  source: Value,
-  fields: object,
-): Value => {
-  const copy = { ...source, ...fields };
+function withFields<Value extends object>(source: Value, fields: object): Value;
+function withFields(source: object, fields: object): object {
+  const all = propertiesOf(source);
+  const copy = Object.defineProperties(
+    {},
+    { ...all, ...Object.getOwnPropertyDescriptors(fields) },
+  );
   Reflect.setPrototypeOf(copy, Reflect.getPrototypeOf(source));
   return copy;
-};
+}
 
-// Sets a field as an assignment does. An object may refuse the assignment, as
-// one whose class has a getter for the field and no setter does, or keep
-// another value. It then gets a field of its own in place of the getter, the
-// field that an assignment makes on other objects. A frozen object takes none.
+// Defining a field avoids calling a setter that validates another adapter
+// or writes through to plugin state. A sealed writable field may still take
+// a value, but its descriptor flags cannot change.
 const takes = (target: object, name: string, value: unknown): boolean =>
-  (Reflect.set(target, name, value) && Reflect.get(target, name) === value) ||
   Reflect.defineProperty(target, name, {
     configurable: true,
     enumerable: true,
     value,
     writable: true,
-  });
+  }) || Reflect.defineProperty(target, name, { value });
 
 /**
  * Sets some fields of an object, as an assignment does, so that it stays the
@@ -49,4 +64,4 @@ const setFields = <Value extends object>(
   return isTaken ? target : withFields(target, fields);
 };
 
-export { setFields, withFields };
+export { propertiesOf, setFields, withFields };

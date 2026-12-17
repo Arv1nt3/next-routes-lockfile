@@ -1,6 +1,7 @@
 import {
   SNAPSHOT_NAME,
   moduleOf,
+  recordedText,
   wrapProject,
 } from "./wrapped-project.fixtures.js";
 import { assert, describe, expect, it, vi } from "vitest";
@@ -96,7 +97,7 @@ describe("loadAdapter around another adapter", () => {
     await adapter.onBuildComplete(context);
 
     await expect(
-      fs.readFile(path.join(projectDir, "seen-by-inner-adapter"), "utf8"),
+      recordedText(path.join(projectDir, "seen-by-inner-adapter")),
     ).resolves.toBe(HOME_PAGE_SNAPSHOT);
   });
 

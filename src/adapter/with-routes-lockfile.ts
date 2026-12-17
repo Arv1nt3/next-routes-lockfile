@@ -1,13 +1,10 @@
-import {
-  ADAPTER_PATH,
-  INNER_ADAPTER_VARIABLE,
-  SNAPSHOT_FILE_VARIABLE,
-  settingOf,
-} from "../shared/environment.js";
+import { SNAPSHOT_FILE_VARIABLE, settingOf } from "../shared/environment.js";
 import { env } from "node:process";
+import { factoryArguments } from "./bindings.js";
 import { isRecord } from "../shared/guards.js";
-import { setFields } from "../shared/objects.js";
+import { propertiesOf } from "../shared/objects.js";
 import { types } from "node:util";
+import { wrapAdapterOf } from "./config-fields.js";
 
 /**
  * A `next.config` that is a function: Next.js calls it with the phase of the
@@ -21,28 +18,38 @@ type ConfigFunction<
 // A path that a run may replace with the path of another adapter.
 type AnyPath<Path> = Path extends string ? string : Path;
 
-// Whether the type of an adapter path admits only some strings, such as one
-// literal, so that the path of another adapter would not fit it.
-type IsNarrow<Path> = string extends NonNullable<Path> ? false : true;
+// Inspect only the two positions that Next.js reads. A plugin may itself
+// be the type of its experimental property.
+type Narrow<Config> = Config extends unknown
+  ? "adapterPath" extends keyof Config
+    ? string extends Config["adapterPath"]
+      ? false
+      : true
+    : false
+  : never;
 
-// Whether a config types an adapter path, at the top or under
-// `experimental`, narrower than any string.
-type HasNarrowPath<Config> = Config extends {
-  readonly adapterPath?: infer Path;
-  readonly experimental?: infer Experimental;
-}
-  ? IsNarrow<Path> extends true
-    ? true
-    : HasNarrowPath<Experimental>
+type Legacy<Config> = "experimental" extends keyof Config
+  ? Narrow<Config["experimental"]>
   : false;
 
-// A config with every adapter path in it typed as any string.
+type WidenOption<Options> = Options extends unknown
+  ? Narrow<Options> extends true
+    ? {
+        [Key in keyof Options]: "adapterPath" extends Key
+          ? AnyPath<Options[Key]>
+          : Options[Key];
+      }
+    : Options
+  : never;
+
 type WidePaths<Config> = {
-  [Key in keyof Config]: Key extends "adapterPath"
-    ? AnyPath<Config[Key]>
+  [Key in keyof Config]: string extends Key
+    ? AnyPath<WidenOption<Config[Key]>>
     : Key extends "experimental"
-      ? Wrapped<Config[Key]>
-      : Config[Key];
+      ? WidenOption<Config[Key]>
+      : Key extends "adapterPath"
+        ? AnyPath<Config[Key]>
+        : Config[Key];
 };
 
 /**
@@ -58,7 +65,7 @@ type Wrapped<Config> =
     ? Promise<Wrapped<Value>>
     : Config extends PromiseLike<infer Value>
       ? PromiseLike<Wrapped<Value>>
-      : HasNarrowPath<Config> extends true
+      : true extends Narrow<Config> | Legacy<Config>
         ? WidePaths<Config>
         : Config;
 
@@ -70,11 +77,6 @@ type Exported =
   | ConfigFunction<readonly unknown[], object>
   | Readonly<PromiseLike<object>>;
 
-// The `experimental` part of a config that still names its adapter there.
-interface OldPlace {
-  readonly adapterPath: string;
-}
-
 type Then = (...parameters: readonly unknown[]) => unknown;
 
 // Any function is taken for a config function: Next.js calls whatever
@@ -85,44 +87,6 @@ const isConfigFunction = (
   typeof config === "function";
 
 const isThen = (value: unknown): value is Then => typeof value === "function";
-
-const isOldPlace = (value: unknown): value is OldPlace =>
-  isRecord(value) && typeof value["adapterPath"] === "string";
-
-const adapterPathOf = (config: object): string | undefined => {
-  const path: unknown = Reflect.get(config, "adapterPath");
-  return typeof path === "string" ? path : undefined;
-};
-
-// The adapter is loaded later in this same process, so the environment is
-// how it learns which adapter to wrap.
-//
-// Next.js copies `experimental.adapterPath` over `adapterPath` when a config
-// has it, so that one counts first here too, and it is replaced there as
-// well: left alone, Next.js would put the adapter of the project back.
-//
-// A config that the app and a plugin both wrap already names this adapter
-// the second time. The adapter it wraps is still the one the first wrap saw.
-//
-// The config gets the path of this adapter set on it, not on a copy: a plugin
-// applied later may call a method of a config built from a class, and the
-// method may read what only the object itself holds. This happens only in a
-// build that `check` or `update` started.
-const wrapAdapterOf = <Config extends object>(config: Config): Config => {
-  const experimental: unknown = Reflect.get(config, "experimental");
-  const oldPlace = isOldPlace(experimental) ? experimental : undefined;
-  const adapter = oldPlace?.adapterPath ?? adapterPathOf(config);
-  if (adapter === undefined || adapter === ADAPTER_PATH) {
-    return config;
-  }
-  env[INNER_ADAPTER_VARIABLE] = adapter;
-  return setFields(config, {
-    adapterPath: ADAPTER_PATH,
-    ...(oldPlace === undefined
-      ? {}
-      : { experimental: setFields(oldPlace, { adapterPath: ADAPTER_PATH }) }),
-  });
-};
 
 // A config resolves to an object. Anything else is left for Next.js to take
 // or refuse.
@@ -148,33 +112,67 @@ const wrapPromised = async (config: object, then: Then): Promise<unknown> => {
 // Next.js awaits the config, and `await` takes an object for a promise only
 // when its `then` can be called. A promise stays a promise and a config stays
 // a config, so a config function that returns its config at once still does.
+const wrapPromise = async (
+  promise: Readonly<Promise<unknown>>,
+): Promise<unknown> => wrapResolved(await promise);
+
 const wrapConfig = (config: object): object => {
-  const then: unknown = Reflect.get(config, "then");
-  return isThen(then) ? wrapPromised(config, then) : wrapAdapterOf(config);
+  if (types.isPromise(config)) {
+    return wrapPromise(config);
+  }
+  try {
+    const then: unknown = Reflect.get(config, "then");
+    if (isThen(then)) {
+      return wrapPromised(config, then);
+    }
+  } catch (error) {
+    const { promise, reject } = Promise.withResolvers<never>();
+    reject(error);
+    return promise;
+  }
+  return wrapAdapterOf(config);
 };
 
-const wrapAsyncReturned =
-  (
-    source: ConfigFunction<readonly unknown[], object>,
-  ): ConfigFunction<readonly unknown[], object> =>
-  async (...context: readonly unknown[]): Promise<unknown> =>
-    wrapResolved(await source(...context));
-
-const wrapPlainReturned =
-  (
-    source: ConfigFunction<readonly unknown[], object>,
-  ): ConfigFunction<readonly unknown[], object> =>
-  (...context: readonly unknown[]): object =>
-    wrapConfig(source(...context));
-
-// A function stays a function of the same kind, `async` or not, for a plugin
-// that looks at it.
+// Preserve plugin metadata and the receiver of factory methods. The type
+// and runtime both distinguish an async factory from one that happens to
+// return a promise.
 const wrapReturned = (
   source: ConfigFunction<readonly unknown[], object>,
-): ConfigFunction<readonly unknown[], object> =>
-  types.isAsyncFunction(source)
-    ? wrapAsyncReturned(source)
-    : wrapPlainReturned(source);
+): ConfigFunction<readonly unknown[], object> => {
+  const wrapped = types.isAsyncFunction(source)
+    ? async function wrappedAsync(
+        this: unknown,
+        ...args: readonly unknown[]
+      ): Promise<unknown> {
+        return wrapResolved(
+          await Reflect.apply(source, this, factoryArguments(args)),
+        );
+      }
+    : function wrappedPlain(
+        this: unknown,
+        ...args: readonly unknown[]
+      ): object {
+        return wrapConfig(Reflect.apply(source, this, factoryArguments(args)));
+      };
+  Reflect.setPrototypeOf(wrapped, Reflect.getPrototypeOf(source));
+  return Object.defineProperties(wrapped, propertiesOf(source));
+};
+
+// A factory can be decorated by a plugin or overload its synchronous and
+// asynchronous forms. Widen their return values independently.
+type Factory<Source> = Source extends {
+  (this: infer ReceiverOne, ...args: infer First): infer One;
+  (this: infer ReceiverTwo, ...args: infer Second): infer Two;
+  (this: infer ReceiverThree, ...args: infer Third): infer Three;
+}
+  ? [Wrapped<One>, Wrapped<Two>, Wrapped<Three>] extends [One, Two, Three]
+    ? Source
+    : {
+        (this: ReceiverOne, ...args: First): Wrapped<One>;
+        (this: ReceiverTwo, ...args: Second): Wrapped<Two>;
+        (this: ReceiverThree, ...args: Third): Wrapped<Three>;
+      } & Pick<Source, keyof Source>
+  : never;
 
 /**
  * Lets next-routes-lockfile record routes in a project whose `next.config` sets
@@ -195,8 +193,9 @@ const wrapReturned = (
  * });
  * @param config - The Next.js config, a promise of it, or the function that
  *   returns it.
- * @returns The config to export, in the same form. Its type is the type it
- *   was given, except that an adapter path is any string.
+ * @returns The config to export, in the same form. Literal adapter paths widen
+ *   to string. For generic or heavily overloaded factories, declare paths as
+ *   string to retain the factory's call signatures.
  */
 function withRoutesLockfile<Config extends object>(
   config: Readonly<Promise<Config>>,
@@ -205,23 +204,8 @@ function withRoutesLockfile<Config extends object>(
   config: Readonly<PromiseLike<Config>>,
 ): PromiseLike<Wrapped<Config>>;
 function withRoutesLockfile<
-  Context extends readonly unknown[],
-  Config extends object,
->(
-  config: (...context: Context) => Promise<Config>,
-): (...context: Context) => Promise<Wrapped<Config>>;
-function withRoutesLockfile<
-  Context extends readonly unknown[],
-  Config extends object,
->(
-  config: (...context: Context) => Readonly<PromiseLike<Config>>,
-): (...context: Context) => PromiseLike<Wrapped<Config>>;
-function withRoutesLockfile<
-  Context extends readonly unknown[],
-  Config extends object,
->(
-  config: (...context: Context) => Config,
-): (...context: Context) => Wrapped<Config>;
+  Source extends (...args: readonly never[]) => object,
+>(config: Source): Factory<Source>;
 function withRoutesLockfile<Config extends object>(
   config: Config,
 ): Wrapped<Config>;

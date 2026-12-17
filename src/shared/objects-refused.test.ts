@@ -47,6 +47,27 @@ const ownFieldOf = (target: object): PropertyDescriptor | undefined =>
   Reflect.getOwnPropertyDescriptor(target, "adapterPath");
 
 describe("setFields on an object that refuses an assignment", () => {
+  it("replaces a configurable getter without calling its throwing setter", () => {
+    expect.hasAssertions();
+
+    const target = {};
+    const setter = vi.fn<() => never>(() => {
+      throw new Error("read only");
+    });
+    Object.defineProperty(target, "adapterPath", {
+      configurable: true,
+      enumerable: true,
+      get: () => "/deploy",
+      set: setter,
+    });
+
+    expect(setFields(target, { adapterPath: WRAPPED })).toBe(target);
+    expect(setter).not.toHaveBeenCalled();
+    expect(ownFieldOf(target)).toStrictEqual(ASSIGNED);
+  });
+});
+
+describe("setFields when a field is read-only", () => {
   it("gives an object whose class has only a getter a field of its own", () => {
     expect.hasAssertions();
 

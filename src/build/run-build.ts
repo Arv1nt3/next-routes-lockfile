@@ -1,6 +1,8 @@
 import type { Environment } from "../shared/environment.js";
 import childProcess from "node:child_process";
 import { once } from "node:events";
+import process from "node:process";
+import { stopBuild } from "./interrupt.js";
 
 /** The process that builds an app. */
 interface BuildCommand {
@@ -36,27 +38,71 @@ type RunBuild = (
 // output carries nothing but the report and stays readable for other tools.
 const STDERR = 2;
 
-/**
- * Runs a build to its end, showing what it prints.
- * @param command - The process to start.
- * @param environment - Its environment variables.
- * @returns How the build ended. A failed build may print nothing, and then
- *   its exit code or signal is all there is to tell.
- */
-const runBuild: RunBuild = async (command, environment) => {
-  const child = childProcess.spawn(command.file, command.arguments, {
-    cwd: command.cwd,
-    env: environment,
-    shell: command.shell,
-    stdio: ["inherit", STDERR, STDERR],
-  });
-  // A process that a signal stopped has no exit code, only the signal. A
-  // program or a shell that cannot be started emits an error first, and the
-  // wait fails with it.
-  const closed: readonly unknown[] = await once(child, "close");
-  const [code, signal] = closed;
-  return typeof code === "number" ? code : String(signal);
+const exitOf = ([code, signal]: readonly unknown[]): BuildExit =>
+  typeof code === "number" ? code : String(signal);
+
+interface Interruption {
+  readonly signal: () => string;
+  readonly close: () => Promise<void>;
+}
+
+const listen = (stop: () => Promise<void>): Interruption => {
+  let interrupted = "";
+  let stopped = Promise.resolve();
+  const interrupt = (signal: string): void => {
+    if (interrupted === "") {
+      interrupted = signal;
+      stopped = stop();
+    }
+  };
+  process.on("SIGINT", interrupt).on("SIGTERM", interrupt);
+  return {
+    close: async (): Promise<void> => {
+      process.off("SIGINT", interrupt).off("SIGTERM", interrupt);
+      await stopped;
+    },
+    signal: (): string => interrupted,
+  };
 };
 
-export { runBuild };
+/**
+ * Creates the build runner for the current system.
+ * @param platform - The system running the CLI.
+ * @returns A runner that reports the exit code or signal and shows build output.
+ */
+const runnerFor = (platform: string): RunBuild => {
+  const windows = platform === "win32";
+  return async (command, environment) => {
+    const child = childProcess.spawn(command.file, command.arguments, {
+      cwd: command.cwd,
+      detached: !windows,
+      env: environment,
+      shell: command.shell,
+      stdio: ["inherit", STDERR, STDERR],
+      windowsHide: true,
+    });
+    // A process that a signal stopped has no exit code, only the signal. A
+    // program or a shell that cannot be started emits an error first, and the
+    // wait fails with it.
+    const interruption = listen(async () => {
+      await stopBuild(child, windows);
+    });
+    try {
+      const exit = exitOf(await once(child, "close"));
+      // A command can exit while a worker still owns the scratch path.
+      // On POSIX the group survives its leader, so close the group before
+      // trusting the recording or releasing the directory.
+      if (!windows && interruption.signal() === "") {
+        await stopBuild(child, false);
+      }
+      return interruption.signal() || exit;
+    } finally {
+      await interruption.close();
+    }
+  };
+};
+
+const runBuild: RunBuild = runnerFor(process.platform);
+
+export { runBuild, runnerFor };
 export type { BuildCommand, BuildExit, RunBuild };

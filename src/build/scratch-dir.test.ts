@@ -62,6 +62,23 @@ describe(withScratchDir, () => {
   });
 });
 
+describe("withScratchDir with a relative temporary root", () => {
+  it("uses an absolute path that a build in another folder can open", async () => {
+    expect.hasAssertions();
+
+    const relative = vi.spyOn(os, "tmpdir").mockReturnValue(".");
+    try {
+      const { directory } = await useFolder();
+
+      expect(path.isAbsolute(directory)).toBe(true);
+      expect(path.dirname(directory)).toBe(path.resolve("."));
+      await expect(fs.stat(directory)).rejects.toThrow("ENOENT");
+    } finally {
+      relative.mockRestore();
+    }
+  });
+});
+
 describe("withScratchDir when the step is over", () => {
   it("removes the folder and what the step left in it", async () => {
     expect.hasAssertions();

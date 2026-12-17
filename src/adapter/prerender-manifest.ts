@@ -1,17 +1,12 @@
 import type { PathOwners, RevalidateTimes } from "../core/build-result.js";
 import { isMapping, isRecord, isRouteName } from "../shared/guards.js";
-import path from "node:path";
-import { readTextIfPresent } from "../shared/files.js";
-
-// Next.js writes this file into the build directory before it calls an
-// adapter, in every supported version.
-const MANIFEST_FILE = "prerender-manifest.json";
+import type { Manifests } from "../shared/build-identity.js";
 
 /** What the prerender manifest of a build says. */
 interface Prerendered {
   /** The payloads that the client router fetches for the rendered paths. */
   readonly dataRoutes: readonly string[];
-  /** The route each rendered path belongs to, by path. */
+  /** Source routes by path. A null or invalid source has no entry. */
   readonly owners: PathOwners;
   /** Every path rendered at build time. */
   readonly paths: readonly string[];
@@ -26,29 +21,22 @@ const NOTHING_PRERENDERED: Prerendered = {
   revalidateTimes: {},
 };
 
-/** What Next.js says of one path, as a mapping of fields. */
-type Fields = Readonly<Record<string, unknown>>;
-
-// The manifest holds a number of seconds for a route that revalidates and
-// `false` for one that never does. A time below zero, or one so large that it
-// reads as infinity, is no time that a lockfile can hold.
-const secondsOf = (entry: Fields): number | undefined => {
-  const seconds = entry["initialRevalidateSeconds"];
-  const isTime =
-    typeof seconds === "number" &&
-    seconds >= 0 &&
-    seconds < Number.POSITIVE_INFINITY;
-  return isTime ? seconds : undefined;
-};
+// Only a complete, valid entry can prove that a path was rendered.
+interface Fields {
+  readonly dataRoute: string | null;
+  readonly initialRevalidateSeconds: number | false;
+  readonly srcRoute: string | null;
+}
 
 // One entry of the `routes` of the manifest: a path and what is said of it.
 type Entry = readonly [string, Fields];
 
 const isTimeOrNever = (value: unknown): boolean =>
-  typeof value === "number" || value === false;
+  value === false ||
+  (typeof value === "number" && value >= 0 && value < Number.POSITIVE_INFINITY);
 
-const isTextOrNothing = (value: unknown): boolean =>
-  typeof value === "string" || value === null;
+const isRouteOrNothing = (value: unknown): boolean =>
+  value === null || isRouteName(value);
 
 // What every release of Next.js since 16.2.0 writes for each path, as seen
 // in the manifests of builds with every one of them: how often the path
@@ -58,8 +46,8 @@ const isTextOrNothing = (value: unknown): boolean =>
 const isPathEntry = (entry: unknown): entry is Fields =>
   isMapping(entry) &&
   isTimeOrNever(entry["initialRevalidateSeconds"]) &&
-  isTextOrNothing(entry["srcRoute"]) &&
-  isTextOrNothing(entry["dataRoute"]);
+  isRouteOrNothing(entry["srcRoute"]) &&
+  isRouteOrNothing(entry["dataRoute"]);
 
 // The entry of a path, or none for a name that is no path or for an entry of
 // another shape.
@@ -72,14 +60,8 @@ const timeOf = ([route, entry]: Entry): readonly (readonly [
   string,
   number,
 ])[] => {
-  const seconds = secondsOf(entry);
-  return seconds === undefined ? [] : [[route, seconds]];
-};
-
-// A field of an entry that names a route or a path, if it does.
-const routeFieldOf = (entry: Fields, field: string): string | undefined => {
-  const value = entry[field];
-  return isRouteName(value) ? value : undefined;
+  const seconds = entry.initialRevalidateSeconds;
+  return seconds === false ? [] : [[route, seconds]];
 };
 
 // The route a path was rendered for: the route itself, or the route with
@@ -88,18 +70,33 @@ const ownerOf = ([route, entry]: Entry): readonly (readonly [
   string,
   string,
 ])[] => {
-  const owner = routeFieldOf(entry, "srcRoute");
-  return owner === undefined ? [] : [[route, owner]];
+  const owner = entry.srcRoute;
+  return owner === null ? [] : [[route, owner]];
 };
 
-const dataRouteOf = ([, entry]: Entry): readonly string[] => {
-  const dataRoute = routeFieldOf(entry, "dataRoute");
-  return dataRoute === undefined ? [] : [dataRoute];
+const dataRouteOf = ([, entry]: Entry): readonly string[] =>
+  entry.dataRoute === null ? [] : [entry.dataRoute];
+
+// A metadata file without a usable entry looks static even when it
+// revalidates. Never let a partial reading prove a lockfile matches.
+const malformedManifest = (problem: string): never => {
+  throw new SyntaxError(
+    `The build produced a malformed prerender-manifest.json. ${problem} Route modes and revalidation times cannot be verified. Check that no build step rewrites this file, then run \`npx next-routes-lockfile check\` from the app folder.`,
+  );
+};
+
+const parseManifest = (text: string): unknown => {
+  try {
+    const manifest: unknown = JSON.parse(text);
+    return manifest;
+  } catch {
+    return malformedManifest("The file is not valid JSON.");
+  }
 };
 
 /**
  * Picks the rendered paths out of a prerender manifest, with their
- * revalidation times, the route each belongs to and the payloads of each. The
+ * revalidation times, source routes and payloads where available. The
  * manifest is written by Next.js, not by this package, so nothing in it is
  * taken for granted: whatever does not look as expected is left out, such as
  * a list where a mapping of paths belongs, a name that is not a path, or an
@@ -107,16 +104,28 @@ const dataRouteOf = ([, entry]: Entry): readonly string[] => {
  * `routes` hold the paths; the shells of routes with dynamic segments are
  * elsewhere in it.
  * @param manifest - The parsed `prerender-manifest.json` of a build.
+ * @param onInvalid - Called when the routes mapping or a path is invalid.
+ *   Recording rejects the build. Inspection can still examine intact paths.
  * @returns What the manifest says of the paths rendered at build time.
  */
-const prerenderedOf = (manifest: unknown): Prerendered => {
+const prerenderedOf = (
+  manifest: unknown,
+  onInvalid?: (problem: string) => void,
+): Prerendered => {
   const routes = isRecord(manifest) ? manifest["routes"] : undefined;
   if (!isMapping(routes)) {
+    onInvalid?.("Expected an object named routes.");
     return NOTHING_PRERENDERED;
   }
-  const entries = Object.entries(routes).flatMap(
-    (entry: readonly [string, unknown]) => pathEntryOf(entry),
+  const paths = Object.entries(routes);
+  const entries = paths.flatMap((entry: readonly [string, unknown]) =>
+    pathEntryOf(entry),
   );
+  if (entries.length !== paths.length) {
+    onInvalid?.(
+      "Expected a valid path, srcRoute, dataRoute and initialRevalidateSeconds for every entry in routes.",
+    );
+  }
   return {
     dataRoutes: entries.flatMap((entry: Entry) => dataRouteOf(entry)),
     owners: Object.fromEntries(
@@ -138,17 +147,17 @@ const prerenderedOf = (manifest: unknown): Prerendered => {
  * outputs also carry how often pages and route handlers revalidate, but not a
  * metadata file such as `/sitemap.xml`: Next.js hands that over as a plain
  * file. The prerender manifest of the build has both.
- * @param distDir - Absolute path of the build directory.
+ * @param manifests - The files captured for this build.
  * @returns The paths and their revalidation times. Empty for a build without
  * the manifest.
+ * @throws {SyntaxError} If the manifest is present and cannot be read in full.
  */
-const readPrerendered = async (distDir: string): Promise<Prerendered> => {
-  const text = await readTextIfPresent(path.join(distDir, MANIFEST_FILE));
+const readPrerendered = (manifests: Manifests): Prerendered => {
+  const text = manifests.prerender;
   if (text === undefined) {
     return NOTHING_PRERENDERED;
   }
-  const manifest: unknown = JSON.parse(text);
-  return prerenderedOf(manifest);
+  return prerenderedOf(parseManifest(text), malformedManifest);
 };
 
 export { prerenderedOf, readPrerendered };

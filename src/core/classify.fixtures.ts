@@ -118,9 +118,32 @@ const mountedFunctionOf = (
   sourcePage: sourcePageOf(route),
 });
 
-// Next.js lists a function of the App Router together with its `.rsc` twin.
+// Next.js reserves /index for the home page's payload and adds an index
+// prefix to a literal page that would otherwise use that name.
+const payloadOf = (route: string): string => {
+  if (route === ROOT) {
+    return "/index.rsc";
+  }
+  const index =
+    /^\/index(?:\/|$)/u.test(route) && !/\/\[[^/]+\](?:\/|$)/u.test(route);
+  return index ? `/index${route}.rsc` : `${route}.rsc`;
+};
+
+// Next.js copies a function's source to its payload. The page comes after
+// its payload in appPages, and the handler comes first in appRoutes.
+const appPair = (route: string, file: "page" | "route"): FunctionOutput[] => {
+  const sourcePage = route === ROOT ? `/${file}` : `${route}/${file}`;
+  const id = payloadOf(route);
+  const output = { id: route, pathname: route, sourcePage };
+  const twin = { id, pathname: id, sourcePage };
+  return file === "page" ? [twin, output] : [output, twin];
+};
+
 const functionsOf = (...routes: readonly string[]): FunctionOutput[] =>
-  routes.flatMap((route) => [functionOf(route), functionOf(`${route}.rsc`)]);
+  routes.flatMap((route) => appPair(route, "page"));
+
+const handlersOf = (...routes: readonly string[]): FunctionOutput[] =>
+  routes.flatMap((route) => appPair(route, "route"));
 
 // The Pages Router has no `.rsc` payloads: it lists a function alone.
 const pagesOf = (...routes: readonly string[]): FunctionOutput[] =>
@@ -174,6 +197,7 @@ export {
   every,
   functionOf,
   functionsOf,
+  handlersOf,
   pagesOf,
   localizedOf,
   mountedFunctionOf,

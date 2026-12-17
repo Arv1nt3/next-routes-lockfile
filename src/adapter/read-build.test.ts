@@ -1,6 +1,7 @@
-import type { BuildOutputs, BuildResult } from "../core/build-result.js";
+import type { BuildContext, ObservedBuild } from "./read-build.js";
 import { describe, expect, it, vi } from "vitest";
-import type { BuildContext } from "./read-build.js";
+import type { BuildOutputs } from "../core/build-result.js";
+import { buildFingerprint } from "../shared/build-identity.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -95,19 +96,29 @@ describe(readBuild, () => {
       projectDir: path.dirname(distDir),
     };
 
-    await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+    await expect(readBuild(context)).resolves.toStrictEqual<ObservedBuild>({
       appRouterRoutes: ["/", "/sitemap.xml"],
       basePath: "/docs",
       dataRoutes: ["/about.rsc"],
       distDir,
       edgeRoutes: { "pages/shop/index": "/shop" },
       emptyShells: ["/account"],
+      fingerprint: await buildFingerprint(distDir, [
+        { empty: true, file: path.join(distDir, "account.html") },
+      ]),
       handlerRoutes: ["/sitemap.xml"],
       locales: ["en", "fr"],
       outputs,
       pathOwners: { "/about": "/about" },
       renderedPaths: ["/about", "/feed.xml"],
       revalidateTimes: { "/feed.xml": ONE_HOUR },
+      shells: [
+        {
+          empty: true,
+          file: path.join(distDir, "account.html"),
+          id: "/account",
+        },
+      ],
     });
   });
 });
@@ -125,19 +136,21 @@ describe("readBuild of a plain build", () => {
       projectDir: path.dirname(distDir),
     };
 
-    await expect(readBuild(context)).resolves.toStrictEqual<BuildResult>({
+    await expect(readBuild(context)).resolves.toStrictEqual<ObservedBuild>({
       appRouterRoutes: [],
       basePath: "",
       dataRoutes: [],
       distDir,
       edgeRoutes: {},
       emptyShells: [],
+      fingerprint: undefined,
       handlerRoutes: [],
       locales: [],
       outputs: NO_OUTPUTS,
       pathOwners: {},
       renderedPaths: [],
       revalidateTimes: {},
+      shells: [],
     });
   });
 });

@@ -18,7 +18,7 @@ const NO_FOLDER_DETAIL =
 const makeScratchDir = async (): Promise<Attempt<string>> => {
   const parent = os.tmpdir();
   try {
-    return succeeded(await fs.mkdtemp(path.join(parent, PREFIX)));
+    return succeeded(await fs.mkdtemp(path.resolve(parent, PREFIX)));
   } catch (error) {
     return failed(
       `Cannot create a temporary folder in ${visibly(parent)}: ${visibly(messageOf(error))}.`,

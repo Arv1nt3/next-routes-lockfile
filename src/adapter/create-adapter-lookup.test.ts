@@ -1,8 +1,15 @@
+import {
+  ADAPTER_PATH,
+  ADAPTER_PATH_VARIABLE,
+  INNER_ADAPTER_VARIABLE,
+  recorderPath,
+} from "../shared/environment.js";
 import { NOWHERE, runOf } from "./wrapped-project.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import { loadAdapter } from "./create-adapter.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
+import { modifyThrough } from "./handoff.fixtures.js";
 import path from "node:path";
 
 vi.setConfig({ testTimeout: 5000 });
@@ -69,7 +76,63 @@ describe("loadAdapter in a build that runs outside the app", () => {
       "adapter of the app",
     );
   });
+});
 
+const orderOf = (
+  first: boolean,
+  outer: string,
+  current: string,
+): readonly string[] => (first ? [outer, current] : [current, outer]);
+
+describe("loadAdapter with more than one Next.js installation", () => {
+  it.each([
+    [true, "bin/next"],
+    [false, "bin/next"],
+    [true, "compiled/jest-worker/processChild.js"],
+    [false, "compiled/jest-worker/threadChild.js"],
+    [true, "lib/worker/worker-process-child.js"],
+    [false, "lib/worker/worker-thread-child.js"],
+  ] as const)(
+    "binds to the executing Next.js even with another copy loaded first (%s) in %s",
+    async (first, launch) => {
+      expect.hasAssertions();
+
+      const { appDir, root } = await writeMonorepo();
+      const current = nextModuleOf(
+        appDir,
+        "next",
+        "dist",
+        "server",
+        "config.js",
+      );
+      const outer = nextModuleOf(root, "next", "dist", "server", "config.js");
+      const bin = nextModuleOf(appDir, "next", "dist", launch);
+      const adapter = await loadAdapter(runOf(appDir, PACKAGE), {
+        ...NOWHERE,
+        argv: ["node", bin, "build"],
+        cwd: root,
+        loaded: orderOf(first, outer, current),
+      });
+
+      expect(adapter.name).toBe("adapter of the app");
+    },
+  );
+
+  it("refuses ambiguous loader ownership before importing either package", async () => {
+    expect.hasAssertions();
+
+    const monorepo = await writeMonorepo();
+    const files = [monorepo.root, monorepo.appDir].map((folder) =>
+      nextModuleOf(folder, "next", "dist", "server", "config.js"),
+    );
+
+    await expect(nameOfWrapped(monorepo, files)).rejects.toThrow(
+      "multiple Next.js",
+    );
+  });
+});
+
+describe("loadAdapter without a loaded Next.js installation", () => {
   it("finds it from the folder of the build when that Next.js is not loaded", async () => {
     expect.hasAssertions();
 
@@ -84,6 +147,107 @@ describe("loadAdapter in a build that runs outside the app", () => {
 
     await expect(nameOfWrapped(monorepo, loaded)).resolves.toBe(
       "adapter of the root",
+    );
+  });
+});
+
+describe("other modules from a Next.js package", () => {
+  it("does not mistake the sources or shared options for the running config loader", async () => {
+    expect.hasAssertions();
+
+    const project = await writeMonorepo();
+    const loaded = [
+      nextModuleOf(project.appDir, "next", "src", "server", "config.js"),
+      nextModuleOf(
+        project.appDir,
+        "next",
+        "dist",
+        "server",
+        "config-shared.js",
+      ),
+    ];
+
+    await expect(nameOfWrapped(project, loaded)).resolves.toBe(
+      "adapter of the root",
+    );
+  });
+});
+
+describe("the installed Next command", () => {
+  it("selects the loaded entry module when the argument names a package manager symlink", async () => {
+    expect.hasAssertions();
+
+    const { appDir, root } = await writeMonorepo();
+    const loaded = [root, appDir].map((folder) =>
+      nextModuleOf(folder, "next", "dist", "server", "config.js"),
+    );
+    const adapter = await loadAdapter(runOf(appDir, PACKAGE), {
+      ...NOWHERE,
+      argv: ["node", nextModuleOf(appDir, ".bin", "next"), "build"],
+      cwd: root,
+      loaded,
+      main: nextModuleOf(appDir, "next", "dist", "bin", "next"),
+    });
+
+    expect(adapter.name).toBe("adapter of the app");
+  });
+});
+
+const aliasOf = async (appDir: string, metadata: string): Promise<string> => {
+  const root = nextModuleOf(appDir, "next-beta");
+  await fs.mkdir(root, { recursive: true });
+  await fs.writeFile(path.join(root, "package.json"), metadata);
+  return path.join(root, "dist", "server", "config.js");
+};
+const NEXT = '{"name":"next"}';
+
+describe("the package that loaded the configuration", () => {
+  it("binds to a Next.js installation under an alias", async () => {
+    expect.hasAssertions();
+
+    const project = await writeMonorepo();
+    const alias = await aliasOf(project.appDir, NEXT);
+
+    await expect(nameOfWrapped(project, [alias])).resolves.toBe(
+      "adapter of the app",
+    );
+  });
+
+  it.each(['{"name":"different"}', "null"])(
+    "ignores an unrelated package with metadata %s",
+    async (metadata) => {
+      expect.hasAssertions();
+
+      const project = await writeMonorepo();
+      const alias = await aliasOf(project.appDir, metadata);
+
+      await expect(nameOfWrapped(project, [alias])).resolves.toBe(
+        "adapter of the root",
+      );
+    },
+  );
+
+  it("checks again when an aliased loader starts after the recorder was imported", async () => {
+    expect.hasAssertions();
+
+    const { appDir, root } = await writeMonorepo();
+    const loaded = [nextModuleOf(root, "next", "dist", "server", "config.js")];
+    const adapterPath = recorderPath(ADAPTER_PATH);
+    const environment = {
+      [ADAPTER_PATH_VARIABLE]: adapterPath,
+      [INNER_ADAPTER_VARIABLE]: PACKAGE,
+    };
+    const adapter = await loadAdapter(environment, {
+      ...NOWHERE,
+      cwd: root,
+      get loaded(): readonly string[] {
+        return [...loaded];
+      },
+    });
+    loaded.push(await aliasOf(appDir, NEXT));
+
+    await expect(modifyThrough(adapter, { adapterPath })).rejects.toThrow(
+      "multiple Next.js",
     );
   });
 });

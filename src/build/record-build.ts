@@ -1,20 +1,24 @@
 import {
   ADAPTER_PATH,
   ADAPTER_PATH_VARIABLE,
+  BINDINGS_VARIABLE,
   COMMENT_TOKEN_VARIABLE,
   INNER_ADAPTER_VARIABLE,
   PROJECT_DIR_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
+  buildEnvironment,
+  recorderPath,
   settingOf,
 } from "../shared/environment.js";
 import type { BuildExit, RunBuild } from "./run-build.js";
 import { buildFailed, notStarted } from "./build-failures.js";
+import { readRecording, toRecording } from "./read-recording.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildPlan } from "./plan-build.js";
 import type { Environment } from "../shared/environment.js";
 import type { Recording } from "./read-recording.js";
 import path from "node:path";
-import { readRecording } from "./read-recording.js";
+import { platform } from "node:process";
 import { withScratchDir } from "./scratch-dir.js";
 
 /** What a build runs with. */
@@ -49,16 +53,22 @@ const innerAdapterOf = (environment: Environment): string | undefined =>
 const environmentOf = (
   session: BuildSession,
   snapshotFile: string,
-): Environment => ({
-  ...session.environment,
-  [ADAPTER_PATH_VARIABLE]: ADAPTER_PATH,
-  // The token for the comment is not handed on. A build runs the code of
-  // many packages, and none of them has a use for it.
-  [COMMENT_TOKEN_VARIABLE]: undefined,
-  [INNER_ADAPTER_VARIABLE]: innerAdapterOf(session.environment),
-  [PROJECT_DIR_VARIABLE]: session.projectDir,
-  [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
-});
+): Environment => {
+  const inherited = buildEnvironment(session.environment, platform);
+  return {
+    ...inherited,
+    [ADAPTER_PATH_VARIABLE]: recorderPath(ADAPTER_PATH),
+    [BINDINGS_VARIABLE]: undefined,
+    // The token for the comment is not handed on. A build runs the code of
+    // many packages, and none of them has a use for it.
+    [COMMENT_TOKEN_VARIABLE]: undefined,
+    [INNER_ADAPTER_VARIABLE]: innerAdapterOf(inherited),
+    NEXT_ROUTES_LOCKFILE_ACTION: undefined,
+    NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR: undefined,
+    [PROJECT_DIR_VARIABLE]: session.projectDir,
+    [SNAPSHOT_FILE_VARIABLE]: snapshotFile,
+  };
+};
 
 const buildEndOf = async (
   session: BuildSession,
@@ -86,7 +96,7 @@ const recordBuild = async (
   plan: BuildPlan,
   session: BuildSession,
 ): Promise<Attempt<Recording>> => {
-  const recording = await withScratchDir(async (scratchDir) => {
+  const text = await withScratchDir(async (scratchDir) => {
     const snapshotFile = path.join(scratchDir, SNAPSHOT_NAME);
     const end = await buildEndOf(session, plan, snapshotFile);
     if (end === PASSED) {
@@ -96,10 +106,10 @@ const recordBuild = async (
       });
     }
     return typeof end === "object"
-      ? notStarted<Recording>(plan, end.error)
-      : buildFailed<Recording>(plan, end);
+      ? notStarted<string>(plan, end.error)
+      : buildFailed<string>(plan, end);
   });
-  return recording;
+  return text.ok ? toRecording(text.value) : text;
 };
 
 export { recordBuild };

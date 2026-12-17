@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { env, execPath, platform } from "node:process";
+import process, { env, execPath, platform } from "node:process";
+import { runBuild, runnerFor } from "./run-build.js";
 import type { BuildCommand } from "./run-build.js";
 import childProcess from "node:child_process";
 import { commandLineOf } from "../shared/shell.js";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
-import { runBuild } from "./run-build.js";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -34,7 +34,11 @@ describe("runBuild and what the build prints", () => {
     const options: unknown = started.mock.calls.at(0)?.at(OPTIONS);
     started.mockRestore();
 
-    expect(options).toMatchObject({ stdio: ["inherit", STDERR, STDERR] });
+    expect(options).toMatchObject({
+      detached: platform !== "win32",
+      stdio: ["inherit", STDERR, STDERR],
+      windowsHide: true,
+    });
   });
 });
 
@@ -102,7 +106,7 @@ describe(runBuild, () => {
     const cwd = await makeTempDir();
     const command = scriptOf(
       cwd,
-      'require("node:fs").writeFileSync("seen.txt", process.env.GREETING)',
+      'require("node:fs/promises").writeFile("seen.txt", process.env.GREETING)',
     );
     await runBuild(command, { ...env, GREETING: "hello" });
 
@@ -116,7 +120,7 @@ describe(runBuild, () => {
 
     const cwd = await makeTempDir();
     const line =
-      "node --eval \"require('node:fs').writeFileSync('shell.txt', 'ran')\"";
+      "node --eval \"require('node:fs/promises').writeFile('shell.txt', 'ran')\"";
     const command = { arguments: [], cwd, file: line, shell: true, text: line };
 
     await expect(runBuild(command, env)).resolves.toBe(0);
@@ -133,7 +137,7 @@ describe("runBuild with a variable that is set to nothing", () => {
     const cwd = await makeTempDir();
     const command = scriptOf(
       cwd,
-      'require("node:fs").writeFileSync("seen.txt", String("GREETING" in process.env))',
+      'require("node:fs/promises").writeFile("seen.txt", String("GREETING" in process.env))',
     );
     await runBuild(command, { ...env, GREETING: undefined });
 
@@ -162,7 +166,7 @@ const SHELL_WORDS = [
   'x" & echo no & "',
 ];
 const WRITE_WORDS =
-  "require('node:fs').writeFileSync('words.json', JSON.stringify(process.argv.slice(1)))";
+  "require('node:fs/promises').writeFile('words.json', JSON.stringify(process.argv.slice(1)))";
 
 describe("runBuild with a command of several words", () => {
   it("hands every word to the program as it was given", async () => {
@@ -180,4 +184,75 @@ describe("runBuild with a command of several words", () => {
       fs.readFile(path.join(cwd, "words.json"), "utf8"),
     ).resolves.toBe(JSON.stringify(SHELL_WORDS));
   });
+});
+
+const cancel = (
+  close: () => boolean,
+  signal: "SIGINT" | "SIGTERM",
+  count: number,
+): void => {
+  for (const listener of process.listeners(signal).slice(count)) {
+    Reflect.apply(listener, undefined, [signal]);
+    Reflect.apply(listener, undefined, ["another"]);
+  }
+  close();
+};
+
+describe("an interruption sent only to the command line", () => {
+  it.each([
+    ["SIGINT", "win32"],
+    ["SIGTERM", "linux"],
+  ] as const)(
+    "refuses success after %s and restores the listeners",
+    async (signal, system) => {
+      expect.hasAssertions();
+
+      const child = new childProcess.ChildProcess();
+      const stopped = vi
+        .spyOn(await import("./interrupt.js"), "stopBuild")
+        .mockResolvedValue();
+      const before = process.listeners(signal);
+      vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+      const cancelled = runnerFor(system)(
+        scriptOf(await makeTempDir(), ""),
+        env,
+      );
+      cancel(() => child.emit("close", 0), signal, before.length);
+
+      await expect(cancelled).resolves.toBe(signal);
+      expect(process.listeners(signal)).toStrictEqual(before);
+      expect(stopped).toHaveBeenCalledExactlyOnceWith(
+        child,
+        system === "win32",
+      );
+    },
+  );
+});
+
+describe("workers surviving the end of their command", () => {
+  it.each([
+    ["linux", [false]],
+    ["win32", []],
+  ] as const)(
+    "reaps a POSIX group, without targeting a departed Windows PID (%s)",
+    async (system, expected) => {
+      expect.hasAssertions();
+
+      const child = new childProcess.ChildProcess();
+      const stopped = vi
+        .spyOn(await import("./interrupt.js"), "stopBuild")
+        .mockResolvedValue();
+      vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+      const complete = runnerFor(system)(
+        scriptOf(await makeTempDir(), ""),
+        env,
+      );
+      child.emit("close", EXIT_CODE);
+
+      await expect(complete).resolves.toBe(EXIT_CODE);
+      expect(stopped.mock.calls).toStrictEqual(
+        expected.map((windows) => [child, windows]),
+      );
+    },
+  );
 });

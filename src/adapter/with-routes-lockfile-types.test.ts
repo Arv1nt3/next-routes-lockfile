@@ -1,9 +1,9 @@
 import {
-  ADAPTER_PATH,
-  INNER_ADAPTER_VARIABLE,
+  BINDINGS_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
 } from "../shared/environment.js";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { CONFIGURED_PATH } from "./bindings.js";
 import { withRoutesLockfile } from "./with-routes-lockfile.js";
 
 vi.setConfig({ testTimeout: 1000 });
@@ -36,7 +36,7 @@ const configFor = (phase: string): LiteralConfig | Promise<LiteralConfig> => {
 // that what the function writes there is undone after the test.
 const startRun = (): void => {
   vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
-  vi.stubEnv(INNER_ADAPTER_VARIABLE, "");
+  vi.stubEnv(BINDINGS_VARIABLE, "");
 };
 
 describe("withRoutesLockfile types of a config", () => {
@@ -53,7 +53,7 @@ describe("withRoutesLockfile types of a config", () => {
     >();
 
     await expect(promised).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
     });
   });
 
@@ -81,5 +81,83 @@ describe("withRoutesLockfile types of a config", () => {
     expectTypeOf(withRoutesLockfile(config)).toEqualTypeOf<typeof config>();
 
     expect(withRoutesLockfile(config)).toBe(config);
+  });
+});
+
+interface Receiver {
+  readonly provider: string;
+}
+const plugin = function plugin(this: Receiver): LiteralConfig {
+  return { adapterPath: DEPLOY_ADAPTER };
+};
+const generic = <Phase extends string>(
+  phase: Phase,
+): { readonly adapterPath: string; readonly phase: Phase } => ({
+  adapterPath: DEPLOY_ADAPTER,
+  phase,
+});
+
+function configOf(phase: "build"): LiteralConfig;
+function configOf(phase: "dev"): Promise<LiteralConfig>;
+function configOf(phase: "server"): PromiseLike<LiteralConfig>;
+function configOf(phase: string): LiteralConfig | PromiseLike<LiteralConfig> {
+  const value: LiteralConfig = { adapterPath: DEPLOY_ADAPTER };
+  return phase === "build" ? value : Promise.resolve(value);
+}
+
+describe("adapter declarations exposed by a plugin", () => {
+  it("retains a generic factory whose return already allows other paths", () => {
+    expect.hasAssertions();
+
+    startRun();
+    const result = withRoutesLockfile(generic)("build");
+
+    expectTypeOf(result.phase).toEqualTypeOf<"build">();
+
+    expect(result.phase).toBe("build");
+  });
+
+  it("keeps an explicit factory receiver for a literal path", () => {
+    expect.hasAssertions();
+
+    startRun();
+    const wrapped = withRoutesLockfile(plugin);
+
+    expectTypeOf<ThisParameterType<typeof wrapped>>().toEqualTypeOf<Receiver>();
+
+    expect(wrapped.call({ provider: "host" }).adapterPath).toBe(
+      CONFIGURED_PATH,
+    );
+  });
+
+  it("widens each synchronous, promised and thenable call signature", () => {
+    expect.hasAssertions();
+
+    startRun();
+    const wrapped = withRoutesLockfile(configOf);
+
+    expectTypeOf(wrapped("build").adapterPath).toEqualTypeOf<string>();
+    expectTypeOf(wrapped("dev")).toEqualTypeOf<
+      Promise<{ readonly adapterPath: string }>
+    >();
+    expectTypeOf(wrapped("server")).toEqualTypeOf<
+      PromiseLike<{ readonly adapterPath: string }>
+    >();
+
+    expect(wrapped("build").adapterPath).toBe(CONFIGURED_PATH);
+  });
+
+  it("widens adapter paths carried in a string index signature", () => {
+    expect.hasAssertions();
+
+    startRun();
+    const indexed: Record<string, typeof DEPLOY_ADAPTER> = {
+      adapterPath: DEPLOY_ADAPTER,
+    };
+    const wrapped = withRoutesLockfile(indexed);
+
+    expectTypeOf(wrapped).toEqualTypeOf<Record<string, string>>();
+
+    expect(wrapped["adapterPath"]).toBe(CONFIGURED_PATH);
   });
 });

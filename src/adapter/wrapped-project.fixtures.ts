@@ -7,7 +7,9 @@ import {
 import { buildOf, functionsOf } from "../core/classify.fixtures.js";
 import type { BuildContext } from "./read-build.js";
 import type { Environment } from "../shared/environment.js";
+import { assert } from "vitest";
 import fs from "node:fs/promises";
+import { isRecord } from "../shared/guards.js";
 import { loadAdapter } from "./create-adapter.js";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
@@ -86,12 +88,19 @@ const wrapProject = async (inner: InnerModule): Promise<WrappedProject> => {
   return { adapter, context: contextOf(projectDir), projectDir };
 };
 
+const recordedText = async (file: string): Promise<unknown> => {
+  const snapshot: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+  assert(isRecord(snapshot));
+  return snapshot["lockfile"];
+};
+
 export {
   BUILD_ID,
   NOWHERE,
   SNAPSHOT_NAME,
   contextOf,
   moduleOf,
+  recordedText,
   runOf,
   wrapProject,
   writeProject,

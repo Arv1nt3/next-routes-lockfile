@@ -1,9 +1,9 @@
 import {
-  ADAPTER_PATH,
-  INNER_ADAPTER_VARIABLE,
+  BINDINGS_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
 } from "../shared/environment.js";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { CONFIGURED_PATH } from "./bindings.js";
 import { env } from "node:process";
 import { types } from "node:util";
 import { withRoutesLockfile } from "./with-routes-lockfile.js";
@@ -68,7 +68,7 @@ const configWithThen = (): object => {
 // that what the function writes there is undone after the test.
 const startRun = (): void => {
   vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
-  vi.stubEnv(INNER_ADAPTER_VARIABLE, "");
+  vi.stubEnv(BINDINGS_VARIABLE, "");
 };
 
 describe("withRoutesLockfile and configs that plugins share", () => {
@@ -80,10 +80,10 @@ describe("withRoutesLockfile and configs that plugins share", () => {
     const wrapped = withRoutesLockfile(withRoutesLockfile(config));
 
     expect(wrapped).toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
       reactStrictMode: true,
     });
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe(DEPLOY_ADAPTER);
+    expect(env[BINDINGS_VARIABLE]).toBe(JSON.stringify([DEPLOY_ADAPTER]));
   });
 
   it("keeps a config built from a class, with what only it holds", () => {
@@ -94,8 +94,8 @@ describe("withRoutesLockfile and configs that plugins share", () => {
     const wrapped = withRoutesLockfile(config);
 
     expect(wrapped).toBe(config);
-    expect(wrapped.buildDirectory()).toBe(`${ADAPTER_PATH} build`);
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe(DEPLOY_ADAPTER);
+    expect(wrapped.buildDirectory()).toBe(`${CONFIGURED_PATH} build`);
+    expect(env[BINDINGS_VARIABLE]).toBe(JSON.stringify([DEPLOY_ADAPTER]));
   });
 
   it("copies a frozen config, which cannot take the path", () => {
@@ -105,7 +105,7 @@ describe("withRoutesLockfile and configs that plugins share", () => {
     const config = Object.freeze({ adapterPath: DEPLOY_ADAPTER });
     const wrapped = withRoutesLockfile(config);
 
-    expect(wrapped).toStrictEqual({ adapterPath: ADAPTER_PATH });
+    expect(wrapped).toStrictEqual({ adapterPath: CONFIGURED_PATH });
     expect(config.adapterPath).toBe(DEPLOY_ADAPTER);
   });
 
@@ -116,7 +116,7 @@ describe("withRoutesLockfile and configs that plugins share", () => {
     const wrapped = withRoutesLockfile(configWithThen());
 
     expect(wrapped).not.toBeInstanceOf(Promise);
-    expect(Reflect.get(wrapped, "adapterPath")).toBe(ADAPTER_PATH);
+    expect(Reflect.get(wrapped, "adapterPath")).toBe(CONFIGURED_PATH);
     expect(Reflect.get(wrapped, "then")).toBe(false);
   });
 });
@@ -128,7 +128,7 @@ describe("withRoutesLockfile and the forms of a config", () => {
     startRun();
 
     await expect(withRoutesLockfile(lazyThenable())).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
     });
   });
 
@@ -155,7 +155,7 @@ describe("withRoutesLockfile and the forms of a config", () => {
     expect(types.isAsyncFunction(plain)).toBe(false);
     expect(types.isAsyncFunction(asynchronous)).toBe(true);
     await expect(asynchronous()).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
     });
   });
 });
@@ -174,7 +174,7 @@ describe("withRoutesLockfile types", () => {
     expectTypeOf(wrapped.adapterPath).toEqualTypeOf<string>();
     expectTypeOf(wrapped.experimental.adapterPath).toEqualTypeOf<string>();
 
-    expect(wrapped.adapterPath).toBe(ADAPTER_PATH);
+    expect(wrapped.experimental.adapterPath).toBe(CONFIGURED_PATH);
   });
 
   it("types the adapter path of a function that returns a thenable as any string", async () => {
@@ -185,6 +185,6 @@ describe("withRoutesLockfile types", () => {
 
     expectTypeOf(resolved.adapterPath).toEqualTypeOf<string>();
 
-    expect(resolved.adapterPath).toBe(ADAPTER_PATH);
+    expect(resolved.adapterPath).toBe(CONFIGURED_PATH);
   });
 });

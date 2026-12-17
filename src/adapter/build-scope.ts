@@ -12,50 +12,43 @@ const OPTIONS_END = "--";
 // An option of `next build` that takes the next word as its value, whatever
 // that word is, so the word is never read as an option or as `--`.
 const UPLOAD_TRACE = "--experimental-upload-trace";
-const NOT_FOUND = -1;
 const ONE_WORD = 1;
 
-// An option as Next.js reads it from one word: `--name=value` holds its own
-// value, any other word may take the next one.
-interface Option {
-  readonly name: string;
-  readonly value: string | undefined;
-}
+// A comma-separated list may be blank after all its patterns are trimmed.
+// Only the last list is effective, even when it clears an earlier selection.
+const HAS_PATTERN = /[^,\s]/u;
 
-const optionOf = (word: string, next: string | undefined): Option => {
-  const equals = word.indexOf("=");
-  // The build mode takes the next word only when that is no option. Either
-  // way the word is compared with `compile`, which is no option, so the next
-  // word stands for the value here.
-  return equals === NOT_FOUND
-    ? { name: word, value: next }
-    : { name: word.slice(0, equals), value: word.slice(equals + ONE_WORD) };
+const valueOf = (word: string, option: string): string | undefined =>
+  word.startsWith(`${option}=`)
+    ? word.slice(option.length + ONE_WORD)
+    : undefined;
+
+interface Scope {
+  readonly selected?: boolean | undefined;
+  readonly compiled?: boolean | undefined;
+}
+const applyOption = (
+  state: Scope,
+  word: string,
+  next: string | undefined,
+): Scope => {
+  const paths =
+    word === SELECTED_PATHS ? (next ?? "") : valueOf(word, SELECTED_PATHS);
+  // A mode without an operand clears an earlier mode. The next option
+  // still needs to be scanned because this operand is optional.
+  const mode = valueOf(word, BUILD_MODE);
+  const compiled = mode === undefined ? state.compiled : mode === COMPILE_ONLY;
+  return {
+    compiled: word === BUILD_MODE ? next === COMPILE_ONLY : compiled,
+    selected: paths === undefined ? state.selected : HAS_PATTERN.test(paths),
+  };
 };
 
-const partialOptionOf = ({ name }: Option): string | undefined =>
-  name === SELECTED_PATHS || name === APP_ROUTER_ONLY ? name : undefined;
-
-// Reads the command line from a word on, with the build mode given before
-// it, the way Next.js reads it.
-const partialBuildFrom = (
-  words: readonly string[],
-  mode?: string,
-): string | undefined => {
-  const [word, next, ...rest] = words;
-  if (word === undefined || word === OPTIONS_END) {
-    return mode === COMPILE_ONLY ? `${BUILD_MODE} ${COMPILE_ONLY}` : undefined;
+const refusalOf = ({ selected, compiled }: Scope): string | undefined => {
+  if (selected === true) {
+    return SELECTED_PATHS;
   }
-  const option = optionOf(word, next);
-  const partial = partialOptionOf(option);
-  if (partial !== undefined) {
-    return partial;
-  }
-  const after = word === UPLOAD_TRACE ? rest : words.slice(ONE_WORD);
-  // The last build mode given is the one that counts.
-  return partialBuildFrom(
-    after,
-    option.name === BUILD_MODE ? option.value : mode,
-  );
+  return compiled === true ? `${BUILD_MODE} ${COMPILE_ONLY}` : undefined;
 };
 
 /**
@@ -73,7 +66,19 @@ const partialBuildFrom = (
  * @returns The option as it was given, or undefined for a build of the whole
  *   app.
  */
-const partialBuildOf = (argv: readonly string[]): string | undefined =>
-  partialBuildFrom(argv);
+const partialBuildOf = (argv: readonly string[]): string | undefined => {
+  let state: Scope = {};
+  const words = argv.entries();
+  for (const [index, word] of words) {
+    if (word === OPTIONS_END || word === APP_ROUTER_ONLY) {
+      return word === OPTIONS_END ? refusalOf(state) : APP_ROUTER_ONLY;
+    }
+    state = applyOption(state, word, argv[index + ONE_WORD]);
+    if (word === UPLOAD_TRACE || word === SELECTED_PATHS) {
+      words.next();
+    }
+  }
+  return refusalOf(state);
+};
 
 export { partialBuildOf };

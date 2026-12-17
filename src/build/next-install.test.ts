@@ -261,13 +261,18 @@ describe(knownFailureOf, () => {
     },
   );
 
+  it("qualifies the standalone trace failure by the bundler that exhibited it", () => {
+    expect.hasAssertions();
+    expect(knownFailureOf("16.3.3")).toContain("Turbopack");
+  });
+
   it.each(["16.3.0", "16.3.4", "16.3.5-canary.1"])(
-    "names the standalone build that %s cannot finish with an adapter",
+    "names the standalone Turbopack failure observed with %s and an adapter",
     (version) => {
       expect.hasAssertions();
 
       expect(knownFailureOf(version)).toBe(
-        'Next.js 16.3.0 to 16.3.4 have a failure of their own here. With an adapter attached, they cannot finish the build of an app that has `output: "standalone"` in its `next.config`, and they stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.',
+        'Next.js 16.3.0 to 16.3.4 have a failure of their own here. When an adapter is attached to a Turbopack build with `output: "standalone"`, the build can stop with "ENOENT: no such file or directory" for the file `next-server.js.nft.json`. If that is what the build printed, upgrade Next.js to 16.3.5 or newer, for example with `npm install next@latest`.',
       );
     },
   );

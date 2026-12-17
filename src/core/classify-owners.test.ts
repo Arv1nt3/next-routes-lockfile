@@ -2,6 +2,7 @@ import {
   buildOf,
   every,
   functionsOf,
+  handlersOf,
   pagesOf,
   placeholderOf,
   prerenderOf,
@@ -84,12 +85,60 @@ describe("classifyRoutes a value named like the payload of a path", () => {
 });
 
 describe("classifyRoutes a file that is a path of a route", () => {
+  it.each(["/ghost", "/other/[slug]"])(
+    "keeps a metadata file when its supposed parent %s has no independent evidence",
+    (owner) => {
+      expect.hasAssertions();
+
+      const file = "/robots.txt";
+      const build = withFacts(
+        buildOf({
+          staticFiles: [staticFileOf(file, "server", "app", "robots.txt.body")],
+        }),
+        {
+          appRouterRoutes: [file],
+          handlerRoutes: [file],
+          pathOwners: { [file]: owner },
+          renderedPaths: [file],
+          revalidateTimes: { [file]: NINETY_SEVEN_SECONDS },
+        },
+      );
+
+      expect(classifyRoutes(build)).toStrictEqual([
+        routeOf(file, "isr", { revalidate: spanOf(NINETY_SEVEN_SECONDS) }),
+      ]);
+    },
+  );
+
+  it("uses a declared pattern even if the build omitted its function", () => {
+    expect.hasAssertions();
+
+    const file = "/downloads/icon.png";
+    const pattern = "/downloads/[file]";
+    const build = withFacts(
+      buildOf({
+        staticFiles: [staticFileOf(file, "server", "app", "icon.png.body")],
+      }),
+      {
+        appRouterRoutes: [pattern],
+        pathOwners: { [file]: pattern },
+        renderedPaths: [file],
+      },
+    );
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf(pattern, "static", { paths: ONE_PATH }),
+    ]);
+  });
+});
+
+describe("classifyRoutes a file and an output for its route", () => {
   it("counts a path handed over as a file among the paths of its route", () => {
     expect.hasAssertions();
 
     const route = "/downloads/[file]";
     const build = buildOf({
-      appRoutes: functionsOf(route),
+      appRoutes: handlersOf(route),
       prerenders: [
         prerenderOf("/downloads/a.xml", every(NINETY_SEVEN_SECONDS), route),
       ],
@@ -114,6 +163,29 @@ describe("classifyRoutes a file that is a path of a route", () => {
 });
 
 describe("classifyRoutes files that are routes of their own", () => {
+  it("keeps a Pages file even when a declared App route names it as a path", () => {
+    expect.hasAssertions();
+
+    const pattern = "/items/[id]";
+    const build = withFacts(
+      buildOf({
+        appRoutes: handlersOf(pattern),
+        staticFiles: [
+          staticFileOf("/items/one", "server", "pages", "items", "one.html"),
+        ],
+      }),
+      {
+        appRouterRoutes: [pattern],
+        pathOwners: { "/items/one": pattern },
+      },
+    );
+
+    expect(classifyRoutes(build)).toStrictEqual([
+      routeOf(pattern, "dynamic"),
+      routeOf("/items/one", "static"),
+    ]);
+  });
+
   it("keeps a file that is its own route, a metadata file in a dynamic segment, and a page of the Pages Router", () => {
     expect.hasAssertions();
 
@@ -127,6 +199,7 @@ describe("classifyRoutes files that are routes of their own", () => {
       ],
     });
     const facts = {
+      appRouterRoutes: ["/robots.txt", sitemap],
       handlerRoutes: ["/robots.txt", sitemap],
       pathOwners: {
         "/items/one": "/items/[id]",

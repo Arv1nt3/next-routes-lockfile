@@ -5,6 +5,7 @@ import {
   every,
   functionOf,
   functionsOf,
+  handlersOf,
   pagesOf,
   placeholderOf,
   prerenderOf,
@@ -38,7 +39,7 @@ describe("classifyRoutes modes", () => {
 
     const build = buildOf({
       appPages: functionsOf("/dashboard"),
-      appRoutes: functionsOf("/api/hello"),
+      appRoutes: handlersOf("/api/hello"),
       pages: pagesOf("/legacy/ssr"),
       pagesApi: pagesOf("/api/ping"),
     });
@@ -66,7 +67,7 @@ describe("classifyRoutes modes", () => {
     expect.hasAssertions();
 
     const build = buildOf({
-      appRoutes: functionsOf("/api/feed"),
+      appRoutes: handlersOf("/api/feed"),
       prerenders: [prerenderOf("/api/feed", every(ONE_MINUTE))],
     });
 

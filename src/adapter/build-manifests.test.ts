@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import { makeTempDir } from "../shared/temp-dir.fixtures.js";
 import path from "node:path";
+import { readManifests } from "../shared/build-identity.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -98,6 +99,18 @@ describe(edgeRoutesOf, () => {
 });
 
 describe(appRoutesOf, () => {
+  it("requires well-formed file names and public names independently", () => {
+    expect.hasAssertions();
+
+    expect(
+      appRoutesOf({
+        "/bad\u0000file/route": "/other",
+        "/file/route": "/wrong\uD800name",
+        "/good/route": "/good",
+      }),
+    ).toStrictEqual({ handlers: ["/good"], routes: ["/good"] });
+  });
+
   it("gives every route, and the routes of the route handlers among them", () => {
     expect.hasAssertions();
 
@@ -147,7 +160,9 @@ describe(readEdgeRoutes, () => {
       "middleware-manifest.json",
     );
 
-    await expect(readEdgeRoutes(distDir)).resolves.toStrictEqual(EDGE_ROUTES);
+    expect(readEdgeRoutes(await readManifests(distDir))).toStrictEqual(
+      EDGE_ROUTES,
+    );
   });
 
   it("finds no routes in a build directory without the manifest", async () => {
@@ -155,7 +170,7 @@ describe(readEdgeRoutes, () => {
 
     const distDir = await makeTempDir();
 
-    await expect(readEdgeRoutes(distDir)).resolves.toStrictEqual({});
+    expect(readEdgeRoutes(await readManifests(distDir))).toStrictEqual({});
   });
 
   it("fails on a manifest that is not JSON, so nothing wrong is recorded", async () => {
@@ -167,7 +182,9 @@ describe(readEdgeRoutes, () => {
       "middleware-manifest.json",
     );
 
-    await expect(readEdgeRoutes(distDir)).rejects.toThrow(SyntaxError);
+    const files = await readManifests(distDir);
+
+    expect(() => readEdgeRoutes(files)).toThrow(SyntaxError);
   });
 });
 
@@ -180,7 +197,9 @@ describe(readAppRoutes, () => {
       "app-path-routes-manifest.json",
     );
 
-    await expect(readAppRoutes(distDir)).resolves.toStrictEqual(APP_ROUTES);
+    expect(readAppRoutes(await readManifests(distDir))).toStrictEqual(
+      APP_ROUTES,
+    );
   });
 
   it("finds no routes in a build directory without the manifest", async () => {
@@ -188,7 +207,7 @@ describe(readAppRoutes, () => {
 
     const distDir = await makeTempDir();
 
-    await expect(readAppRoutes(distDir)).resolves.toStrictEqual({
+    expect(readAppRoutes(await readManifests(distDir))).toStrictEqual({
       handlers: [],
       routes: [],
     });

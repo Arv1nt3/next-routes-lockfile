@@ -79,3 +79,22 @@ type PromisedConfig = Extract<
 >;
 
 export const otherPath: Awaited<PromisedConfig>["adapterPath"] = "./other.mjs";
+
+// A plugin can refer back to its own type. Only the two places where
+// Next.js reads adapterPath can change.
+interface Plugin {
+  readonly adapterPath?: string;
+  readonly experimental?: Plugin;
+}
+
+const plugin: Plugin = {};
+export const recursive: Plugin = withRoutesLockfile(plugin);
+
+interface Legacy {
+  readonly experimental?: LiteralPath | { readonly typedEnv: true } | undefined;
+}
+
+const legacy: Legacy = { experimental: { adapterPath: "./adapter.mjs" } };
+const widened = withRoutesLockfile(legacy);
+type LegacyPath = Extract<typeof widened.experimental, { adapterPath: string }>;
+export const oldPath: LegacyPath["adapterPath"] = "./other.mjs";

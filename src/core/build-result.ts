@@ -73,8 +73,9 @@ type RevalidateTimes = Readonly<Record<string, number>>;
 type EdgeRoutes = Readonly<Record<string, string>>;
 
 /**
- * The route that each path rendered at build time belongs to, by path: the
- * path itself, or a route with dynamic segments whose value it is.
+ * The source routes the prerender manifest identifies, by rendered path.
+ * A null or invalid `srcRoute` leaves no entry. In particular, a page of
+ * the Pages Router may have a rendered path without a named owner.
  */
 type PathOwners = Readonly<Record<string, string>>;
 

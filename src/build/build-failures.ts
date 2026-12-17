@@ -1,5 +1,5 @@
 import { ADAPTER_URL, LIMITATIONS_URL } from "../shared/links.js";
-import { codeSpan, quoteBlock, visibly } from "../report/quoting.js";
+import { codeSpan, quoteBlock } from "../report/quoting.js";
 import type { Attempt } from "./attempt.js";
 import type { BuildExit } from "./run-build.js";
 import type { BuildPlan } from "./plan-build.js";
@@ -103,17 +103,13 @@ const staticExport = <Value>(): Attempt<Value> =>
   );
 
 /**
- * Reports a build command that built the app again after the build whose
- * routes were recorded, with nothing to record the later build. The routes
- * of the build that the command left are then unknown, and the earlier ones
- * may differ from them.
- * @param distDir - The build directory that both builds used.
+ * Reports a recording that cannot be matched to the files left by the build.
  * @returns The failed attempt.
  */
-const laterBuild = <Value>(distDir: string): Attempt<Value> =>
+const laterBuild = <Value>(): Attempt<Value> =>
   failed(
-    "The build command built the app again without recording its routes, so the routes of its last build are unknown.",
-    `The build directory ${codeSpan(visibly(distDir))} holds a later build than the one whose routes were recorded. That later build ran without the adapter of next-routes-lockfile: its next.config may set an adapter of its own, which \`withRoutesLockfile\` wraps, or the command may have put back a build from a cache. Give this command a build command that builds the app once, or wrap that adapter: ${ADAPTER_URL}`,
+    "The recorded routes could not be verified against the finished build.",
+    `The recording, BUILD_ID, route manifests or prerendered shells are missing or no longer match. A build step may have replaced or moved the output. Build the app once, keep its build directory in place and run \`npx next-routes-lockfile check\` again. If the project sets adapterPath, wrap its adapter with \`withRoutesLockfile\`: ${ADAPTER_URL}`,
   );
 
 export {

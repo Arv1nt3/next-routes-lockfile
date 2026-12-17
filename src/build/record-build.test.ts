@@ -30,7 +30,7 @@ describe(recordBuild, () => {
     const { seen } = await record(buildThatRecords(), { PATH: "/usr/bin" });
 
     expect(seen).toMatchObject({
-      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ADAPTER_PATH: `${path.dirname(ADAPTER_PATH)}${path.sep}adapter${path.sep}..${path.sep}adapter.js`,
       NEXT_ROUTES_LOCKFILE_DIR: PROJECT_DIR,
       NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: undefined,
       PATH: "/usr/bin",
@@ -47,7 +47,7 @@ describe(recordBuild, () => {
     });
 
     expect(seen).toMatchObject({
-      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ADAPTER_PATH: `${path.dirname(ADAPTER_PATH)}${path.sep}adapter${path.sep}..${path.sep}adapter.js`,
       NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
     });
   });
@@ -60,21 +60,31 @@ describe(recordBuild, () => {
     });
 
     expect(seen).toMatchObject({
-      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ADAPTER_PATH: `${path.dirname(ADAPTER_PATH)}${path.sep}adapter${path.sep}..${path.sep}adapter.js`,
       NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: undefined,
     });
   });
+});
 
+describe("recordBuild and action credentials", () => {
   it("starts the build without the token that writes the comment", async () => {
     expect.hasAssertions();
 
     const { seen } = await record(buildThatRecords(), {
       GITHUB_REF: "refs/pull/7/merge",
+      GITHUB_TOKEN: "build-access",
+      NEXT_ROUTES_LOCKFILE_ACTION: "registry",
+      NEXT_ROUTES_LOCKFILE_BINDINGS: "stale",
+      NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR: "bot",
       NEXT_ROUTES_LOCKFILE_TOKEN: "token-of-the-job",
     });
 
     expect(seen).toMatchObject({
       GITHUB_REF: "refs/pull/7/merge",
+      GITHUB_TOKEN: "build-access",
+      NEXT_ROUTES_LOCKFILE_ACTION: undefined,
+      NEXT_ROUTES_LOCKFILE_BINDINGS: undefined,
+      NEXT_ROUTES_LOCKFILE_COMMENT_AUTHOR: undefined,
       NEXT_ROUTES_LOCKFILE_TOKEN: undefined,
     });
   });
@@ -96,7 +106,7 @@ describe("recordBuild inside the build of another run", () => {
     });
 
     expect(seen).toMatchObject({
-      NEXT_ADAPTER_PATH: ADAPTER_PATH,
+      NEXT_ADAPTER_PATH: `${path.dirname(ADAPTER_PATH)}${path.sep}adapter${path.sep}..${path.sep}adapter.js`,
       NEXT_ROUTES_LOCKFILE_INNER_ADAPTER: "/deploy/adapter.js",
     });
     expect(seen[SNAPSHOT_FILE_VARIABLE]).not.toBe(OUTER_SNAPSHOT);
@@ -154,5 +164,21 @@ describe("recordBuild cleanup", () => {
 
     expect(attempt.ok).toBe(false);
     await expect(fs.stat(scratchDir)).rejects.toThrow("ENOENT");
+  });
+});
+
+describe("the dedicated comment token", () => {
+  it("removes all aliases before the child is started", async () => {
+    expect.hasAssertions();
+
+    const { seen } = await record(buildThatRecords(), {
+      Next_Routes_Lockfile_Token: "mixed",
+      PATH: "keep",
+      next_routes_lockfile_token: "lower",
+    });
+
+    expect(Object.keys(seen)).not.toContain("next_routes_lockfile_token");
+    expect(Object.keys(seen)).not.toContain("Next_Routes_Lockfile_Token");
+    expect(seen["PATH"]).toBe("keep");
   });
 });

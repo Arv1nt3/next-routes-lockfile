@@ -67,6 +67,21 @@ describe(isMapping, () => {
 });
 
 describe(isRouteName, () => {
+  it.each(["/wrong\u0000name", "/\uD800", "/\uDFFF"])(
+    "rejects a name that cannot identify a file %j",
+    (name) => {
+      expect.hasAssertions();
+
+      expect(isRouteName(name)).toBe(false);
+    },
+  );
+
+  it("accepts a percent escape, a genuine replacement character and an astral name", () => {
+    expect.hasAssertions();
+
+    expect(isRouteName("/%00/\uFFFD/\u{1F525}")).toBe(true);
+  });
+
   it.each(["/", "/blog/[slug]"])("accepts %j", (name) => {
     expect.hasAssertions();
 

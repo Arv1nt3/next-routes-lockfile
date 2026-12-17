@@ -1,9 +1,9 @@
 import {
-  ADAPTER_PATH,
-  INNER_ADAPTER_VARIABLE,
+  BINDINGS_VARIABLE,
   SNAPSHOT_FILE_VARIABLE,
 } from "../shared/environment.js";
 import { describe, expect, it, vi } from "vitest";
+import { CONFIGURED_PATH } from "./bindings.js";
 import { env } from "node:process";
 import { withRoutesLockfile } from "./with-routes-lockfile.js";
 
@@ -36,7 +36,7 @@ const giveConfig = (): Config => withAdapter();
 // that what the function writes there is undone after the test.
 const startRun = (): void => {
   vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
-  vi.stubEnv(INNER_ADAPTER_VARIABLE, "");
+  vi.stubEnv(BINDINGS_VARIABLE, "");
 };
 
 describe(withRoutesLockfile, () => {
@@ -46,7 +46,7 @@ describe(withRoutesLockfile, () => {
     const config = withAdapter();
 
     expect(withRoutesLockfile(config)).toBe(config);
-    expect(env[INNER_ADAPTER_VARIABLE]).toBeUndefined();
+    expect(env[BINDINGS_VARIABLE]).toBeUndefined();
   });
 
   it("takes an empty variable of a run for an ordinary build, as the adapter does", () => {
@@ -65,7 +65,7 @@ describe(withRoutesLockfile, () => {
     vi.stubEnv(SNAPSHOT_FILE_VARIABLE, "/tmp/routes.lock");
 
     expect(withRoutesLockfile(WITHOUT_ADAPTER)).toBe(WITHOUT_ADAPTER);
-    expect(env[INNER_ADAPTER_VARIABLE]).toBeUndefined();
+    expect(env[BINDINGS_VARIABLE]).toBeUndefined();
   });
 
   it("leaves an adapter that is not a path to Next.js, which refuses it", () => {
@@ -75,7 +75,7 @@ describe(withRoutesLockfile, () => {
     const config = { adapterPath: true, reactStrictMode: true };
 
     expect(withRoutesLockfile(config)).toBe(config);
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("");
+    expect(env[BINDINGS_VARIABLE]).toBe("");
   });
 
   it("puts its adapter in front of the config's adapter during a run", () => {
@@ -84,10 +84,10 @@ describe(withRoutesLockfile, () => {
     startRun();
 
     expect(withRoutesLockfile(withAdapter())).toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
       reactStrictMode: true,
     });
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("/deploy/adapter.js");
+    expect(env[BINDINGS_VARIABLE]).toBe(JSON.stringify(["/deploy/adapter.js"]));
   });
 });
 
@@ -103,11 +103,13 @@ describe("withRoutesLockfile and an adapter under `experimental`", () => {
     };
 
     expect(withRoutesLockfile(config)).toStrictEqual({
-      adapterPath: ADAPTER_PATH,
-      experimental: { adapterPath: ADAPTER_PATH, typedEnv: true },
+      adapterPath: "/deploy/adapter.js",
+      experimental: { adapterPath: CONFIGURED_PATH, typedEnv: true },
       reactStrictMode: true,
     });
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("/deploy/old-adapter.js");
+    expect(env[BINDINGS_VARIABLE]).toBe(
+      JSON.stringify(["/deploy/old-adapter.js"]),
+    );
   });
 
   it("leaves other experimental options as they are", () => {
@@ -118,7 +120,7 @@ describe("withRoutesLockfile and an adapter under `experimental`", () => {
     const wrapped = withRoutesLockfile({ ...withAdapter(), experimental });
 
     expect(wrapped).toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
       experimental,
       reactStrictMode: true,
     });
@@ -133,7 +135,7 @@ describe("withRoutesLockfile and an adapter under `experimental`", () => {
     const config: Config = { ...WITHOUT_ADAPTER, experimental: {} };
 
     expect(withRoutesLockfile(config)).toBe(config);
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("");
+    expect(env[BINDINGS_VARIABLE]).toBe("");
   });
 });
 
@@ -153,10 +155,10 @@ describe("withRoutesLockfile and a config that is a promise", () => {
     const config = withRoutesLockfile(Promise.resolve(withAdapter()));
 
     await expect(config).resolves.toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
       reactStrictMode: true,
     });
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("/deploy/adapter.js");
+    expect(env[BINDINGS_VARIABLE]).toBe(JSON.stringify(["/deploy/adapter.js"]));
   });
 });
 
@@ -174,10 +176,10 @@ describe("withRoutesLockfile and a config that is a function", () => {
     const config = withRoutesLockfile(giveConfig);
 
     expect(config()).toStrictEqual({
-      adapterPath: ADAPTER_PATH,
+      adapterPath: CONFIGURED_PATH,
       reactStrictMode: true,
     });
-    expect(env[INNER_ADAPTER_VARIABLE]).toBe("/deploy/adapter.js");
+    expect(env[BINDINGS_VARIABLE]).toBe(JSON.stringify(["/deploy/adapter.js"]));
   });
 
   it("waits for a config that the function resolves to", async () => {
@@ -189,7 +191,10 @@ describe("withRoutesLockfile and a config that is a function", () => {
       return withAdapter();
     });
 
-    await expect(config()).resolves.toHaveProperty("adapterPath", ADAPTER_PATH);
+    await expect(config()).resolves.toHaveProperty(
+      "adapterPath",
+      CONFIGURED_PATH,
+    );
   });
 
   it("calls the function with what Next.js calls it with", () => {
