@@ -7,6 +7,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { proseOf } from "./markdown.fixtures.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
@@ -25,7 +26,7 @@ const readRootFile = async (file: string): Promise<string> => {
 };
 
 const anchorsOf = (markdown: string): string[] =>
-  markdown
+  proseOf(markdown)
     .split("\n")
     .filter((line) => HEADING_MARK.test(line))
     .map(
@@ -34,6 +35,15 @@ const anchorsOf = (markdown: string): string[] =>
     );
 
 describe("the links in messages", () => {
+  it("ignores headings inside fenced examples", () => {
+    expect.hasAssertions();
+
+    const markdown =
+      "~~~md\r\n# Hidden\r\n~~~\r\n## Visible\r\n```\r\n## Hidden too\r\n```";
+
+    expect(anchorsOf(markdown)).toStrictEqual(["#visible"]);
+  });
+
   it("send a defect to the issues that package.json names", async () => {
     expect.hasAssertions();
 
@@ -48,7 +58,11 @@ describe("the links in messages", () => {
     const manifest: unknown = JSON.parse(await readRootFile("package.json"));
     const { hash } = new URL(LIMITATIONS_URL);
 
-    expect(anchorsOf(await readRootFile("README.md"))).toContain(hash);
+    expect(
+      anchorsOf(await readRootFile("README.md")).filter(
+        (anchor) => anchor === hash,
+      ),
+    ).toStrictEqual([hash]);
     expect(manifest).toMatchObject({
       homepage: LIMITATIONS_URL.replace(hash, "#readme"),
     });
@@ -59,7 +73,11 @@ describe("the links in messages", () => {
 
     const { hash } = new URL(ADAPTER_URL);
 
-    expect(anchorsOf(await readRootFile("README.md"))).toContain(hash);
+    expect(
+      anchorsOf(await readRootFile("README.md")).filter(
+        (anchor) => anchor === hash,
+      ),
+    ).toStrictEqual([hash]);
   });
 
   it("send a problem of security where the issue forms send it", async () => {

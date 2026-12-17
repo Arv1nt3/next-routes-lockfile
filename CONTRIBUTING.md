@@ -14,7 +14,13 @@ npm ci
 npm run check
 ```
 
-`npm run check` is the whole gate. CI runs this command on the Node.js of `.node-version`, runs the unit and integration tests on the newest releases of Node.js 24 and 22, and runs the integration tests on Node.js 22.12.0, the oldest release that `engines` in `package.json` allows. CI adds what one machine does not cover: the unit and integration tests on Windows and macOS, the integration tests with other versions of Next.js (on a pull request and on `main` the oldest supported one, the newest patch of every minor version since and the canary; every night and for a release every release since the oldest supported one, and the canary), and a run of the GitHub Action on the package as the commit builds it.
+CI runs `npm run check` with the Node.js version in `.node-version`. It also runs unit and integration tests on Windows and macOS. The Linux jobs request the newest patches of Node.js 24 and 22 and log the resolved versions. The oldest runtime job builds with the pinned tools, then checks the exact Node.js 22.12.0 runtime before running integration tests.
+
+A pull request or push to `main` tests the oldest supported Next.js release, the newest patch of each supported minor and the canary. A scheduled run checks the tip of the default branch at run time. It can miss intermediate commits. Scheduled, manual and release runs request all supported stable versions and the canary. A canary failure blocks only the scheduled run. See [Tests](#tests) for the standalone build exception.
+
+Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux after `npm ci`. They run the workflow scripts with local registry and GitHub responses. The pinned Linux job requires these tests and `npm run check`.
+
+The Action job installs the packed command and checks matching routes, drift and setup failures. The release separately tests the archive it will publish.
 
 ## The gate
 
@@ -32,7 +38,7 @@ Every step blocks. None of them only reports.
 | `npm run test:mutation`    | Mutation tests of the modules in the folders of `src`, at 100 %.                                                                                  |
 | `npm run build`            | The package builds with `tsc`.                                                                                                                    |
 | `npm run package:check`    | The built package is what its `package.json` says, checked with publint and attw.                                                                 |
-| `npm run test:integration` | Real `next build` runs of the apps in `fixtures`, compared with their lockfiles.                                                                  |
+| `npm run test:integration` | Run real Next.js fixture builds and verify their lockfiles or expected diagnostics.                                                               |
 
 ### No way around a check
 
@@ -49,7 +55,15 @@ A rule can be switched off only in the configuration, with a comment that gives 
 
 - **Unit tests** live next to the code, as `*.test.ts`. They test behaviour: what a function returns or prints for an input. Shared test data lives in `*.fixtures.ts`.
 - To run some of the unit tests, name their file: `npx vitest run src/core/lockfile.test.ts`. A filter by the name of a test (`-t`) leaves the other tests of the file skipped, and a run with a skipped test fails.
-- **Integration tests** live in `integration`. They run the built command line against the apps in `fixtures` with a real `next build`. Each app but one has a committed `next-routes.lock`, and is checked against it, with Turbopack and some with webpack too. Other tests run `update`, a drift with its annotations, job summary and comment, adapters, a monorepo and builds that fail, and load the built package. `fixtures/static-export` has pages but no lockfile: its export reports no routes that a lockfile can hold, and its test is that the command says so. `fixtures/typescript` is not an app. It types a config and an adapter with the types of the installed Next.js, and the test is that TypeScript accepts them. `integration/links.test.ts` writes and reads the lockfile through real symbolic links. Windows lets only an administrator, or a machine in Developer Mode, make a link to a file, so `vitest.integration.config.ts` leaves that file out on Windows, and it runs on Linux and macOS.
+- **Integration tests** in `integration` run the built CLI against real Next.js apps, including builds with Turbopack and selected webpack builds. They also cover updates, drift reports, adapters, a monorepo, build failures and loading the package.
+
+On Next.js 16.3.0 through 16.3.4, the standalone monorepo fixture exercises a known adapter build failure. Success for this case means that the test observed the expected failure and diagnostic. It establishes no lockfile comparison for that combination.
+
+`fixtures/static-export` has pages but produces no routes for a lockfile. Its test checks that diagnostic. `fixtures/typescript` type-checks a config and an adapter against the installed Next.js types.
+
+The Action and release jobs also install the same archive offline in a separate consumer without Next.js. The pinned compiler checks every shipped declaration, public imports and config types with both NodeNext and bundler resolution. To repeat that check after `npm ci`, set `TARBALL` to the absolute archive path and `RUNNER_TEMP` to a temporary directory outside the checkout. Export both variables, then run `bash --noprofile --norc -eo pipefail fixtures/typescript/consumer/check.sh` from the repository root.
+
+`integration/links.test.ts` reads and writes lockfiles through real symbolic links on Linux and macOS. File links on Windows require administrator rights or Developer Mode, so the Windows job omits that file.
 
 To add a case, add a route to a fixture or add a new fixture, then write its lockfile and read it before you commit it:
 
@@ -58,7 +72,9 @@ npm run build
 node dist/bin.js update --dir fixtures/app-router
 ```
 
-A new fixture app needs a lockfile, and a line in `MATCHING` in `integration/lockfiles.test.ts` with its number of routes, so that `check` runs against its lockfile there. A test finds every app in `fixtures` by its `next.config` or its `app` or `pages` folder, and fails while an app has no lockfile or a lockfile has no line.
+Read the updated lockfile and independently verify each mode, time and row count against the build. For an existing app, update its count in `MATCHING` in `integration/lockfiles.test.ts` when needed. Check exact output and route assertions in `integration/update.test.ts`, `integration/webpack.test.ts`, `integration/adapters.test.ts` and `integration/monorepo.test.ts` before changing expectations.
+
+For a new app, commit its reviewed lockfile and add a `MATCHING` entry with its route count. Fixture discovery also checks for apps without a lockfile and lockfiles without an entry. Run `npm run check` after either change.
 
 The lockfile of `fixtures/drift` is out of date on purpose. Do not update it.
 
@@ -89,7 +105,7 @@ A route that Next.js renders the same way must get the same line on every suppor
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
 - Every development dependency is pinned to an exact version. The peer dependency `next` is optional and stays `*`, so that npm installs the package beside any Next.js, a canary included; the command checks the version of Next.js when it runs.
-- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in both workflows and under [Setup](#setup), and a test fails while they differ.
+- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in `ci.yml`, `action.yml`, `pack.yml`, `release.yml` and `verify.yml` under `.github/workflows` and under [Setup](#setup), and a test fails while they differ.
 - `overrides` in `package.json` pins the `minimatch` that Stryker uses, because the version Stryker asks for has a known vulnerability that fails `npm run audit`. A maintainer keeps that pin current, and removes it once Stryker depends on a fixed version itself.
 - Comments explain why, not what.
 - Every message that a user sees says what happened, why it matters and what to do next.
@@ -98,35 +114,62 @@ A route that Next.js renders the same way must get the same line on every suppor
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `fix: count paths of a catch-all route`. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert` and `test`, and a scope, if any, is written in lower-case letters, digits and hyphens.
 - Keep a commit small, and make sure `npm run check` passes on it.
-- Give the pull request a title in the same form, written for someone who uses the tool. The check **Pull request title** fails while it is not, and runs again when you edit the title. A pull request is merged as one commit that takes its title, and that title becomes a line in the notes of the next release. The title that GitHub gives a pull request that reverts another one is accepted as it is.
+- Give the pull request a title in the same form, written for someone who uses the tool. The check **Pull request title** fails while it is not, and runs again when you edit the title. Use a visible subject. Spaces or invisible formatting characters alone fail. A squash merge takes the title into the release notes. The check also accepts GitHub’s `Revert "…"` title with a visible subject.
 
 ## Releases
 
-There is no changelog file. The [releases](https://github.com/Arv1nt3/next-routes-lockfile/releases) are the changelog, and GitHub writes their notes from the pull requests merged since the release before.
+GitHub [releases](https://github.com/Arv1nt3/next-routes-lockfile/releases) are the changelog. GitHub generates notes from merged pull requests. Only the repository owner, `Arv1nt3`, may initiate, approve or retry a release. The workflow checks both the original actor and the user who requested each attempt. A writer may still be able to request a run on GitHub. An unauthorized request must stop before any release write.
 
-A maintainer makes a release in two steps:
+### Before dispatch
 
-1. A pull request raises the version: `npm version <new version> --no-git-tag-version`, then the same version in `src/cli/version.ts`, in `action.yml` and in every example of the README that names a version, both workflows included. A test fails while they differ.
-2. After the merge, the maintainer starts the **Release** workflow on `main` from the Actions tab. It runs the jobs of CI on that commit and goes on once the required ones pass, builds the package once, publishes that file to npm, and creates the tag and the release. Before the publish the run waits until a maintainer approves the deployment to the `npm` environment.
+1. Prepare the stable version in a pull request. For the first public release, keep the existing `0.1.0` and confirm `private: true` has been removed. For a new version, run `npm version <version> --no-git-tag-version` and update `src/cli/version.ts`, `action.yml` and every versioned example in the README, including both workflows. Check that the release package is public and the version is new.
+2. After merge, check every [required setting](#settings-the-repository-relies-on). Review the exact release workflow and the local workflows it calls on `main`. Check out the full reviewed SHA on Linux using the pinned tools and a clean tree with the committed executable bits.
+3. Run `npm ci` and `npm run check`. Run `npm pack --json --pack-destination "$destination"` using an empty folder outside the checkout. Verify the archive contents, package identity, version, runtime and type imports, installed CLI and local Action using that same archive. Record its `integrity` field. Independently compare the base64 digest from `openssl dgst -sha512 -binary "$archive" | base64 --wrap=0` with the text after `sha512-`.
+4. Check for drafts as described below. Save the reviewed SHA, archive, integrity, approval and checks outside the job logs. Request **Release** from the Actions tab on `main` with the full SHA as `commit` and the entire `sha512-…` value as `integrity`. Save the run ID. If the branch changed before dispatch, review the new commit separately.
+5. Check for drafts again. Review the run and its initiator again before approving the `npm` deployment. The same run must pass CI and test a freshly packed archive with the approved digest. Stop if anything differs. Investigate file modes, checkout contents and tool versions before considering another build.
 
-A run that stops after the publish, before the tag or the release, is finished by running its failed jobs again; a new run of the workflow stops and says so, as it cannot tell which run that was, or whether a run of this workflow made the tag or published the version at all. GitHub lets a run start again for 30 days, and keeps the packed file as long. After that, or when the workflow says to, finish the release by hand:
+Run the following in Bash with GitHub CLI and jq. Use an account with push access for both draft checks. Inspect every page of the listing for the proposed tag. A published release lookup can return 404 even when a draft exists. The initial workflow check is read-only and cannot rule out a draft. Check the command’s exit status. Stop on any failure, an invalid or incomplete response, a draft for the proposed tag or an unexpected release. An empty array counts only after the entire command succeeds. The job that writes the tag checks the full list again before each write.
 
-1. Find the commit that npm has the version from. The page of the version on npmjs.com names it under Provenance, with the run that published it, and so does this command: `curl -s https://registry.npmjs.org/-/npm/v1/attestations/next-routes-lockfile@<version> | jq -r '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate | .buildDefinition.resolvedDependencies[0].digest.gitCommit, .runDetails.metadata.invocationId'`. Check that the run is one of the **Release** workflow of this repository. When its log still exists, its job **Build the package** printed the digest of the package, and `npm view next-routes-lockfile@<version> dist.integrity` has to print the same.
-2. A version without provenance, from another repository or workflow, or with another digest, was not published by this workflow. Do not tag it. Ask the other maintainers who published it, and release the next version instead.
-3. When there is no tag `v<version>`, which `git ls-remote --tags origin v<version>` then shows by printing nothing, create it at that commit together with the release: `gh release create v<version> --target <commit> --title v<version> --generate-notes`.
-4. When the tag exists, `git fetch --force origin tag v<version>` and then `git rev-parse 'v<version>^{commit}'` print the commit it names, and fail when it names no commit. When that is the commit of step 1, create the release with `gh release create v<version> --verify-tag --title v<version> --generate-notes`. When it is not, the tag is wrong: ask whoever made it what it is for. When it is no release, a repository admin switches off the ruleset that protects release tags, moves the tag with `git push --force origin <commit>:refs/tags/v<version>`, and switches the ruleset on again. Then create the release as above.
+```bash
+set -eo pipefail
+gh api 'repos/Arv1nt3/next-routes-lockfile/releases?per_page=100' --paginate --slurp |
+  jq -es '
+    if length == 1 and (.[0] | type == "array" and length > 0 and
+      all(.[]; type == "array" and all(.[];
+        (.tag_name | type == "string" and length > 0) and
+        (.draft | type == "boolean") and (.html_url | type == "string" and length > 0))))
+    then [.[0][][] | {tag_name, draft, html_url}]
+    else error("Invalid release listing")
+    end'
+```
 
-The publish needs no npm token stored in the repository. The job gets a short-lived credential from GitHub (`id-token: write`), and npm accepts it through a trusted publisher in the settings of the package on npmjs.com, for this repository, the workflow `release.yml` and the environment `npm`, and that publisher must allow `npm publish`: one created after 3 September 2026 allows only staged publishing unless that option is ticked. Create the publisher at most 2 days before its first publish, because npm lets a new one expire when nothing has used it by then. npm shows those settings only for a package that exists, which is why the name was claimed with a placeholder version, `0.0.0`, published by hand.
+The publishing job downloads by artifact ID and checks the package and bytes again. It has no checkout and uses short-lived OIDC credentials. A separate read-only job verifies the public version, latest version, downloaded bytes and signed provenance. It checks the package subject and digest against the signed statement. The signing certificate must confirm the GitHub issuer, workflow, owner and repository IDs, public repository, hosted runner, dispatch event, `npm` environment, reviewed commit and the same valid attempt of this run. Recheck the signer policy against authenticated npm attestations when updating npm. Only then can the job with repository write access create a tag and a public, stable, latest GitHub release.
+
+### If a run stops
+
+Repeat the owner’s draft check. Check the public npm version, both latest values, the tag and the GitHub release independently. A failed lookup or incomplete response establishes no absence. Keep the original run ID and approval record.
+
+- **No npm version, no tag and no release.** After correcting a transient failure, the owner can rerun the failed jobs. Review and approve any new request separately.
+- **Tag or release without a published version.** Stop. Identify its creator and target. Do not construct a release for unpublished content or publish under a disputed tag. Select a fresh version in a pull request if ownership or identity remains uncertain.
+- **A published version with incomplete GitHub state.** Rerun only the failed jobs of the original approved run. Check the original artifact is available when needed. A matching npm digest alone cannot identify its publisher. Wait for registry propagation if necessary, then retry verification. Never repeat a publication by hand.
+- **Conflicting or missing evidence.** Stop on a different commit, run, archive, signature, tag target, or missing approval record. Investigate the discrepancy before preparing another version. Do not delete, move or force-push a release tag, or turn off protections for other releases.
+
+GitHub limits reruns to 30 days and artifact retention may be shorter. If the original run cannot be retried, do not bypass verification with a tag or release command. Escalate to the owner for a separately reviewed recovery with the original approval record. Require the same signed publication checks as the workflow against the original run and digest. Decoding the attestation on its own cannot authenticate it.
+
+A recovery must repeat the owner’s draft check before each write. It must create a missing ref with a create-only operation. Whether creation succeeds or reports a conflict, read the remote ref again and peel all annotated tags to the approved commit. Stop on any lookup failure, non-commit or mismatch. Check it again immediately before creating a release with `--verify-tag` and after creation. Confirm GitHub reports that tag as public, stable and latest, and that npm’s `latest` still resolves to the verified archive. If verification or a safe recovery is unavailable, leave the disputed version alone and prepare a new one.
 
 ### Settings the repository relies on
 
-The workflows and documents of this repository count on these settings of the repository on GitHub. Nothing checks them, so a maintainer looks at them before a release:
+The owner checks these on the host before each release. Local checks cannot establish the host’s permissions.
 
-- The environment `npm` has a maintainer as required reviewer and allows only `main`. Without that rule, a release does not wait for an approval before it publishes.
-- The rules of `main` require the checks **Required checks** and **Pull request title**.
-- A ruleset protects the tags `v*` from being moved or deleted. Without it, a tag could be moved after the release named it, to a commit that the package does not come from.
-- Private vulnerability reporting is on. [SECURITY.md](SECURITY.md) sends reports there, and without it the form is missing.
+- On `main` require **Required checks** and **Pull request title**, protect workflow changes and confirm the registered workflows match the reviewed files. Limit write and administration access, check ruleset bypasses, and require full commit SHAs for external actions. Use GitHub-hosted runners for untrusted jobs. Review the `RUNS_ON` variable and any accessible runner groups.
+- Restrict the `npm` environment to `main` and its sole reviewer to the owner. Allow owner self-review for a solo release. Disable administrator bypass and verify that the publish job waits for approval.
+- For `v*` tags, restrict creation to the authorized release identity and forbid updates and deletion. Check the effective permissions of the workflow token before publishing. Ensure only the owner can administer releases. Stop if the configured rules cannot support this policy.
+- Confirm private vulnerability reporting is enabled and the form in [SECURITY.md](SECURITY.md) works.
+- On npm, confirm ownership of `next-routes-lockfile` and the existing placeholder `0.0.0`. Confirm a trusted publisher for `Arv1nt3/next-routes-lockfile`, `release.yml` and environment `npm`. Allow direct `npm publish` because staged publishing alone cannot complete this workflow. Set up a new publisher within two days of first use so it has not expired. Keep long-lived publishing tokens out of the repository.
 
 ## Reporting a bug
 
-A bug report is most useful with the route, how Next.js says it renders (the line of the `next build` table), and what the lockfile says. The version of Next.js matters too. An issue is public: take secrets, private paths and settings out of what you paste, and report what you cannot share there as described in [SECURITY.md](SECURITY.md).
+Include the failing command’s exact version, the Next.js version, the route, its `next build` line and the corresponding lockfile line. For the Action include its ref and the package version printed during installation. Say whether you used the default package, an exact version override or a local archive. Give the override version or the archive’s SHA-512 digest when applicable. Omit the archive path.
+
+Issues are public. Remove secrets, private paths and settings. Reproduce ordinary bugs with anonymized examples and report vulnerabilities through [SECURITY.md](SECURITY.md).

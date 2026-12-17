@@ -1,0 +1,116 @@
+name: Test the release archive
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      integrity:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+    outputs:
+      artifact:
+        value: ${{ jobs.pack.outputs.artifact }}
+      integrity:
+        value: ${{ jobs.pack.outputs.integrity }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NPM_VERSION: 12.2.3
+  NAME: next-routes-lockfile
+  COMMIT: ${{ inputs.commit }}
+  APPROVED: ${{ inputs.integrity }}
+
+jobs:
+  pack:
+    name: Test the approved archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - name: Require the owner and the reviewed main commit
+        run: |
+          if [[ "${GITHUB_ACTOR}" != Arv1nt3 || "${GITHUB_ACTOR_ID}" != 33637531 ||
+                "${GITHUB_TRIGGERING_ACTOR}" != Arv1nt3 || "${GITHUB_REPOSITORY_OWNER_ID}" != 33637531 ||
+                "${GITHUB_REPOSITORY}" != Arv1nt3/next-routes-lockfile || "${GITHUB_REPOSITORY_ID}" != 1487689413 ||
+                "${GITHUB_SERVER_URL}" != https://github.com || "${GITHUB_EVENT_NAME}" != workflow_dispatch ||
+                "${GITHUB_WORKFLOW_REF}" != "${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main" ||
+                "${GITHUB_REF}" != refs/heads/main || ! "${COMMIT}" =~ ^[0-9a-f]{40}$ ||
+                "${GITHUB_WORKFLOW_SHA}" != "${COMMIT}" || "${GITHUB_SHA}" != "${COMMIT}" ||
+                ! "${APPROVED}" =~ ^sha512-[A-Za-z0-9+/]{85}[AQgw]==$ ]]; then
+            echo "::error::This attempt lacks the owner, main workflow, reviewed commit or SHA-512 integrity. Follow the release checks in CONTRIBUTING.md before starting another run."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      - name: Pack the package
+        id: pack
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --pack-destination "${RUNNER_TEMP}/package"
+          tarball="${RUNNER_TEMP}/package/${NAME}-${VERSION}.tgz"
+          integrity="sha512-$(openssl dgst -sha512 -binary "${tarball}" | base64 --wrap=0)"
+          echo "::notice::Packed ${COMMIT} as ${integrity}."
+          test "${integrity}" = "${APPROVED}"
+          echo "integrity=${integrity}" >> "${GITHUB_OUTPUT}"
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Use both entries of the package in a project that installed it
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          consumer=node_modules/.consumer
+          mkdir "${consumer}"
+          cp fixtures/typescript/*.ts fixtures/typescript/tsconfig.json "${consumer}"
+          echo '{ "private": true, "type": "module" }' > "${consumer}/package.json"
+          npm install --prefix "${consumer}" --no-save --no-package-lock --no-audit --no-fund --ignore-scripts "${TARBALL}"
+          cd "${consumer}"
+          exports="$(node --eval 'process.stdout.write(Object.keys(require("next-routes-lockfile")).sort().join(" "))')"
+          echo "Exports: ${exports}"
+          test "${exports}" = "diffRoutes parseLockfile serializeLockfile withRoutesLockfile"
+          adapter="$(node --input-type=module --eval 'const { default: adapter } = await import("next-routes-lockfile/adapter"); process.stdout.write(adapter.name)')"
+          echo "Adapter: ${adapter}"
+          test "${adapter}" = "next-routes-lockfile"
+          node ../typescript/bin/tsc --project .
+      - name: Check the packed declarations without Next.js
+        shell: bash
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: bash --noprofile --norc -eo pipefail fixtures/typescript/consumer/check.sh
+      - name: Check an app whose routes match its lockfile
+        uses: ./
+        with:
+          dir: fixtures/app-router
+          build-command: node node_modules/next/dist/bin/next build fixtures/app-router
+          package: ${{ steps.pack.outputs.tarball }}
+      - name: Try the publish
+        working-directory: ${{ runner.temp }}
+        run: npm publish ./package/*.tgz --ignore-scripts --access public --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 30

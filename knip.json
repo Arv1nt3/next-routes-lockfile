@@ -4,6 +4,7 @@
     "fixtures/**/next.config.mjs",
     "fixtures/**/adapter.mjs",
     "fixtures/**/{app,pages}/**/*.{js,jsx}",
-    "fixtures/typescript/*.ts"
+    "fixtures/typescript/*.ts",
+    "fixtures/typescript/consumer/contract.ts"
   ]
 }

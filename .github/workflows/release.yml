@@ -1,45 +1,56 @@
 name: Release
 
-# Started by hand, by someone who can write to this repository. It publishes
-# the version in package.json to npm, after the required jobs of CI have
-# passed on this commit, and then creates the tag and the GitHub release. The
-# version itself is raised before that, in a pull request like any other
-# change.
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Reviewed full commit SHA on main
+        type: string
+        required: true
+      integrity:
+        description: Reviewed npm pack SHA-512 integrity (sha512- followed by base64)
+        type: string
+        required: true
 
 permissions: {}
 
-# One release at a time. Two runs started together would both find the
-# version unreleased, and then try to publish it and to finish the release
-# that the other one started.
 concurrency:
-  group: release
+  group: release-${{ github.actor_id == '33637531' && github.actor == 'Arv1nt3' && github.triggering_actor == 'Arv1nt3' && 'owner' || github.run_id }}
   cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 env:
   NPM_VERSION: 12.2.3
+  NAME: next-routes-lockfile
+  COMMIT: ${{ inputs.commit }}
+  APPROVED: ${{ inputs.integrity }}
 
 jobs:
   guard:
-    # Before the checks, which take minutes: npm never accepts the same
-    # version twice, and a tag is never moved.
-    name: Check that the version can be released
+    name: Check the release request
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
+    permissions: { contents: read }
     outputs:
-      name: ${{ steps.package.outputs.name }}
       node: ${{ steps.package.outputs.node }}
       version: ${{ steps.package.outputs.version }}
     steps:
-      - name: Refuse a branch other than main
-        # In the shell, and on every run: an expression of GitHub compares
-        # text without regard to case, so refs/heads/Main would pass there.
+      # Reruns retain the original actor’s privileges. Check both identities on every attempt.
+      - &authorize
+        name: Require the owner and the reviewed main commit
         run: |
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::error::A release is made from the branch main, and this run was started from ${GITHUB_REF}. Start the workflow again on main, from the Actions tab or with this command: gh workflow run release.yml --ref main"
+          if [[ "${GITHUB_ACTOR}" != Arv1nt3 || "${GITHUB_ACTOR_ID}" != 33637531 ||
+                "${GITHUB_TRIGGERING_ACTOR}" != Arv1nt3 || "${GITHUB_REPOSITORY_OWNER_ID}" != 33637531 ||
+                "${GITHUB_REPOSITORY}" != Arv1nt3/next-routes-lockfile || "${GITHUB_REPOSITORY_ID}" != 1487689413 ||
+                "${GITHUB_SERVER_URL}" != https://github.com || "${GITHUB_EVENT_NAME}" != workflow_dispatch ||
+                "${GITHUB_WORKFLOW_REF}" != "${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main" ||
+                "${GITHUB_REF}" != refs/heads/main || ! "${COMMIT}" =~ ^[0-9a-f]{40}$ ||
+                "${GITHUB_WORKFLOW_SHA}" != "${COMMIT}" || "${GITHUB_SHA}" != "${COMMIT}" ||
+                ! "${APPROVED}" =~ ^sha512-[A-Za-z0-9+/]{85}[AQgw]==$ ]]; then
+            echo "::error::This attempt lacks the owner, main workflow, reviewed commit or SHA-512 integrity. Follow the release checks in CONTRIBUTING.md before starting another run."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,372 +60,236 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Read the package
+      - name: Validate the public package identity
         id: package
-        # Each value is read into a variable first. Inside an echo, a command
-        # that fails would leave the value empty and the step passing.
         run: |
-          name="$(node --print "require('./package.json').name")"
-          version="$(node --print "require('./package.json').version")"
-          private="$(node --print "require('./package.json').private === true")"
+          number='(0|[1-9][0-9]*)'
+          stable="^${number}\.${number}\.${number}$"
           node="$(cat .node-version)"
-          {
-            echo "name=${name}"
-            echo "version=${version}"
-            echo "private=${private}"
-            echo "node=${node}"
-          } >> "${GITHUB_OUTPUT}"
-      - name: Refuse a package that is marked private
-        if: steps.package.outputs.private == 'true'
-        run: |
-          echo "::error::package.json marks the package as private, and npm refuses to publish it. Remove that line in a pull request first."
-          exit 1
-      - name: Refuse a prerelease version or build metadata
+          version="$(jq -er --arg name "${NAME}" 'select(.name == $name and (.private == null or .private == false)) | .version | strings' package.json)" || {
+            echo "::error::package.json must name the public next-routes-lockfile package and its version. Check the name, version and private flag in a pull request."
+            exit 1
+          }
+          if [[ ! "${version}" =~ ${stable} || ! "${node}" =~ ${stable} ]]; then
+            echo "::error::A release needs stable, exact versions in package.json and .node-version. Correct them in a pull request without a prerelease or build suffix."
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "node=${node}" >> "${GITHUB_OUTPUT}"
+      - name: Look for the version on npm
+        id: registry
         env:
           VERSION: ${{ steps.package.outputs.version }}
-        # Only a hyphen before the first + marks a prerelease. After the +
-        # comes build metadata, so 1.2.3+build-linux is no prerelease. npm
-        # leaves build metadata out of the version it publishes, so the tag
-        # and the release would name a version that npm does not have.
-        run: |
-          release="${VERSION%%+*}"
-          if [ "${release}" != "${VERSION}" ]; then
-            metadata="${VERSION#"${release}"}"
-            echo "::error::${VERSION} carries the build metadata ${metadata}, which npm leaves out of the version it publishes: npm would have ${release}, and the tag and the release would say ${VERSION}. Set the version without ${metadata} in a pull request first."
-            exit 1
-          fi
-          if [[ "${release}" == *-* ]]; then
-            suffix="-${release#*-}"
-            echo "::error::${VERSION} is a prerelease version, marked by ${suffix}. npm publishes one only with --tag, so that it does not become the version everyone installs, and this workflow publishes only to the latest tag. Set the version without ${suffix} in a pull request first."
-            exit 1
-          fi
-      - name: Refuse a version that is already released
+        run: &registry |
+          metadata="${RUNNER_TEMP}/version.json"
+          status="$(curl -sS -o "${metadata}" -w '%{http_code}' "https://registry.npmjs.org/${NAME}/${VERSION}")"
+          case "${status}" in
+            404) echo "state=absent" >> "${GITHUB_OUTPUT}" ;;
+            200)
+              if ! jq -es --arg name "${NAME}" --arg version "${VERSION}" --arg digest "${APPROVED}" \
+                'length == 1 and (.[0] | .name == $name and .version == $version and .dist.integrity == $digest)' "${metadata}" > /dev/null; then
+                echo "::error::npm returned incomplete, unexpected or conflicting package metadata. Compare it with the approved archive as CONTRIBUTING.md describes."
+                exit 1
+              fi
+              echo "state=present" >> "${GITHUB_OUTPUT}" ;;
+            *)
+              echo "::error::npm returned HTTP ${status}. Check the registry and retry this job."
+              exit 1 ;;
+          esac
+      - name: Refuse existing tags, public releases or published versions
         env:
           GH_TOKEN: ${{ github.token }}
-          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#releases
-          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
           VERSION: ${{ steps.package.outputs.version }}
-        # Only a 404 means that there is no tag, or no release. Any other
-        # failure leaves the question open, and the run stops instead of
-        # guessing. A tag without a release is usually a run that stopped
-        # between the two: that run finishes the release, while a new one
-        # would test another commit. The guard cannot tell who made the tag,
-        # so it names both ways on.
+          STATE: ${{ steps.registry.outputs.state }}
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/tag.err"; then
-            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION}" --silent 2> "${RUNNER_TEMP}/release.err"; then
-              echo "::error::v${VERSION} is already released. Raise the version in a pull request first."
-            elif grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
-              echo "::error::v${VERSION} has a tag but no GitHub release. When a run of this workflow made the tag and stopped before the release, open it in ${RUNS} and run its failed jobs again. When no run of it made the tag, or the run can no longer start again, finish the release by hand as ${GUIDE} describes, which also checks what the tag names."
+          exists() {
+            if gh api "repos/${GITHUB_REPOSITORY}/$1" --silent 2> "${RUNNER_TEMP}/lookup.err"; then
+              echo present
+            elif grep -Eq '^gh: .* \(HTTP 404\)$' "${RUNNER_TEMP}/lookup.err"; then
+              echo absent
             else
-              cat "${RUNNER_TEMP}/release.err"
-              echo "::error::GitHub could not say whether v${VERSION} has a release, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
+              cat "${RUNNER_TEMP}/lookup.err" >&2
+              return 1
             fi
-            exit 1
-          elif ! grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
-            cat "${RUNNER_TEMP}/tag.err"
-            echo "::error::GitHub could not say whether the tag v${VERSION} exists, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
-            exit 1
-          fi
-      # The tag is created after the publish, so a version can be on npm
-      # without one, usually because the run that published it stopped
-      # before the tag. The guard cannot tell who published it, so it names
-      # both ways on.
-      - name: Refuse a version that npm already has
-        # Outside the checkout: there, package.json lets only its own npm
-        # version run, and this job uses the npm that comes with Node.js.
-        working-directory: ${{ runner.temp }}
-        env:
-          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/CONTRIBUTING.md#releases
-          NAME: ${{ steps.package.outputs.name }}
-          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/release.yml
-          VERSION: ${{ steps.package.outputs.version }}
-        # npm answers E404 for a package or a version that it does not have.
-        # Any other failure stops the run.
-        run: |
-          if ! found="$(npm view "${NAME}@${VERSION}" version 2> npm-view.err)"; then
-            if ! grep --quiet "E404" npm-view.err; then
-              cat npm-view.err
-              echo "::error::npm could not say whether it has ${NAME}@${VERSION}, so the release cannot tell whether this version is new. Run the workflow again; if it fails the same way, read the error above."
-              exit 1
-            fi
-          elif [ -n "${found}" ]; then
-            echo "::error::npm already has ${NAME}@${VERSION}, but there is no tag v${VERSION}. When a run of this workflow published it and stopped before the release, open it in ${RUNS} and run its failed jobs again. Otherwise, or when that run can no longer start again, ${GUIDE} says how to find who published the version, and whether to finish its release by hand or release the next version."
+          }
+          tag="$(exists "git/ref/tags/v${VERSION}")"
+          release="$(exists "releases/tags/v${VERSION}")"
+          echo "v${VERSION} on npm: ${STATE}, tag: ${tag}, release: ${release}"
+          if [[ "${STATE}" != absent || "${tag}" != absent || "${release}" != absent ]]; then
+            echo "::error::The version already has published content, a tag or a release. Follow the recovery steps in CONTRIBUTING.md. Do not start a second publication."
             exit 1
           fi
 
   ci:
-    # The jobs of ci.yml, on this commit. The release goes on only when their
-    # run passes: ci.yml lists the jobs, and which of them may fail.
     name: CI
     needs: guard
-    permissions:
-      contents: read
+    permissions: { contents: read }
     uses: ./.github/workflows/ci.yml
 
   pack:
-    name: Build the package
     needs: [guard, ci]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      integrity: ${{ steps.pack.outputs.integrity }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm ci
-      # The package is built by its prepack script. Its digest goes to the
-      # publish, which publishes only this file, and into the log of the run,
-      # where a maintainer who finishes a release by hand compares it with
-      # the digest that npm has.
-      - name: Pack the package
-        id: pack
-        run: |
-          mkdir "${RUNNER_TEMP}/package"
-          npm pack --pack-destination "${RUNNER_TEMP}/package"
-          tarballs=("${RUNNER_TEMP}"/package/*.tgz)
-          digest="$(openssl dgst -sha512 -binary "${tarballs[0]}" | base64 --wrap=0)"
-          echo "integrity=sha512-${digest}" >> "${GITHUB_OUTPUT}"
-          echo "::notice::The package has the digest sha512-${digest}."
-      # Shows a tarball that npm would refuse before anyone approves the
-      # publish, which runs the same command for real, with provenance.
-      - name: Try the publish
-        working-directory: ${{ runner.temp }}
-        run: npm publish ./package/*.tgz --access public --dry-run
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package
-          path: ${{ runner.temp }}/package/*.tgz
-          if-no-files-found: error
-          # Long enough for the approval of the publish to wait.
-          retention-days: 30
+    permissions: { contents: read }
+    uses: ./.github/workflows/pack.yml
+    with:
+      commit: ${{ inputs.commit }}
+      integrity: ${{ inputs.integrity }}
+      version: ${{ needs.guard.outputs.version }}
 
   publish:
     name: Publish to npm
     needs: [guard, pack]
-    # npm accepts a publish without a token only from a GitHub-hosted runner,
-    # which has jq.
+    if: &owner github.actor_id == '33637531' && github.triggering_actor == 'Arv1nt3' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
-    permissions:
-      # Lets npm verify which repository and workflow the package comes from.
-      id-token: write
+    permissions: { id-token: write }
     steps:
-      # This job holds the right to publish, so it runs no code of the
-      # repository and installs none of its dependencies. It publishes the
-      # file that the job before it built.
+      - *authorize
+      - name: Require a unique artifact from the tested build
+        env:
+          ARTIFACT: ${{ needs.pack.outputs.artifact }}
+        run: '[[ "${ARTIFACT}" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: package
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+          merge-multiple: true
           path: package
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ needs.guard.outputs.node }}
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - run: npm install --global "npm@${NPM_VERSION}"
-      # The file is the one that the job before packed, and it holds the
-      # package and the version that the guard checked.
+      - name: Install the pinned npm without lifecycle scripts
+        run: |
+          npm install --global "npm@${NPM_VERSION}" --ignore-scripts
+          test "$(npm --version)" = "${NPM_VERSION}"
       - name: Check the file to publish
         id: file
-        shell: bash
         env:
-          NAME: ${{ needs.guard.outputs.name }}
           PACKED: ${{ needs.pack.outputs.integrity }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
-          # Without nullglob, a pattern that matches nothing stays in the
-          # list as it is written, and would count as one file.
-          shopt -s nullglob
-          tarballs=(package/*.tgz)
-          if [ "${#tarballs[@]}" -ne 1 ]; then
-            echo "::error::The artifact holds ${#tarballs[@]} files that end in .tgz, and the publish takes exactly one. Run the whole workflow again."
+          shopt -s nullglob dotglob
+          files=(package/*)
+          tarball="./package/${NAME}-${VERSION}.tgz"
+          if [[ "${#files[@]}" != 1 || ! -f "${tarball}" || -L "${tarball}" ]]; then
+            echo "::error::Expected only the approved regular archive. Inspect the artifact and the pack job before retrying."
             exit 1
           fi
-          if [ ! -f "${tarballs[0]}" ]; then
-            echo "::error::${tarballs[0]} in the artifact is not a file, and the publish takes one file that ends in .tgz. Run the whole workflow again."
+          digest="sha512-$(openssl dgst -sha512 -binary "${tarball}" | base64 --wrap=0)"
+          if [[ "${digest}" != "${PACKED}" || "${digest}" != "${APPROVED}" ]]; then
+            echo "::error::The artifact differs from the packed or approved bytes. Stop and compare the digests before retrying."
             exit 1
           fi
-          # Written with ./ so that npm reads a file. package/name.tgz would
-          # be the shorthand of a repository on GitHub, which npm refuses.
-          tarball="./${tarballs[0]}"
-          integrity="sha512-$(openssl dgst -sha512 -binary "${tarball}" | base64 --wrap=0)"
-          if [ "${integrity}" != "${PACKED}" ]; then
-            echo "::error::The file to publish has the digest ${integrity}, and the job that packed it gave ${PACKED}. Run the whole workflow again."
-            exit 1
-          fi
-          inside="$(tar --extract --to-stdout --file "${tarball}" package/package.json | jq --raw-output '.name + "@" + .version')"
-          if [ "${inside}" != "${NAME}@${VERSION}" ]; then
-            echo "::error::The file to publish holds ${inside}, and the guard checked ${NAME}@${VERSION}. Run the whole workflow again."
-            exit 1
-          fi
-          {
-            echo "tarball=${tarball}"
-            echo "integrity=${integrity}"
-          } >> "${GITHUB_OUTPUT}"
-      # A run can publish and then stop before the release. Run again, it
-      # finds its own file on npm and goes on, because npm never takes the
-      # same version twice. Anything else under that version stops it.
-      - name: Publish, unless an earlier attempt of this run did
-        shell: bash
+          tar -xOzf "${tarball}" package/package.json |
+            jq -es --arg name "${NAME}" --arg version "${VERSION}" \
+              'length == 1 and (.[0] | .name == $name and .version == $version and (.private == null or .private == false) and (.dependencies | length) == 0)' > /dev/null
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Look up npm again after approval
+        id: registry
         env:
-          INTEGRITY: ${{ steps.file.outputs.integrity }}
-          NAME: ${{ needs.guard.outputs.name }}
-          TARBALL: ${{ steps.file.outputs.tarball }}
           VERSION: ${{ needs.guard.outputs.version }}
+        run: *registry
+      - name: Publish only an absent version
+        env:
+          STATE: ${{ steps.registry.outputs.state }}
+          TARBALL: ${{ steps.file.outputs.tarball }}
         run: |
-          tarball="${TARBALL}"
-          integrity="${INTEGRITY}"
-          guide="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/CONTRIBUTING.md#releases"
-          # npm answers E404 for a package or a version that it does not
-          # have. Any other failure stops the job.
-          if ! published="$(npm view "${NAME}@${VERSION}" dist.integrity 2> npm-view.err)"; then
-            if ! grep --quiet "E404" npm-view.err; then
-              cat npm-view.err
-              echo "::error::npm could not say whether it has ${NAME}@${VERSION} already, so nothing was published. Run this job again; if it fails the same way, read the error above."
-              exit 1
-            fi
-          fi
-          if [ -z "${published}" ]; then
-            npm publish "${tarball}" --provenance --access public
-            exit 0
-          fi
-          if [ "${published}" != "${integrity}" ]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with other content than the file of this run (${published} on npm, ${integrity} here). npm never takes the same version twice: raise the version in a pull request and release that one."
-            exit 1
-          fi
-          # Two commits can pack to the same bytes, so the same content does
-          # not tell who published it. The provenance that npm keeps with the
-          # version names the repository, the workflow, the commit and the run
-          # that published it, and the run goes on only when it was this one.
-          unread="npm has ${NAME}@${VERSION} already, with the same content as the file of this run, and its provenance could not be read, so the job cannot tell who published it. Run this job again; if it fails the same way, read the error above."
-          if ! address="$(npm view "${NAME}@${VERSION}" dist.attestations.url)"; then
-            echo "::error::${unread}"
-            exit 1
-          fi
-          if [ -z "${address}" ]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but without provenance, which every publish of this workflow has: someone published it another way. So this job does not tag the version, and neither should anyone, as ${guide} says. Ask the other maintainers who published it, then raise the version in a pull request and release that one."
-            exit 1
-          fi
-          if ! statement="$(curl --silent --show-error --fail "${address}")"; then
-            echo "::error::${unread}"
-            exit 1
-          fi
-          origin="$(jq --raw-output '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson | .predicate | [.buildDefinition.externalParameters.workflow.repository, .buildDefinition.externalParameters.workflow.path, .buildDefinition.resolvedDependencies[0].digest.gitCommit, .runDetails.metadata.invocationId] | join(" ")' <<< "${statement}")"
-          run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          read -r repository workflow commit invocation <<< "${origin}"
-          if [ "${repository}" != "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" ] || [ "${workflow}" != ".github/workflows/release.yml" ]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but this workflow did not publish it: its provenance names the repository \"${repository}\" and the workflow \"${workflow}\". So this job does not tag the version, and neither should anyone, as ${guide} says. Ask the other maintainers who published it, then raise the version in a pull request and release that one."
-            exit 1
-          fi
-          if [ "${commit}" != "${GITHUB_SHA}" ] || [[ "${invocation}" != "${run}/attempts/"* ]]; then
-            echo "::error::npm has ${NAME}@${VERSION} already, with the same content as the file of this run, but another run of this workflow published it: its provenance names the commit \"${commit}\" and the run \"${invocation}\", and this is ${run} of ${GITHUB_SHA}. So this job does not tag the version. Open that run and run its failed jobs again, or, when it can no longer start again, finish its release by hand from the commit that the provenance names, as ${guide} describes."
-            exit 1
-          fi
-          echo "::notice::npm has ${NAME}@${VERSION} already: an earlier attempt of this run published it from ${GITHUB_SHA}, so this one goes on to the release."
+          case "${STATE}" in
+            absent) npm publish "${TARBALL}" --registry=https://registry.npmjs.org --access public --provenance --ignore-scripts ;;
+            present) echo "Matching integrity on npm. Verify the signed publication before tagging." ;;
+            *) exit 1 ;;
+          esac
+
+  verify:
+    needs: [guard, publish]
+    permissions: {}
+    uses: ./.github/workflows/verify.yml
+    with:
+      commit: ${{ inputs.commit }}
+      integrity: ${{ inputs.integrity }}
+      version: ${{ needs.guard.outputs.version }}
+      node: ${{ needs.guard.outputs.node }}
 
   release:
     name: Create the GitHub release
-    # After the publish, so that a tag never names a version that npm does not
-    # have. If only this job fails, it can be run again on its own.
-    needs: [guard, publish]
+    needs: [guard, verify]
+    if: *owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      # Creates the tag and the release.
-      contents: write
+    permissions: { contents: write }
     steps:
-      # The tag names the commit that every job of this run tested and that
-      # npm has the package of: the publish job published it from there, or
-      # read in its provenance that an earlier attempt of this run did. A tag
-      # of that name may have been made while the run waited, by an earlier
-      # attempt of this job or by someone else: it is taken only when it
-      # names the same commit. GitHub may also have created the release on an
-      # earlier attempt whose answer was lost: run again, the job finds it.
-      # The notes are the pull requests merged since the release before,
-      # grouped as .github/release.yml says.
-      - name: Create the tag and the release
+      - *authorize
+      - name: Check that the verified version is still latest
         env:
-          GH_TOKEN: ${{ github.token }}
-          NAME: ${{ needs.guard.outputs.name }}
-          TAG: v${{ needs.guard.outputs.version }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
-          guide="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/CONTRIBUTING.md#releases"
-          # Sets type and sha to the object that the tag names in the end:
-          # an annotated tag points at a tag object, which names the commit
-          # or another tag object.
-          read_tag() {
+          curl -fsS "https://registry.npmjs.org/${NAME}/latest" |
+            jq -es --arg name "${NAME}" --arg version "${VERSION}" --arg digest "${APPROVED}" \
+              'length == 1 and (.[0] | .name == $name and .version == $version and .dist.integrity == $digest)' > /dev/null
+      - name: Create the tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.guard.outputs.version }}
+        run: |
+          repo="repos/${GITHUB_REPOSITORY}"
+          # Only a push-capable identity can see drafts in the list.
+          # The published release endpoint cannot rule out a draft.
+          refuse_drafts() {
+            gh api "${repo}/releases?per_page=100" --paginate --slurp |
+              jq -es --arg tag "${TAG}" '
+                length == 1 and (.[0] | type == "array" and length > 0 and
+                all(.[]; type == "array" and all(.[];
+                  (.tag_name | type == "string") and (.tag_name != $tag or .draft == false))))' > /dev/null || {
+              echo "::error::Could not rule out a draft for ${TAG}. Inspect all releases as the owner before retrying."
+              exit 1
+            }
+          }
+          verify_tag() {
             local object
-            object="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha' 2> "${RUNNER_TEMP}/tag.err")" || return 1
-            read -r type sha <<< "${object}"
-            while [ "${type}" = "tag" ]; do
-              if ! object="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '.object.type + " " + .object.sha')"; then
-                echo "::error::GitHub could not read the tag object ${sha} of the tag ${TAG}, so the job cannot tell which commit the tag names. Run this job again; if it fails the same way, read the error above."
-                exit 1
-              fi
-              read -r type sha <<< "${object}"
+            object="$(gh api "${repo}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')"
+            while [[ "${object}" =~ ^tag\ ([0-9a-f]{40})$ ]]; do
+              object="$(gh api "${repo}/git/tags/${BASH_REMATCH[1]}" --jq '.object.type + " " + .object.sha')"
             done
-          }
-          # The advice for a tag that names something else: npm has the
-          # version from this commit, so the tag is the one that is wrong.
-          wrong_tag() {
-            echo "::error::The tag ${TAG} names the ${type} ${sha}, $1 npm has ${NAME}@${VERSION} from the commit ${GITHUB_SHA}, which this run tested and published, so this job does not create the release. A tag of a version cannot be moved while the ruleset that protects release tags is on. Ask whoever made the tag what it is for. When it is no release, a repository admin switches that ruleset off, deletes the tag with git push origin :refs/tags/${TAG}, switches the ruleset on again, and runs this job again, which then creates the tag at ${GITHUB_SHA}. ${guide} says more."
-            exit 1
-          }
-          if ! gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${GITHUB_SHA}" --silent; then
-            # Only a 404 means that there is no tag. Any other failure leaves
-            # the question open.
-            if ! read_tag; then
-              if grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/tag.err"; then
-                echo "::error::GitHub did not create the tag ${TAG}, and there is no tag of that name. The error of the create above says why. When it names a permission or a rule of the repository, change that first; then run this job again."
-              else
-                cat "${RUNNER_TEMP}/tag.err"
-                echo "::error::GitHub did not create the tag ${TAG}, and could not say whether a tag of that name exists. Run this job again; if it fails the same way, read the errors above."
-              fi
+            if [[ "${object}" != "commit ${COMMIT}" ]]; then
+              echo "::error::${TAG} does not resolve to the verified commit ${COMMIT}. Stop and investigate the ref as CONTRIBUTING.md describes."
               exit 1
             fi
-            if [ "${type}" != "commit" ]; then
-              wrong_tag "which is no commit, while"
-            fi
-            if [ "${sha}" != "${GITHUB_SHA}" ]; then
-              wrong_tag "while"
-            fi
+          }
+          refuse_drafts
+          if ! gh api "${repo}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${COMMIT}" --silent; then
+            echo "GitHub did not confirm creation. Checking the current tag."
           fi
-          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.prerelease' > "${RUNNER_TEMP}/prerelease.txt" 2> "${RUNNER_TEMP}/release.err"; then
-            if [ "$(cat "${RUNNER_TEMP}/prerelease.txt")" != "false" ]; then
-              echo "::error::The release ${TAG} exists already and is marked as a prerelease, so GitHub does not show it as the latest release of the repository, though npm already installs this version by default. Edit that release at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}, untick \"Set as a pre-release\", tick \"Set as the latest release\", and run this job again."
-              exit 1
-            fi
-            echo "::notice::The release ${TAG} exists already. An earlier attempt of this job created it."
-          elif grep --quiet --fixed-strings "(HTTP 404)" "${RUNNER_TEMP}/release.err"; then
-            gh release create "${TAG}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --verify-tag \
-              --title "${TAG}" \
-              --generate-notes
+          verify_tag
+          if gh api "${repo}/releases/tags/${TAG}" --silent 2> "${RUNNER_TEMP}/release.err"; then
+            echo "A release for ${TAG} exists. Checking its status."
+          elif grep -Eq '^gh: .* \(HTTP 404\)$' "${RUNNER_TEMP}/release.err"; then
+            refuse_drafts
+            verify_tag
+            gh release create "${TAG}" --repo "${GITHUB_REPOSITORY}" --verify-tag \
+              --title "${TAG}" --generate-notes --latest
           else
             cat "${RUNNER_TEMP}/release.err"
-            echo "::error::GitHub could not say whether the release ${TAG} exists, so none was created. Run this job again; if it fails the same way, read the error above."
             exit 1
           fi
-          # --verify-tag checks only that the tag exists. Read once more what
-          # it names, in case it was moved while this job ran.
-          if ! read_tag; then
-            cat "${RUNNER_TEMP}/tag.err"
-            echo "::error::GitHub could not read the tag ${TAG} after the release was made, so the job cannot tell whether it still names ${GITHUB_SHA}. Run this job again; if it fails the same way, read the error above."
-            exit 1
-          fi
-          if [ "${type}" != "commit" ] || [ "${sha}" != "${GITHUB_SHA}" ]; then
-            echo "::error::The tag ${TAG} was moved while this job ran: it named ${GITHUB_SHA}, and now names the ${type} ${sha}. The release ${TAG} now shows that, while npm has ${NAME}@${VERSION} from ${GITHUB_SHA}. Find out who moved it, put it back at ${GITHUB_SHA} as ${guide} describes, and run this job again."
-            exit 1
-          fi
+          verify_tag
+          for endpoint in "tags/${TAG}" latest; do
+            gh api "${repo}/releases/${endpoint}" | jq -es --arg tag "${TAG}" \
+              'length == 1 and (.[0] | .tag_name == $tag and .draft == false and .prerelease == false)' > /dev/null
+          done
+
+  complete:
+    name: Confirm every release job passed
+    needs: [guard, ci, pack, publish, verify, release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - *authorize
+      - name: Refuse incomplete or skipped release attempts
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Release job results: ${RESULTS}"
+          test "${RESULTS}" = "success success success success success success"

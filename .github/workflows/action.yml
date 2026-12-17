@@ -1,0 +1,246 @@
+name: Test the composite action
+
+on:
+  workflow_call:
+
+permissions: {}
+
+env:
+  NPM_VERSION: 12.2.3
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  action:
+    name: Action
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - run: npm ci
+      # The action runs the package from npm. Here it runs the package as
+      # this commit builds it.
+      - name: Pack the package
+        id: pack
+        # Into a folder of its own, so that the file is found by its folder
+        # and not read from the output of npm, where a failure could hide.
+        run: |
+          mkdir "${RUNNER_TEMP}/package"
+          npm pack --pack-destination "${RUNNER_TEMP}/package"
+          tarballs=("${RUNNER_TEMP}"/package/*.tgz)
+          echo "tarball=${tarballs[0]}" >> "${GITHUB_OUTPUT}"
+      - name: Use both entries of the package in a project that installed it
+        # The steps below run the command and the adapter from the packed
+        # file. This one loads the main entry as a CommonJS next.config does,
+        # the adapter entry as Next.js does, and type-checks the files of
+        # fixtures/typescript against the installed package. The project sits
+        # in node_modules, so that Next.js and TypeScript come from the
+        # checkout and only the package comes from the packed file.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          consumer=node_modules/.consumer
+          mkdir "${consumer}"
+          cp fixtures/typescript/*.ts fixtures/typescript/tsconfig.json "${consumer}"
+          echo '{ "private": true, "type": "module" }' > "${consumer}/package.json"
+          npm install --prefix "${consumer}" --no-save --no-package-lock --no-audit --no-fund --ignore-scripts "${TARBALL}"
+          cd "${consumer}"
+          exports="$(node --eval 'process.stdout.write(Object.keys(require("next-routes-lockfile")).sort().join(" "))')"
+          echo "Exports: ${exports}"
+          test "${exports}" = "diffRoutes parseLockfile serializeLockfile withRoutesLockfile"
+          adapter="$(node --input-type=module --eval 'const { default: adapter } = await import("next-routes-lockfile/adapter"); process.stdout.write(adapter.name)')"
+          echo "Adapter: ${adapter}"
+          test "${adapter}" = "next-routes-lockfile"
+          node ../typescript/bin/tsc --project .
+      - name: Check the packed declarations without Next.js
+        shell: bash
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: bash --noprofile --norc -eo pipefail fixtures/typescript/consumer/check.sh
+      - name: Check an app whose routes match its lockfile
+        uses: ./
+        with:
+          dir: fixtures/app-router
+          build-command: node node_modules/next/dist/bin/next build fixtures/app-router
+          package: ${{ steps.pack.outputs.tarball }}
+      - name: Check an app whose routes changed
+        id: changed
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/drift
+          package: ${{ steps.pack.outputs.tarball }}
+      # Exit code 1 is a difference in the routes. Any other failure, such
+      # as an install that did not work, is not what this step tests.
+      - name: Expect the changed routes to have failed the step
+        run: |
+          test "${OUTCOME}" = "failure"
+          test "${EXIT_CODE}" = "1"
+        env:
+          OUTCOME: ${{ steps.changed.outcome }}
+          EXIT_CODE: ${{ steps.changed.outputs.exit-code }}
+      - name: Give the action an input it does not take
+        id: wrong-input
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          # The error names the input, so it has to escape what the runner
+          # reads as part of a command.
+          comment: "yes 100%\n::warning::not an annotation of the action"
+          package: ${{ steps.pack.outputs.tarball }}
+      - name: Give the action a package that cannot be installed
+        id: no-package
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ./no-such-package.tgz
+      - name: Pack a package that has no command
+        id: other
+        run: |
+          mkdir "${RUNNER_TEMP}/other" "${RUNNER_TEMP}/other-package"
+          echo '{ "name": "other-package", "version": "1.0.0" }' > "${RUNNER_TEMP}/other/package.json"
+          npm pack "${RUNNER_TEMP}/other" --pack-destination "${RUNNER_TEMP}/other-package"
+          tarballs=("${RUNNER_TEMP}"/other-package/*.tgz)
+          echo "tarball=${tarballs[0]}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package that installs no command
+        id: no-command
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.other.outputs.tarball }}
+      - name: Pack a package whose command does not start
+        id: damaged
+        # The packed file without a module that the command imports. It
+        # installs, and node then stops before the command runs. rm fails
+        # when the module is renamed, so that the rename changes this step
+        # too.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          mkdir "${RUNNER_TEMP}/damaged" "${RUNNER_TEMP}/damaged-package"
+          tar --extract --gzip --file "${TARBALL}" --directory "${RUNNER_TEMP}/damaged"
+          rm "${RUNNER_TEMP}/damaged/package/dist/cli/cli.js"
+          tarball="${RUNNER_TEMP}/damaged-package/next-routes-lockfile.tgz"
+          tar --create --gzip --file "${tarball}" --directory "${RUNNER_TEMP}/damaged" package
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package whose command does not start
+        id: no-start
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.damaged.outputs.tarball }}
+      - name: Pack a package whose command prints another version
+        id: other-version
+        # The packed file with another version in its package.json. It
+        # installs and starts, and its command prints the version that it
+        # was built with.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          mkdir "${RUNNER_TEMP}/other-version" "${RUNNER_TEMP}/other-version-package"
+          tar --extract --gzip --file "${TARBALL}" --directory "${RUNNER_TEMP}/other-version"
+          node --eval 'const fs = require("node:fs"); const file = process.argv[1]; const manifest = JSON.parse(fs.readFileSync(file, "utf8")); manifest.version = "0.0.1"; fs.writeFileSync(file, JSON.stringify(manifest));' "${RUNNER_TEMP}/other-version/package/package.json"
+          tarball="${RUNNER_TEMP}/other-version-package/next-routes-lockfile.tgz"
+          tar --create --gzip --file "${tarball}" --directory "${RUNNER_TEMP}/other-version" package
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package whose command prints another version
+        id: version-differs
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.other-version.outputs.tarball }}
+      - name: Pack a package whose command stops with a code of its own
+        id: own-code
+        # The command prints the version of its package and, asked to check,
+        # exits with 42, which the real command never does: it stands for
+        # node failing or a signal stopping the check. test fails when the
+        # command is moved, so that the move changes this step too.
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          mkdir "${RUNNER_TEMP}/own-code" "${RUNNER_TEMP}/own-code-package"
+          tar --extract --gzip --file "${TARBALL}" --directory "${RUNNER_TEMP}/own-code"
+          command="${RUNNER_TEMP}/own-code/package/dist/bin.js"
+          test -f "${command}"
+          cat > "${command}" <<'COMMAND'
+          import fs from "node:fs";
+          const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+          if (process.argv.includes("--version")) {
+            console.log(version);
+          } else {
+            process.exitCode = 42;
+          }
+          COMMAND
+          tarball="${RUNNER_TEMP}/own-code-package/next-routes-lockfile.tgz"
+          tar --create --gzip --file "${tarball}" --directory "${RUNNER_TEMP}/own-code" package
+          echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
+      - name: Give the action a package whose command stops with a code of its own
+        id: stopped
+        uses: ./
+        continue-on-error: true
+        with:
+          dir: fixtures/app-router
+          package: ${{ steps.own-code.outputs.tarball }}
+      # Exit code 2: the run could not tell. The output alone is not enough:
+      # a step that set it and passed would let the job go on.
+      - name: Expect each of them to have failed with exit code 2
+        run: |
+          test "${WRONG_INPUT_OUTCOME}" = "failure"
+          test "${WRONG_INPUT}" = "2"
+          test "${NO_PACKAGE_OUTCOME}" = "failure"
+          test "${NO_PACKAGE}" = "2"
+          test "${NO_COMMAND_OUTCOME}" = "failure"
+          test "${NO_COMMAND}" = "2"
+          test "${NO_START_OUTCOME}" = "failure"
+          test "${NO_START}" = "2"
+          test "${VERSION_DIFFERS_OUTCOME}" = "failure"
+          test "${VERSION_DIFFERS}" = "2"
+          test "${STOPPED_OUTCOME}" = "failure"
+          test "${STOPPED}" = "2"
+        env:
+          WRONG_INPUT: ${{ steps.wrong-input.outputs.exit-code }}
+          WRONG_INPUT_OUTCOME: ${{ steps.wrong-input.outcome }}
+          NO_PACKAGE: ${{ steps.no-package.outputs.exit-code }}
+          NO_PACKAGE_OUTCOME: ${{ steps.no-package.outcome }}
+          NO_COMMAND: ${{ steps.no-command.outputs.exit-code }}
+          NO_COMMAND_OUTCOME: ${{ steps.no-command.outcome }}
+          NO_START: ${{ steps.no-start.outputs.exit-code }}
+          NO_START_OUTCOME: ${{ steps.no-start.outcome }}
+          VERSION_DIFFERS: ${{ steps.version-differs.outputs.exit-code }}
+          VERSION_DIFFERS_OUTCOME: ${{ steps.version-differs.outcome }}
+          STOPPED: ${{ steps.stopped.outputs.exit-code }}
+          STOPPED_OUTCOME: ${{ steps.stopped.outcome }}
+      # What the install step of the action prints for inputs it does not
+      # take, which a later step cannot read from the log of that step. An
+      # error that names an input escapes it, so that its line break and
+      # percent sign stay inside the one annotation, and an error about an
+      # address does not name it.
+      - name: Expect the errors about inputs to be single annotations
+        run: |
+          script="$(node --input-type=module --eval 'import fs from "node:fs"; import { parse } from "yaml"; const { runs } = parse(fs.readFileSync("action.yml", "utf8")); process.stdout.write(runs.steps.find((step) => step.id === "install").run);')"
+          comment=$'yes 100%\r\n::warning::not an annotation of the action'
+          status=0
+          said="$(INPUT_COMMENT="${comment}" INPUT_PACKAGE=unused GITHUB_OUTPUT="${RUNNER_TEMP}/wrong-input" bash -c "${script}" 2>&1)" || status=$?
+          test "${status}" = "2"
+          test "${said}" = '::error::The input comment of the action is "yes 100%25%0D%0A::warning::not an annotation of the action", and it takes only true or false. Set comment: true to write the result as a comment on the pull request, or leave the input out.'
+          test "$(cat "${RUNNER_TEMP}/wrong-input")" = "exit-code=2"
+          # An address is refused before npm is started, and the error does
+          # not show it.
+          status=0
+          said="$(INPUT_COMMENT=false INPUT_PACKAGE='https://user:hidden@example.invalid/package.tgz?signature=hidden' GITHUB_OUTPUT="${RUNNER_TEMP}/address" bash -c "${script}" 2>&1)" || status=$?
+          test "${status}" = "2"
+          test "${said}" = '::error::The input package of the action is an address, and the action installs no package from an address, which may hold a password or a signed query that npm would print in the log of the job. Download the tarball in a step before this one, with its credentials in that step, and name its path, such as ./package.tgz, or name a version of next-routes-lockfile on npm, or leave the input out.'
+          test "$(cat "${RUNNER_TEMP}/address")" = "exit-code=2"

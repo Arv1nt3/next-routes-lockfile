@@ -21,14 +21,21 @@ jobs:
     permissions: {}
     steps:
       - name: Require a Conventional Commit
+        shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
         # The title that GitHub gives a pull request that reverts another one
         # is taken as it is.
         run: |
-          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|test)(\([a-z0-9-]+\))?!?: [^[:space:]]'
-          revert='^Revert ".+"$'
-          if [[ ! "${TITLE}" =~ ${pattern} && ! "${TITLE}" =~ ${revert} ]]; then
-            echo "::error::The title of this pull request is not a Conventional Commit: <type>(<scope>): <subject>, where the scope and a ! before the colon are optional and the type is build, chore, ci, docs, feat, fix, perf, refactor, revert or test. The pull request is merged as one commit with this title, and the title becomes a line in the release notes. Change it to the form of \"fix: count paths of a catch-all route\"; the check runs again when the title changes."
+          if ! node <<'NODE'
+          const title = process.env.TITLE;
+          const normal = /^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|test)(?:\([a-z0-9-]+\))?!?: (\S.*)$/u;
+          const revert = /^Revert "(.+)"$/u;
+          const subject = (normal.exec(title) ?? revert.exec(title))?.[1] ?? "";
+          const visible = subject.replace(/[\p{Default_Ignorable_Code_Point}\u{2800}]/gu, "");
+          if (!/[\p{Letter}\p{Number}\p{Punctuation}\p{Symbol}]/u.test(visible)) process.exitCode = 1;
+          NODE
+          then
+            echo "::error::The title of this pull request is not a Conventional Commit: <type>(<scope>): <visible subject>, where the scope and a ! before the colon are optional and the type is build, chore, ci, docs, feat, fix, perf, refactor, revert or test. The pull request is merged as one commit with this title, and the title becomes a line in the release notes. Change it to the form of \"fix: count paths of a catch-all route\"; the check runs again when the title changes."
             exit 1
           fi

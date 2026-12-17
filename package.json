@@ -1,7 +1,6 @@
 {
   "name": "next-routes-lockfile",
   "version": "0.1.0",
-  "private": true,
   "description": "Lockfile-style CI check for Next.js route rendering modes.",
   "keywords": [
     "next",

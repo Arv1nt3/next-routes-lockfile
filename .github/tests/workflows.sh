@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Exercise the exact workflow scripts without a token, network clients or
+# package manager. Only the listed tools and recording stubs reach the child.
+set -eo pipefail
+sandbox="$(mktemp -d /tmp/next-routes-lock-ci.XXXXXXXX)"
+[[ "${sandbox}" =~ ^/tmp/next-routes-lock-ci\.[a-zA-Z0-9]{8}$ ]]
+trap 'rm -rf -- "${sandbox}"' EXIT
+mkdir "${sandbox}/bin" "${sandbox}/test"
+for tool in bash cat grep gzip jq node tar openssl base64; do
+  ln -s "$(command -v "${tool}")" "${sandbox}/bin/${tool}"
+done
+cp .github/tests/stubs.sh "${sandbox}/stubs.sh"
+
+SANDBOX="${sandbox}" node --input-type=module <<'NODE'
+import { readFile, writeFile } from "node:fs/promises";
+import { parse } from "yaml";
+import assert from "node:assert/strict";
+const files = {};
+for (const name of ["ci", "release", "title", "pack", "verify"]) {
+  files[name] = parse(await readFile(".github/workflows/" + name + ".yml", "utf8")).jobs;
+}
+const { guard, publish, release, complete } = files.release;
+const { verify } = files.verify;
+const { versions, next, required } = files.ci;
+const guide = await readFile("CONTRIBUTING.md", "utf8");
+const command = guide.match(/```bash\n(set -eo pipefail\ngh api [\s\S]*?)\n```/u);
+assert.ok(command, "Missing owner release listing");
+const scripts = {
+  draft: {run: command[1]},
+  title: files.title.title.steps[0],
+  oldest: files.ci["oldest-node"].steps.at(-1),
+  ci: required.steps.at(-1),
+  complete: complete.steps.at(-1),
+  registry: guard.steps.find(step => step.id === "registry"),
+  file: publish.steps.find(step => step.id === "file"),
+  publish: publish.steps.at(-1),
+  release: release.steps.at(-1),
+  verify: verify.steps.at(-1),
+  list: versions.steps.at(-2),
+  lane: next.steps.at(-1),
+};
+for (const job of [guard, files.pack.pack, publish, verify, release, complete]) {
+  assert.deepEqual(job.steps[0], guard.steps[0]);
+}
+assert.equal(scripts.registry.run, publish.steps.find(step => step.id === "registry").run);
+scripts.owner = guard.steps[0];
+for (const [name, step] of Object.entries(scripts)) {
+  assert.equal(typeof step.run, "string", name);
+  assert.equal(step["continue-on-error"], undefined, name);
+  assert.equal(step.if, undefined, name);
+  await writeFile(process.env.SANDBOX + "/" + name + ".sh", step.run);
+}
+// Enumerate all success, failure, skipped, cancelled and missing combinations.
+// The actual extracted Bash comparison is also executed per job below.
+for (const [name, job] of [["ci", required], ["complete", complete]]) {
+  const values = ["success", "failure", "skipped", "cancelled", ""];
+  const count = job.needs.length;
+  const expected = scripts[name].run.match(/^ *test "\$\{RESULTS\}" = "([a-z ]+)"$/mu)[1];
+  for (let mask = 0; mask < values.length ** count; mask++) {
+    const results = Array.from({length: count}, (_, index) =>
+      values[Math.floor(mask / values.length ** index) % values.length]);
+    assert.equal(results.join(" ") === expected, results.every(value => value === "success"));
+  }
+  console.log(name, values.length ** count, "dependency combinations");
+}
+NODE
+
+# A case checks the observed exit and the exact write sequence, even after
+# refusal. A missing command or failed test fixture is never an expected exit.
+repo="${PWD}"
+cd "${sandbox}/test"
+sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+digest="sha512-$(printf abc | openssl dgst -sha512 -binary | base64 --wrap=0)"
+setup=(
+  "PATH=${sandbox}/bin" "BASH_ENV=${sandbox}/stubs.sh"
+  "RUNNER_TEMP=${PWD}" "GITHUB_WORKSPACE=${PWD}" "GITHUB_OUTPUT=${PWD}/output"
+  "NAME=next-routes-lockfile" "VERSION=0.1.0" "TAG=v0.1.0" "NPM_VERSION=12.2.3"
+  "GITHUB_ACTOR=Arv1nt3" "GITHUB_ACTOR_ID=33637531" "GITHUB_TRIGGERING_ACTOR=Arv1nt3"
+  "GITHUB_REPOSITORY=Arv1nt3/next-routes-lockfile" "GITHUB_REPOSITORY_ID=1487689413"
+  "GITHUB_REPOSITORY_OWNER_ID=33637531" "GITHUB_SERVER_URL=https://github.com"
+  "GITHUB_REF=refs/heads/main" "GITHUB_SHA=${sha}" "GITHUB_WORKFLOW_SHA=${sha}"
+  "GITHUB_WORKFLOW_REF=Arv1nt3/next-routes-lockfile/.github/workflows/release.yml@refs/heads/main"
+  "GITHUB_EVENT_NAME=workflow_dispatch" "GITHUB_RUN_ID=123" "GITHUB_RUN_ATTEMPT=2"
+  "COMMIT=${sha}" "APPROVED=${digest}" "PACKED=${digest}"
+)
+cases=0
+check() {
+  local step="$1" expected="$2" writes="$3" status=0
+  shift 3
+  : > calls
+  : > output
+  : > lookups
+  env -i "${setup[@]}" "$@" bash --noprofile --norc -eo pipefail "${sandbox}/${step}.sh" > log 2>&1 || status=$?
+  if [[ "${status}" != "${expected}" || "$(<calls)" != "${writes}" ]]; then
+    echo "Unexpected status ${status} or write sequence for ${step} $*"
+    cat calls log
+    exit 1
+  fi
+  cases=$((cases + 1))
+}
+
+for stage in ci complete; do
+  size=7
+  if [[ "${stage}" = complete ]]; then size=6; fi
+  states=()
+  for ((index=0; index<size; index++)); do states+=(success); done
+  check "${stage}" 0 "" "RESULTS=${states[*]}"
+  for ((index=0; index<size; index++)); do
+    for status in failure skipped cancelled ""; do
+      states[index]="${status}"
+      check "${stage}" 1 "" "RESULTS=${states[*]}"
+    done
+    states[index]=success
+  done
+  check "${stage}" 1 "" RESULTS=
+  check "${stage}" 1 "" RESULTS=success
+done
+check oldest 0 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0
+check oldest 1 "" OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.1
+check oldest 17 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0 INTEGRATION_STATUS=17
+check owner 0 ""
+for value in GITHUB_ACTOR GITHUB_ACTOR_ID GITHUB_TRIGGERING_ACTOR GITHUB_WORKFLOW_SHA \
+  GITHUB_REPOSITORY_ID GITHUB_REPOSITORY_OWNER_ID GITHUB_WORKFLOW_REF GITHUB_REF COMMIT APPROVED; do
+  check owner 1 "" "${value}=other"
+done
+for subject in $'\u2800' $'\u200b' $'\u00a0'; do
+  check title 1 "" "TITLE=fix: ${subject}"
+  check title 1 "" "TITLE=Revert \"${subject}\""
+done
+check title 0 "" "TITLE=fix: ⠁"
+check title 0 "" 'TITLE=Revert "✅"'
+
+check draft 0 "" 'PAGES=[[]]'
+test "$(<log)" = '[]'
+check draft 0 "" 'PAGES=[[],[{"tag_name":"v0.1.0","draft":true,"html_url":"https://example.test/draft"}]]'
+jq -e 'length == 1 and .[0].draft == true and .[0].tag_name == "v0.1.0"' log > /dev/null
+check draft 18 "" 'PAGES=[[]]' GH_STATUS=18
+for invalid in '' '[]' '[[{}]]' '[{}]' '[[]][[]]'; do
+  check draft 5 "" "PAGES=${invalid}"
+done
+
+source "${repo}/.github/tests/registry.sh"
+source "${repo}/.github/tests/publication.sh"
+echo "Passed ${cases} offline workflow controls."

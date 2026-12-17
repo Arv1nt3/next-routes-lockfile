@@ -15,17 +15,25 @@ vi.setConfig({ testTimeout: 5000 });
 
 const CI = ".github/workflows/ci.yml";
 const RELEASE = ".github/workflows/release.yml";
+const PACK = ".github/workflows/pack.yml";
+const VERIFY = ".github/workflows/verify.yml";
+const ACTION = ".github/workflows/action.yml";
+const NODE_JOBS = [CI, RELEASE, PACK, VERIFY, ACTION];
 const SETUP_NODE = "actions/setup-node";
 
 const usesAction = (step: Mapping, action: string): boolean => {
   const { uses } = step;
-  return typeof uses === "string" && uses.startsWith(`${action}@`);
+  return (
+    typeof uses === "string" && uses.toLowerCase().startsWith(`${action}@`)
+  );
 };
 
 // Every use of the action in a workflow, wherever it stands, so that a step
 // that the search does not read as one is noticed.
 const mentionsOf = (workflow: Mapping): number =>
-  usesIn(workflow).filter((uses) => uses.startsWith(`${SETUP_NODE}@`)).length;
+  usesIn(workflow).filter((uses) =>
+    uses.toLowerCase().startsWith(`${SETUP_NODE}@`),
+  ).length;
 
 // Left on, setup-node asks the npm that comes with Node.js for its cache
 // folder, and that npm fails here: package.json allows only the npm it names.
@@ -73,6 +81,39 @@ const MISPLACED_STEP = sampleOf([
   "      - uses: actions/setup-node@abc",
 ]);
 const MISPLACED_USES = 1;
+
+describe("how workflow steps identify setup-node", () => {
+  it("includes mixed-case action names and ignores unrelated inputs", () => {
+    expect.hasAssertions();
+
+    const workflow = sampleOf([
+      "env:",
+      "  uses: actions/setup-node@decoy",
+      "on:",
+      "  workflow_dispatch:",
+      "    inputs:",
+      "      uses: actions/setup-node@another-decoy",
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - uses: actions/setup-node@abc",
+      "        with:",
+      "          uses: actions/setup-node@another-decoy",
+      "          package-manager-cache: false",
+      "      - uses: Actions/setup-node@def",
+    ]);
+    const setup = stepsOf(workflow).filter((step) =>
+      usesAction(step, SETUP_NODE),
+    );
+
+    expect(usesIn("run: npm ci")).toStrictEqual([]);
+    expect(mentionsOf(workflow)).toBe(setup.length);
+    expect(setup.map((step) => leavesCacheOff(step))).toStrictEqual([
+      true,
+      false,
+    ]);
+  });
+});
 
 describe("the steps of a workflow that use an action", () => {
   it("are found whichever key comes first in the step, quoted or not", () => {
@@ -160,7 +201,7 @@ describe("a setup-node step", () => {
 });
 
 describe("the setup-node steps of the workflows", () => {
-  it.each([CI, RELEASE])(
+  it.each(NODE_JOBS)(
     "leave the cache of the package manager off in %s",
     async (file) => {
       expect.hasAssertions();
@@ -200,23 +241,24 @@ describe("the npm version", () => {
     expect(pinnedNpm(workflow)).toBe("99.0.0");
   });
 
-  it("is the same in package.json, both workflows and CONTRIBUTING", async () => {
-    expect.hasAssertions();
+  it.each(NODE_JOBS)(
+    "is the same in package.json, %s and CONTRIBUTING",
+    async (file) => {
+      expect.hasAssertions();
 
-    const [manifest, ci, release, contributing] = await Promise.all([
-      readRepositoryFile("package.json"),
-      readYamlFile(CI),
-      readYamlFile(RELEASE),
-      readRepositoryFile("CONTRIBUTING.md"),
-    ]);
-    const version = pinnedNpm(ci);
+      const [manifest, ci, contributing] = await Promise.all([
+        readRepositoryFile("package.json"),
+        readYamlFile(file),
+        readRepositoryFile("CONTRIBUTING.md"),
+      ]);
+      const version = pinnedNpm(ci);
 
-    expect(version).toMatch(SEMVER);
-    expect(pinnedNpm(release)).toBe(version);
-    expect(JSON.parse(manifest)).toMatchObject({
-      devEngines: { packageManager: { name: "npm", version } },
-      packageManager: `npm@${version}`,
-    });
-    expect(contributing).toContain(`\nnpm install --global npm@${version}\n`);
-  });
+      expect(version).toMatch(SEMVER);
+      expect(JSON.parse(manifest)).toMatchObject({
+        devEngines: { packageManager: { name: "npm", version } },
+        packageManager: `npm@${version}`,
+      });
+      expect(contributing).toContain(`\nnpm install --global npm@${version}\n`);
+    },
+  );
 });

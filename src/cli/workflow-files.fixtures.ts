@@ -1,4 +1,4 @@
-import { isList, isMapping, isRecord } from "../shared/guards.js";
+import { isList, isMapping } from "../shared/guards.js";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { parse } from "yaml";
@@ -67,20 +67,32 @@ const stepsOf = (workflow: Mapping): Mapping[] =>
 const inputsOf = (step: Mapping): Mapping =>
   mappingOf(step["with"] ?? {}, "with");
 
+// Read action references only in workflow, job and step positions. Include
+// the misspelled singular key in this separate check so that a dropped step
+// cannot silently reduce the number of setup actions expected.
+const STEP_KEYS: ReadonlySet<string> = new Set(["step", "steps"]);
+
 /**
- * Every value of a `uses` key in a YAML document, wherever it stands: the
- * actions that steps use and the workflows that jobs call. A name or a value
- * that only reads like one is none.
- * @param value - What the document, or a part of it, holds.
- * @returns The values, in the order they are written.
+ * Finds action references without treating user data as executable steps.
+ * @param value - A parsed workflow, step or list of steps.
+ * @returns The actions and reusable workflows in document order.
  */
-const usesIn = (value: unknown): string[] =>
-  isRecord(value)
-    ? Object.entries(value).flatMap(
-        ([key, item]: readonly [string, unknown]) =>
-          key === "uses" && typeof item === "string" ? [item] : usesIn(item),
-      )
-    : [];
+const usesIn = (value: unknown): string[] => {
+  if (isList(value)) {
+    return value.flatMap((step) => usesIn(step));
+  }
+  if (!isMapping(value)) {
+    return [];
+  }
+  const { jobs, uses } = value;
+  if (isMapping(jobs)) {
+    return Object.values(jobs).flatMap((job) => usesIn(job));
+  }
+  const steps = Object.entries(value)
+    .filter(([key]: readonly [string, unknown]) => STEP_KEYS.has(key))
+    .flatMap(([, items]: readonly [string, unknown]) => usesIn(items));
+  return typeof uses === "string" ? [uses, ...steps] : steps;
+};
 
 export {
   inputsOf,

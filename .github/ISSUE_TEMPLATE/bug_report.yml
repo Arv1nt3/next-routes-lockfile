@@ -9,8 +9,8 @@ body:
       description: >-
         What you ran, what you expected and what you got instead. Paste the
         output of the command, with secrets, private paths and settings taken
-        out: an issue is public. Report what you cannot share here as
-        SECURITY.md describes.
+        out: an issue is public. For security issues, follow SECURITY.md.
+        Use a minimal anonymized example for other reports.
     validations:
       required: true
   - type: textarea
@@ -29,7 +29,12 @@ body:
     id: version
     attributes:
       label: Version of next-routes-lockfile
-      description: What `npx next-routes-lockfile --version` prints.
+      description: >-
+        Paste the version from the failing job’s “Using next-routes-lockfile”
+        line or run the same installed command with `--version`. For the Action,
+        include its ref and say whether you used the default package, a version
+        override (give the exact version) or an archive (give its SHA-512 digest).
+        Omit private paths and credentials.
     validations:
       required: true
   - type: input

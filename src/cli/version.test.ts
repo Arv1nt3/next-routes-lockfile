@@ -1,10 +1,13 @@
+import { blocksOf, proseOf } from "../shared/markdown.fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   readRepositoryFile,
   readYamlFile,
+  stepsOf,
   usesIn,
 } from "./workflow-files.fixtures.js";
 import { VERSION } from "./version.js";
+import { isMapping } from "../shared/guards.js";
 import { parse } from "yaml";
 
 vi.setConfig({ testTimeout: 5000 });
@@ -18,18 +21,11 @@ vi.setConfig({ testTimeout: 5000 });
 // or `v0.1.0/preview`, so that a reference to another release or to none
 // never passes for this one.
 const REFERENCE =
-  /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*(?<![!,.:;?])|(?<=`)@v\d[^\s`]*/gu;
+  /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*(?<![!,.:;?])|(?<=`)@v\d[^\s`]*/giu;
 
 // The same in a block of code, where no sentence ends: a mark such as `!`
 // after the version is part of the ref, as npm and GitHub read it.
-const CODE_REFERENCE = /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*/gu;
-
-// A block of code in Markdown, as CommonMark reads one that starts at the
-// edge of a line: three or more backticks or tildes and the name of its
-// language, up to a line of the same marks, or to the end of the text when
-// none closes it.
-const CODE_BLOCK =
-  /^(?<marks>`{3,}|~{3,})(?<language>[^\n`]*)\n(?<code>[\s\S]*?)(?:^\k<marks>$|(?![\s\S]))/gmu;
+const CODE_REFERENCE = /(?:Arv1nt3\/)?next-routes-lockfile@[^\s"'`()<>[\]]*/giu;
 
 // The names a block of YAML goes by.
 const YAML: ReadonlySet<string> = new Set(["yaml", "yml"]);
@@ -37,12 +33,6 @@ const YAML: ReadonlySet<string> = new Set(["yaml", "yml"]);
 // The action as a step names it, however the owner is spelled: GitHub reads
 // names in any case, and a folder of the repository is an action too.
 const ACTION_USE = /^arv1nt3\/next-routes-lockfile(?:[/@]|$)/iu;
-
-/** What the test needs of a block of code it found. */
-interface Block {
-  /** What the parts of the expression captured. */
-  readonly groups?: Readonly<Record<string, string>> | undefined;
-}
 
 // The forms in which the docs name this release: the action by its tag, and
 // the package by its version. A ref that moves, such as `@main` or
@@ -65,33 +55,84 @@ const referencesIn = (text: string): string[] =>
 const codeReferencesIn = (code: string): string[] =>
   Array.from(code.matchAll(CODE_REFERENCE), (reference: Found) => reference[0]);
 
-const blocksOf = (markdown: string): Block[] => [
-  ...markdown.matchAll(CODE_BLOCK),
-];
-
-const codeOf = (block: Block): string => block.groups?.["code"] ?? "";
-
-const isYaml = (block: Block): boolean =>
-  YAML.has(block.groups?.["language"] ?? "");
-
 // The references in the prose of a Markdown file, then those in its code.
 const referencesInMarkdown = (markdown: string): string[] => [
-  ...referencesIn(markdown.replaceAll(CODE_BLOCK, "")),
-  ...blocksOf(markdown).flatMap((block) => codeReferencesIn(codeOf(block))),
+  ...referencesIn(proseOf(markdown)),
+  ...blocksOf(markdown).flatMap((block) => codeReferencesIn(block.code)),
 ];
 
 // Every use of the action in the blocks of YAML of a Markdown file, as
 // GitHub reads the value.
 const actionUsesIn = (markdown: string): string[] =>
   blocksOf(markdown)
-    .filter((block) => isYaml(block))
-    .flatMap((block) => usesIn(parse(codeOf(block))))
+    .filter((block) => YAML.has(block.language))
+    .flatMap((block) => usesIn(parse(block.code)))
     .filter((uses) => ACTION_USE.test(uses));
 
 const readManifest = async (): Promise<unknown> => {
   const text = await readRepositoryFile("package.json");
   return JSON.parse(text);
 };
+
+const workflowUsesIn = (markdown: string): string[] =>
+  blocksOf(markdown)
+    .filter((block) => YAML.has(block.language))
+    .flatMap((block) => {
+      const value: unknown = parse(block.code);
+      return isMapping(value) && "jobs" in value
+        ? stepsOf(value)
+            .flatMap((step) => usesIn(step))
+            .filter((uses) => ACTION_USE.test(uses))
+        : [];
+    });
+
+const ACTION_REF = `Arv1nt3/next-routes-lockfile@v${VERSION}`;
+
+describe("release references in fenced workflow examples", () => {
+  it.each(["", "'", '"'])("reads a step with a %s quote", (quote) => {
+    expect.hasAssertions();
+
+    const document = [
+      "```yaml",
+      "jobs:",
+      "  routes:",
+      "    steps:",
+      `      - uses: ${quote}${ACTION_REF}${quote}`,
+      "```",
+    ].join("\n");
+
+    expect(workflowUsesIn(document)).toStrictEqual([ACTION_REF]);
+  });
+
+  it.each([" ", "  ", "   "])(
+    "reads a second indented block after a longer closing fence (%j)",
+    (indent) => {
+      expect.hasAssertions();
+
+      const moved = "Arv1nt3/Next-Routes-Lockfile@main";
+      const document = [
+        "```yaml",
+        `- uses: ${ACTION_REF}`,
+        "```` ",
+        "Some prose.",
+        `${indent}~~~ YAML title=test`,
+        `${indent}- uses: "${moved}"`,
+        `${indent}~~~~`,
+      ].join("\n");
+
+      expect(actionUsesIn(document)).toStrictEqual([ACTION_REF, moved]);
+      expect(referencesInMarkdown(document)).toContain(moved);
+    },
+  );
+
+  it("counts no full workflow for a snippet on its own", () => {
+    expect.hasAssertions();
+
+    expect(
+      workflowUsesIn(["```yaml", `- uses: ${ACTION_REF}`, "```"].join("\n")),
+    ).toStrictEqual([]);
+  });
+});
 
 describe("the version", () => {
   it("is the version of the package", async () => {
@@ -111,8 +152,8 @@ describe("the version", () => {
   it("is the version of the action in the example of the README", async () => {
     expect.hasAssertions();
 
-    await expect(readRepositoryFile("README.md")).resolves.toContain(
-      `\n      - uses: Arv1nt3/next-routes-lockfile@v${VERSION}\n`,
+    expect(workflowUsesIn(await readRepositoryFile("README.md"))).toContain(
+      ACTION_REF,
     );
   });
 });
@@ -190,7 +231,7 @@ describe("a reference to a release in Markdown", () => {
     expect(referencesInMarkdown(MARKDOWN)).toStrictEqual([
       "next-routes-lockfile@0.1.0",
       "Arv1nt3/next-routes-lockfile@v0.1.0!",
-      "next-routes-lockfile@main",
+      "arv1nt3/next-routes-lockfile@main",
       "next-routes-lockfile@0.1.0.",
       "next-routes-lockfile@0.1.0?",
     ]);
