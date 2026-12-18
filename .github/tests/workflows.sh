@@ -49,7 +49,10 @@ assert.deepEqual(workflows.title.concurrency, {
 });
 assert.deepEqual(Object.keys(files.title), ["title"]);
 const title = files.title.title;
-assert.deepEqual(title.environment, { name: "pr-ci", deployment: false });
+// The automatic job must only validate title text, without loading PR code.
+assert.equal(title.environment, undefined, "Title validation must not wait for CI approval");
+assert.deepEqual(workflows.title.permissions, {});
+assert.equal(title.name, "Pull request title");
 for (const job of [authorize, title]) {
   assert.deepEqual(job.permissions, {});
   assert.equal(job["runs-on"], "ubuntu-latest");
@@ -57,11 +60,14 @@ for (const job of [authorize, title]) {
   assert.equal(job["continue-on-error"], undefined);
   assert.equal(job.needs, undefined);
   assert.equal(job.steps.some(step => step.uses), false);
-  assert.deepEqual(job.steps[0].env, { REVIEW: "${{ vars.PR_CI_REVIEW }}" });
 }
 assert.equal(authorize.steps.length, 1);
-assert.deepEqual(title.steps[0], authorize.steps[0]);
-assert.equal(title.steps.length, 2);
+assert.deepEqual(authorize.steps[0].env, { REVIEW: "${{ vars.PR_CI_REVIEW }}" });
+assert.equal(title.steps.length, 1);
+const [validateTitle] = title.steps;
+assert.equal(validateTitle.shell, "bash");
+assert.deepEqual(validateTitle.env, { TITLE: "${{ github.event.pull_request.title }}" });
+assert.ok(!validateTitle.run.includes("${{"), "Pass title text as data outside the script");
 for (const [id, job] of Object.entries(files.ci)) {
   if (id === "authorize" || id === "required") continue;
   assert.equal(job.needs, id === "next" ? "versions" : "authorize", id);
@@ -109,7 +115,7 @@ const scripts = {
   shard,
   draft: {run: command[1]},
   authorize: authorize.steps[0],
-  title: title.steps[1],
+  title: validateTitle,
   oldest: files.ci["oldest-node"].steps.at(-1),
   ci: required.steps.at(-1),
   complete: complete.steps.at(-1),
@@ -261,6 +267,8 @@ for subject in $'\u2800' $'\u200b' $'\u00a0'; do
   check title 1 "" "TITLE=fix: ${subject}"
   check title 1 "" "TITLE=Revert \"${subject}\""
 done
+check title 0 "" 'TITLE=ci: check the PR title'
+check title 1 "" 'TITLE=bad title'
 check title 0 "" "TITLE=fix: ⠁"
 check title 0 "" 'TITLE=Revert "✅"'
 

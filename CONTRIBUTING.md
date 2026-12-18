@@ -14,7 +14,9 @@ npm ci
 npm run check
 ```
 
-Opening, reopening or pushing to a pull request requests approval for **CI** and **Pull request title**, including Dependabot changes. A maintainer reviews the commit and workflow changes, then approves the `pr-ci` environment in each run on GitHub Actions. A new push cancels superseded runs and requires fresh approval. Editing the title or description requests another title check without rerunning CI. Forks may also need GitHub’s approval for outside contributors. CodeQL runs under GitHub’s separate scanning policy.
+**Pull request title** runs automatically when you open, reopen, edit or push to a pull request. It reads the title from the event without checking out code or requesting token permissions. Editing the title or description reruns only the title check.
+
+**CI** waits for a maintainer to review the commit and workflow changes, then approve `pr-ci` in GitHub Actions. Each new push cancels superseded runs and requires fresh approval, including Dependabot updates. GitHub may also require approval before any workflow runs on a fork contribution. CodeQL follows its own scanning policy.
 
 CI runs the commands from `npm run check` across several jobs with the Node.js version in `.node-version`. It also runs unit and integration tests on Windows and macOS. The Linux jobs request the newest patches of Node.js 24 and 22 and log the resolved versions. The oldest runtime job builds with the pinned tools, then checks the exact Node.js 22.12.0 runtime before running integration tests.
 
@@ -175,7 +177,8 @@ A recovery must repeat the owner’s draft check before each write. It must crea
 The owner checks these on the host before each release. Local checks cannot establish the host’s permissions.
 
 - On `main` require **Required checks** and **Pull request title**, protect workflow changes and confirm the registered workflows match the reviewed files. Limit write and administration access, check ruleset bypasses, and require full commit SHAs for external actions. Use GitHub-hosted runners for untrusted jobs. Review the `RUNS_ON` variable and any accessible runner groups.
-- Require approval for all outside contributors. Keep `pr-ci` secretless with only maintainers as required reviewers and administrator bypass disabled. Set `PR_CI_REVIEW=required` only in that environment. Check the reviewers separately, since this variable detects a missing environment but cannot prove who can approve. Keep `ci-automatic` free of secrets and approval rules for pushes to `main`, nightly checks, manual runs and release CI.
+- Reserve write access for trusted maintainers who can approve `pr-ci`. Other contributors should use forks. Require GitHub approval for all outside contributors and inspect workflow changes before approving a run. [GitHub loads the workflow from the PR merge commit](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target), so a change can remove the environment check before branch protection applies.
+- Keep `pr-ci` secretless with only maintainers as required reviewers and administrator bypass disabled. Set `PR_CI_REVIEW=required` only in that environment. Check the reviewers separately, since this variable detects a missing environment but cannot prove who can approve. Keep `ci-automatic` free of secrets and approval rules for pushes to `main`, nightly checks, manual runs and release CI.
 - Restrict the `npm` environment to `main` and its sole reviewer to the owner. Allow owner self-review for a solo release. Disable administrator bypass and verify that the publish job waits for approval.
 - For `v*` tags, restrict creation to the authorized release identity and forbid updates and deletion. Check the effective permissions of the workflow token before publishing. Ensure only the owner can administer releases. Stop if the configured rules cannot support this policy.
 - Confirm private vulnerability reporting is enabled and the form in [SECURITY.md](SECURITY.md) works.
