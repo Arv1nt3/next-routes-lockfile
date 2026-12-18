@@ -6,7 +6,9 @@
 
 Catch changes in how Next.js renders your routes. Commit `next-routes.lock` and run `check` in CI. It reports added or removed routes, changes in rendering mode or revalidation time, and changes in the number of generated paths.
 
-For example, reading cookies in a shared layout can make several static pages render on every request in the App Router without Cache Components. The build can still succeed. The check fails and lists the affected routes.
+In the App Router without Cache Components, reading a currency cookie can make a static `/pricing` page render on every request. `next build` still succeeds, but `check` flags the change. Reading the cookie in a shared layout can affect several routes at once.
+
+![After a successful Next.js build, next-routes-lockfile reports that /pricing changed from static to dynamic.](docs/next-routes-lockfile.gif)
 
 ## Quick start
 
