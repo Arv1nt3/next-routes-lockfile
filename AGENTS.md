@@ -9,7 +9,7 @@ This CLI compares how Next.js routes render with the rows in `next-routes.lock`.
 - Run a whole test file with `npx vitest run src/core/lockfile.test.ts`. Name filters (`-t`) leave skipped tests. Each test must assert something and pass without retries.
 - Use `npm run test:unit` for coverage, `npm run test:mutation` for mutations and `npm run build && npm run test:integration` for real Next.js builds. Format with `npm run format`.
 - Run the full local gate, `npm run check`, before each commit. Require exit 0 from audit, formatting, types, lint, knip, suppressions, unit tests, mutations, build, publint, attw and integration.
-- For workflow changes, also run `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux with jq. These offline controls run separately in CI.
+- For workflow changes, also run `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux with jq. Keep PR jobs on hosted runners. Require fresh maintainer approval through `pr-ci` for full CI on every revision, including Dependabot. Keep the title check automatic, with no checkout or token permissions.
 - Fix failing code or tests. Preserve 100% coverage and mutation score, test selection and timeouts. Never add suppressions, `any`, exclusions or skipped, focused or unfinished tests.
 - If a rule conflicts with another rule or Prettier, or cannot apply to the project, open an issue first. Only a maintainer-approved configuration change with a documented reason can grant an exception.
 
@@ -17,7 +17,7 @@ This CLI compares how Next.js routes render with the rows in `next-routes.lock`.
 
 - Keep `src/bin.ts`, `src/adapter.ts` and `src/index.ts` thin. Put logic under `src` in `core` (routes), `adapter` (inside Next.js), `build` (launch), `report` (output), `cli` or `shared`. Keep `*.test.ts` and `*.fixtures.ts` beside it.
 - Use ESM with `.js` import paths in `src` and `.ts` in `scripts` and `integration`. Use async APIs and `node:fs/promises` throughout. Do not use `*Sync` calls.
-- Keep runtime dependencies empty. Pin dev dependencies exactly and keep the optional `next` peer at `*` for canaries.
+- Keep runtime dependencies empty. Pin dev dependencies exactly and keep the optional `next` peer at `*` for canaries. Before pushing, check dependency pins, lockfile changes, tools and action SHAs against the latest compatible versions at least seven days old. Apply security fixes immediately and cite the advisory.
 - Limit files to 300 lines and 10 imported modules including types. Limit functions to 50 code lines, including `describe` callbacks.
 - Sort multi-name imports before single-name imports, then by first name, capitals first. `npx oxlint --fix` sorts object keys.
 - Give every nonzero number a named constant, including in tests. Use named fields in fixture tables. `vitest/require-test-timeout` requires a literal for `testTimeout`.

@@ -15,9 +15,11 @@ SANDBOX="${sandbox}" node --input-type=module <<'NODE'
 import { readFile, writeFile } from "node:fs/promises";
 import { parse } from "yaml";
 import assert from "node:assert/strict";
+const workflows = {};
 const files = {};
-for (const name of ["ci", "release", "title", "pack", "verify"]) {
-  files[name] = parse(await readFile(".github/workflows/" + name + ".yml", "utf8")).jobs;
+for (const name of ["ci", "release", "title", "pack", "verify", "action"]) {
+  workflows[name] = parse(await readFile(".github/workflows/" + name + ".yml", "utf8"));
+  files[name] = workflows[name].jobs;
 }
 const { guard, publish, release, complete } = files.release;
 const { verify } = files.verify;
@@ -27,6 +29,64 @@ const command = guide.match(/```bash\n(set -eo pipefail\ngh api [\s\S]*?)\n```/u
 assert.ok(command, "Missing owner release listing");
 // Compare the CI steps to the local gate, including every mutation shard.
 const { check, mutations } = files.ci;
+const { ci } = workflows;
+assert.deepEqual(Object.keys(ci.on).sort(), ["pull_request", "push", "schedule", "workflow_call", "workflow_dispatch"]);
+assert.equal(ci.on.pull_request, null);
+assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}");
+assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
+const { authorize } = files.ci;
+assert.ok(authorize, "CI needs a maintainer approval before running PR code");
+assert.deepEqual(authorize.environment, {
+  name: "${{ github.event_name == 'pull_request' && 'pr-ci' || 'ci-automatic' }}",
+  deployment: false,
+});
+assert.deepEqual(workflows.title.on, {
+  pull_request: { types: ["opened", "edited", "reopened", "synchronize"] },
+});
+assert.deepEqual(workflows.title.concurrency, {
+  group: "title-${{ github.ref }}",
+  "cancel-in-progress": true,
+});
+assert.deepEqual(Object.keys(files.title), ["title"]);
+const title = files.title.title;
+// The automatic job must only validate title text, without loading PR code.
+assert.equal(title.environment, undefined, "Title validation must not wait for CI approval");
+assert.deepEqual(workflows.title.permissions, {});
+assert.equal(title.name, "Pull request title");
+for (const job of [authorize, title]) {
+  assert.deepEqual(job.permissions, {});
+  assert.equal(job["runs-on"], "ubuntu-latest");
+  assert.equal(job.if, undefined);
+  assert.equal(job["continue-on-error"], undefined);
+  assert.equal(job.needs, undefined);
+  assert.equal(job.steps.some(step => step.uses), false);
+}
+assert.equal(authorize.steps.length, 1);
+assert.deepEqual(authorize.steps[0].env, { REVIEW: "${{ vars.PR_CI_REVIEW }}" });
+assert.equal(title.steps.length, 1);
+const [validateTitle] = title.steps;
+assert.equal(validateTitle.shell, "bash");
+assert.deepEqual(validateTitle.env, { TITLE: "${{ github.event.pull_request.title }}" });
+assert.ok(!validateTitle.run.includes("${{"), "Pass title text as data outside the script");
+for (const [id, job] of Object.entries(files.ci)) {
+  if (id === "authorize" || id === "required") continue;
+  assert.equal(job.needs, id === "next" ? "versions" : "authorize", id);
+  assert.equal(job.if, undefined, id);
+}
+const hosted = "${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}";
+for (const job of [check, files.ci["oldest-node"], mutations, next, files.action.action]) {
+  assert.equal(job["runs-on"], hosted);
+}
+assert.equal(files.ci.windows["runs-on"], "windows-latest");
+assert.equal(files.ci.macos["runs-on"], "macos-latest");
+assert.equal(versions["runs-on"], "ubuntu-latest");
+const { updates } = parse(await readFile(".github/dependabot.yml", "utf8"));
+assert.deepEqual(updates.map(item => item["package-ecosystem"]), ["npm", "github-actions"]);
+for (const item of updates) {
+  assert.deepEqual(item.cooldown, { "default-days": 7 });
+  assert.equal(item["open-pull-requests-limit"], 1);
+  assert.deepEqual(Object.values(item.groups), [{ "applies-to": "version-updates", patterns: ["*"] }]);
+}
 assert.ok(mutations, "Missing parallel mutation jobs");
 assert.deepEqual(required.needs, Object.keys(files.ci).filter(name => name !== "required"));
 assert.deepEqual(mutations.strategy, {
@@ -54,7 +114,8 @@ assert.equal(check["continue-on-error"], undefined);
 const scripts = {
   shard,
   draft: {run: command[1]},
-  title: files.title.title.steps[0],
+  authorize: authorize.steps[0],
+  title: validateTitle,
   oldest: files.ci["oldest-node"].steps.at(-1),
   ci: required.steps.at(-1),
   complete: complete.steps.at(-1),
@@ -172,7 +233,7 @@ check() {
 }
 
 for stage in ci complete; do
-  size=8
+  size=9
   if [[ "${stage}" = complete ]]; then size=6; fi
   states=()
   for ((index=0; index<size; index++)); do states+=(success); done
@@ -187,6 +248,13 @@ for stage in ci complete; do
   check "${stage}" 1 "" RESULTS=
   check "${stage}" 1 "" RESULTS=success
 done
+check authorize 0 "" GITHUB_EVENT_NAME=pull_request REVIEW=required
+check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=
+check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=other
+for event in push schedule workflow_dispatch workflow_call; do
+  check authorize 0 "" "GITHUB_EVENT_NAME=${event}"
+done
+check authorize 1 "" GITHUB_EVENT_NAME=pull_request_target
 check oldest 0 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0
 check oldest 1 "" OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.1
 check oldest 17 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0 INTEGRATION_STATUS=17
@@ -199,6 +267,8 @@ for subject in $'\u2800' $'\u200b' $'\u00a0'; do
   check title 1 "" "TITLE=fix: ${subject}"
   check title 1 "" "TITLE=Revert \"${subject}\""
 done
+check title 0 "" 'TITLE=ci: check the PR title'
+check title 1 "" 'TITLE=bad title'
 check title 0 "" "TITLE=fix: ⠁"
 check title 0 "" 'TITLE=Revert "✅"'
 

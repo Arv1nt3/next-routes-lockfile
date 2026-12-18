@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
+    # The automatic check reads only the event title and never checks out the PR.
     steps:
       - name: Require a Conventional Commit
         shell: bash

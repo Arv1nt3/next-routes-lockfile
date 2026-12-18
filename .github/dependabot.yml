@@ -12,7 +12,11 @@ updates:
       include: scope
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1000
+    open-pull-requests-limit: 1
+    groups:
+      npm-dependencies:
+        applies-to: version-updates
+        patterns: ["*"]
     ignore:
       # The types are those of the oldest supported Node.js line, so that the
       # code cannot use an API that this line does not have.
@@ -28,4 +32,8 @@ updates:
       include: scope
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 1000
+    open-pull-requests-limit: 1
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]
