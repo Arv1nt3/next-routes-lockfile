@@ -35,11 +35,18 @@ assert.equal(ci.on.pull_request, null);
 assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}");
 assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 const { authorize } = files.ci;
-assert.ok(authorize, "CI needs a maintainer approval before running PR code");
-assert.deepEqual(authorize.environment, {
-  name: "${{ github.event_name == 'pull_request' && 'pr-ci' || 'ci-automatic' }}",
-  deployment: false,
-});
+assert.ok(authorize, "CI must authorize the revision before running PR code");
+const gate = [
+  "${{ (github.event_name != 'pull_request' || (",
+  "github.repository_id == '1487689413' && github.repository_owner_id == '33637531' &&",
+  "github.event.pull_request.head.repo.id == 1487689413 &&",
+  "github.event.pull_request.user.id == 33637531 && github.event.sender.id == 33637531 &&",
+  "github.actor_id == '33637531' && github.actor == 'Arv1nt3' && github.triggering_actor == 'Arv1nt3' &&",
+  "(github.event.action == 'opened' || (github.event.action == 'synchronize' &&",
+  "github.event.after && github.event.after == github.event.pull_request.head.sha))",
+  ")) && 'ci-automatic' || 'pr-ci' }}",
+].join(" ");
+assert.deepEqual(authorize.environment, { name: gate, deployment: false });
 assert.deepEqual(workflows.title.on, {
   pull_request: { types: ["opened", "edited", "reopened", "synchronize"] },
 });
@@ -62,7 +69,7 @@ for (const job of [authorize, title]) {
   assert.equal(job.steps.some(step => step.uses), false);
 }
 assert.equal(authorize.steps.length, 1);
-assert.deepEqual(authorize.steps[0].env, { REVIEW: "${{ vars.PR_CI_REVIEW }}" });
+assert.deepEqual(authorize.steps[0].env, { GATE: gate, REVIEW: "${{ vars.PR_CI_REVIEW }}" });
 assert.equal(title.steps.length, 1);
 const [validateTitle] = title.steps;
 assert.equal(validateTitle.shell, "bash");
@@ -120,6 +127,7 @@ const scripts = {
   ci: required.steps.at(-1),
   complete: complete.steps.at(-1),
   registry: guard.steps.find(step => step.id === "registry"),
+  bytes: verify.steps.at(-2),
   file: publish.steps.find(step => step.id === "file"),
   publish: publish.steps.at(-1),
   release: release.steps.at(-1),
@@ -163,16 +171,26 @@ npm() {
   [[ "$#" = 5 && "$1" = run && "$2" = test:mutation && "$3" = -- && "$4" = --mutate && -n "$5" ]] || exit 98
   IFS=, read -ra targets <<< "$5"
   printf '%s\n' "$5" >> "${RUNNER_TEMP}/parts"
+  if [[ -n "${GITHUB_STEP_SUMMARY}" ]]; then echo "Vitest Test Report" >> "$GITHUB_STEP_SUMMARY"; fi
   echo "INFO Instrumenter Instrumented $((${#targets[@]} - MISSING)) source file(s) with 10 mutant(s)"
+  if [[ "${RESULT:-0}" = 0 ]]; then
+    printf 'All files | \033[32m100.00\033[39m | 100.00 | 9 | 1 | 0 | 0 | 0 |\n'
+  fi
   return "${RESULT:-0}"
 }
 STUB
 shard_run() {
+  : > "${sandbox}/summary"
   env -i "PATH=${sandbox}/bin" "BASH_ENV=${sandbox}/record.sh" "RUNNER_TEMP=${sandbox}" "MISSING=${4:-0}" \
+    "GITHUB_STEP_SUMMARY=${sandbox}/summary" \
     "SHARD=$1" "TOTAL=$2" "RESULT=${3:-0}" bash --noprofile --norc -eo pipefail "${sandbox}/shard.sh"
 }
 for part in {1..6}; do
   shard_run "${part}" 6 > /dev/null
+  if grep -Eq 'Vitest Test Report|Failed' "${sandbox}/summary"; then echo 'Unexpected failure report'; exit 1; fi
+  test "$(grep -c '^### Mutation tests' "${sandbox}/summary")" = 1
+  grep -Fq "shard ${part} of 6" "${sandbox}/summary"
+  grep -Fq '| 100.00% | 9 | 1 | 0 | 0 | 0 |' "${sandbox}/summary"
 done
 for bad in 0 7 1.5 invalid; do
   if shard_run "${bad}" 6 > /dev/null 2>&1; then exit 1; fi
@@ -196,7 +214,10 @@ NODE
 status=0
 shard_run 1 6 19 > /dev/null || status=$?
 test "${status}" = 19
+grep -Fq 'Failed' "${sandbox}/summary"
+grep -Fq 'Stryker totals unavailable' "${sandbox}/summary"
 if shard_run 1 6 0 1 > /dev/null; then exit 1; fi
+grep -Fq 'Failed' "${sandbox}/summary"
 
 # A case checks the observed exit and the exact write sequence, even after
 # refusal. A missing command or failed test fixture is never an expected exit.
@@ -248,21 +269,10 @@ for stage in ci complete; do
   check "${stage}" 1 "" RESULTS=
   check "${stage}" 1 "" RESULTS=success
 done
-check authorize 0 "" GITHUB_EVENT_NAME=pull_request REVIEW=required
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=other
-for event in push schedule workflow_dispatch workflow_call; do
-  check authorize 0 "" "GITHUB_EVENT_NAME=${event}"
-done
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request_target
+source "${repo}/.github/tests/approval.sh"
 check oldest 0 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0
 check oldest 1 "" OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.1
 check oldest 17 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0 INTEGRATION_STATUS=17
-check owner 0 ""
-for value in GITHUB_ACTOR GITHUB_ACTOR_ID GITHUB_TRIGGERING_ACTOR GITHUB_WORKFLOW_SHA \
-  GITHUB_REPOSITORY_ID GITHUB_REPOSITORY_OWNER_ID GITHUB_WORKFLOW_REF GITHUB_REF COMMIT APPROVED; do
-  check owner 1 "" "${value}=other"
-done
 for subject in $'\u2800' $'\u200b' $'\u00a0'; do
   check title 1 "" "TITLE=fix: ${subject}"
   check title 1 "" "TITLE=Revert \"${subject}\""

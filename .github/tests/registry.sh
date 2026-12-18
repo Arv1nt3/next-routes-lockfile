@@ -26,6 +26,36 @@ check publish 0 publish STATE=absent TARBALL=./approved.tgz
 check publish 0 "" STATE=present TARBALL=./approved.tgz
 check publish 1 "" STATE= TARBALL=./approved.tgz
 
+# Publication can become visible before latest, the archive or its proof.
+probe=(PROBE=publication "META=${meta}")
+check bytes 0 "" "${probe[@]}"
+test ! -s lookups
+test "$(<published.tgz)" = abc
+test "$(<attestations.json)" = '{"attestations":[]}'
+for endpoint in version latest archive proof; do
+  check bytes 0 "" "${probe[@]}" "DELAY=${endpoint}"
+  test "$(<lookups)" = "${endpoint}"$'\nwait'
+done
+old="${meta/0.1.0/0.0.0}"
+check bytes 0 "" "${probe[@]}" DELAY=latest "STALE=${old}"
+test "$(<lookups)" = $'latest\nwait'
+check bytes 1 "" "${probe[@]}" DELAY=version "LATEST=${old}"
+test "$(grep -cx wait lookups)" = 24
+grep -Fq 'Still waiting for next-routes-lockfile/latest' log
+for pending in STATUS=404 "LATEST=${old}"; do
+  check bytes 1 "" "${probe[@]}" "${pending}"
+  test "$(grep -cx wait lookups)" = 24
+  grep -Fq 'Re-run failed jobs' log
+done
+for invalid in STATUS=403 STATUS=503 META= "META=${meta}${meta}" "META=${old}" \
+  "META=${meta/sha512-/sha256-}" "LATEST=${meta/0.1.0/0.2.0}" "LATEST=${meta/sha512-/sha256-}" \
+  "LATEST=${old/next-routes-lockfile/another}" "LATEST=${old/sha512-/sha256-}" BYTES=bad; do
+  check bytes 1 "" "${probe[@]}" "${invalid}"
+  test ! -s lookups
+done
+check bytes 28 "" "${probe[@]}" CURL_STATUS=28
+test ! -s lookups
+
 mkdir package source source/package
 echo '{"name":"next-routes-lockfile","version":"0.1.0"}' > source/package/package.json
 archive=package/next-routes-lockfile-0.1.0.tgz

@@ -4,8 +4,7 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "17 4 * * *"
+  schedule: [{ cron: "17 4 * * *" }]
   workflow_call:
 
 permissions: {}
@@ -27,17 +26,26 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'pr-ci' || 'ci-automatic' }}
+      name: &gate >-
+        ${{ (github.event_name != 'pull_request' || (
+        github.repository_id == '1487689413' && github.repository_owner_id == '33637531' &&
+        github.event.pull_request.head.repo.id == 1487689413 &&
+        github.event.pull_request.user.id == 33637531 && github.event.sender.id == 33637531 &&
+        github.actor_id == '33637531' && github.actor == 'Arv1nt3' && github.triggering_actor == 'Arv1nt3' &&
+        (github.event.action == 'opened' || (github.event.action == 'synchronize' &&
+        github.event.after && github.event.after == github.event.pull_request.head.sha))
+        )) && 'ci-automatic' || 'pr-ci' }}
       deployment: false
     steps:
       - name: Check the approval environment
         shell: bash
-        env: { REVIEW: "${{ vars.PR_CI_REVIEW }}" }
+        env: { GATE: *gate, REVIEW: "${{ vars.PR_CI_REVIEW }}" }
         # GitHub can recreate a deleted environment without its reviewers.
         run: |
-          case "$GITHUB_EVENT_NAME" in
-            push|schedule|workflow_dispatch|workflow_call) exit 0 ;;
-            pull_request) [[ "$REVIEW" == required ]] && exit 0 ;;
+          case "$GITHUB_EVENT_NAME:$GATE" in
+            push:ci-automatic|schedule:ci-automatic|workflow_dispatch:ci-automatic|workflow_call:ci-automatic) exit 0 ;;
+            pull_request:ci-automatic) exit 0 ;;
+            pull_request:pr-ci) [[ "$REVIEW" == required ]] && exit 0 ;;
           esac
           echo "::error::CI blocked. Check the trigger, pr-ci reviewers and environment variable PR_CI_REVIEW=required before retrying."
           exit 1
@@ -121,10 +129,8 @@ jobs:
     steps:
       - *checkout
       - *pinned-node
-      - &pin-npm
-        run: npm install --global "npm@${NPM_VERSION}"
-      - &install
-        run: npm ci
+      - &pin-npm { run: 'npm install --global "npm@${NPM_VERSION}"' }
+      - &install { run: npm ci }
       - run: npm run test:unit
       - run: npm run build
       - run: npm run test:integration
@@ -163,10 +169,7 @@ jobs:
     runs-on: *linux
     timeout-minutes: 30
     permissions: { contents: read }
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+    strategy: { fail-fast: false, matrix: { shard: [1, 2, 3, 4, 5, 6] } }
     steps:
       - *checkout
       - *pinned-node
@@ -181,6 +184,7 @@ jobs:
           files="$(bash .github/tests/mutation-files.sh)"
           IFS=, read -ra targets <<< "$files"
           log="${RUNNER_TEMP}/mutation-${SHARD}.log"
+          source .github/tests/mutation-summary.sh
           npm run test:mutation -- --mutate "$files" 2>&1 | tee "$log"
           # A pattern Stryker did not match would otherwise only produce a warning.
           grep -Fq " Instrumented ${#targets[@]} source file(s) with " "$log" || {
@@ -236,8 +240,7 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      matrix:
-        next: ${{ fromJSON(needs.versions.outputs.next) }}
+      matrix: { next: "${{ fromJSON(needs.versions.outputs.next) }}" }
     steps:
       - *checkout
       - *pinned-node
@@ -247,8 +250,7 @@ jobs:
       - name: Build the fixtures with each version of Next.js of this job
         shell: bash
         # Report all failed versions after running the whole batch.
-        env:
-          NEXT_VERSIONS: ${{ matrix.next }}
+        env: { NEXT_VERSIONS: "${{ matrix.next }}" }
         run: |
           read -ra versions <<< "${NEXT_VERSIONS}"
           failed=()
@@ -295,5 +297,4 @@ jobs:
         run: |
           echo "Results of the jobs above: ${RESULTS}"
           test "${RESULTS}" = "success success success success success success success success success"
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+        env: { RESULTS: "${{ join(needs.*.result, ' ') }}" }
