@@ -14,6 +14,7 @@ If you see a difference only in CI, compare the Next.js version, bundler, workin
 
 ## Get help
 
+- [Read the demo without animation or report an accessibility barrier](docs/ACCESSIBILITY.md).
 - [Report a bug](https://github.com/Arv1nt3/next-routes-lockfile/issues/new?template=bug_report.yml) with the CLI and Next.js versions, the Action ref if applicable, and a minimal example showing the expected and actual results.
 - [Request a feature](https://github.com/Arv1nt3/next-routes-lockfile/issues/new?template=feature_request.yml) and describe the route or workflow you need to check.
 - [Report a vulnerability privately](SECURITY.md#reporting-a-vulnerability). For personal data questions, see [Privacy](PRIVACY.md#storage-deletion-and-contact).

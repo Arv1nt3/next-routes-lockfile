@@ -8,6 +8,8 @@ Catch changes in how Next.js renders your routes. Commit `next-routes.lock` and 
 
 In the App Router without Cache Components, reading a currency cookie can make a static `/pricing` page render on every request. `next build` still succeeds, but `check` flags the change. Reading the cookie in a shared layout can affect several routes at once.
 
+[Read the demo without animation](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/docs/ACCESSIBILITY.md#read-the-demo-without-animation)
+
 ![After a successful Next.js build, next-routes-lockfile reports that /pricing changed from static to dynamic.](docs/next-routes-lockfile.gif)
 
 ## Quick start
