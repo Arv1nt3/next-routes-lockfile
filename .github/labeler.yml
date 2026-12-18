@@ -1,0 +1,34 @@
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["*.md", "docs/**"]
+
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "action.yml"
+          - ".github/workflows/**"
+          - ".github/ci-scope.sh"
+          - ".github/labeler.yml"
+          - ".github/tests/**"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/tests/**"
+          - "fixtures/**"
+          - "integration/**"
+          - "scripts/**/*.test.ts"
+          - "scripts/**/*.fixtures.ts"
+          - "src/**/*.test.ts"
+          - "src/**/*.fixtures.ts"
+          - "stryker.config.mjs"
+          - "vitest*.config.ts"
+
+cli:
+  - changed-files:
+      - any-glob-to-any-file: ["src/bin.*", "src/cli/**", "src/report/**"]
+
+adapter:
+  - changed-files:
+      - any-glob-to-any-file:
+          ["src/adapter*.ts", "src/adapter/**", "src/build/**"]

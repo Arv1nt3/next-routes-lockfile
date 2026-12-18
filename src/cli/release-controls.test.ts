@@ -9,7 +9,7 @@ import {
 vi.setConfig({ testTimeout: 5000 });
 
 const RELEASE = ".github/workflows/release.yml";
-const CI = ".github/workflows/ci.yml";
+const CI = ".github/workflows/full.yml";
 const ORDER = ["guard", "ci", "pack", "publish", "verify", "release"];
 
 describe("release completion", () => {
