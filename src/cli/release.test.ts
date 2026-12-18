@@ -12,6 +12,7 @@ vi.setConfig({ testTimeout: 5000 });
 const RELEASE = ".github/workflows/release.yml";
 const CI = ".github/workflows/ci.yml";
 const FULL = ".github/workflows/full.yml";
+const LABELER = ".github/workflows/labeler.yml";
 const TITLE = ".github/workflows/title.yml";
 const PACK = ".github/workflows/pack.yml";
 const VERIFY = ".github/workflows/verify.yml";
@@ -163,7 +164,7 @@ describe("the publication archive", () => {
 });
 
 describe("the public checks", () => {
-  it.each([CI, FULL, TITLE, RELEASE, PACK, VERIFY, ACTION])(
+  it.each([CI, FULL, LABELER, TITLE, RELEASE, PACK, VERIFY, ACTION])(
     "pins every external action in %s",
     async (file) => {
       expect.hasAssertions();

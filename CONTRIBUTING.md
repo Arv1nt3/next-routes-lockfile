@@ -18,7 +18,9 @@ npm run check
 
 **CI** cancels superseded runs on each push. To avoid a separate approval for the owner's own work, CI starts automatically when `Arv1nt3` opens or pushes to their own pull request from a branch in this repository. The owner should review any existing commits before opening the pull request.
 
-All other pull requests and updates wait for a maintainer to review the commit and workflow changes, then approve `pr-ci` in GitHub Actions. This includes forks, Dependabot, reopened pull requests and someone else's push to the owner's branch. GitHub may also require approval before any workflow runs on a fork contribution. CodeQL follows its own scanning policy.
+All other pull requests and updates wait for a maintainer to review the commit and workflow changes, then approve `pr-ci` in GitHub Actions. This includes forks, Dependabot, reopened pull requests and someone else's push to the owner's branch. GitHub may also require approval before CI runs on a fork contribution. CodeQL follows its own scanning policy.
+
+The separate **Pull request labels** workflow adds `documentation`, `github_actions`, `tests`, `cli` and `adapter` as applicable when a pull request to `main` opens, reopens or receives a push. It reads the [rules](.github/labeler.yml) from `main` and the changed paths from GitHub without checking out the proposed code. Labels can overlap and stay until removed manually. They have no effect on approvals or test selection.
 
 After authorization, CI compares the proposed merge with the target branch or a push to `main` with its previous commit. A shorter check covers additions and edits to `README.md`, `CODE_OF_CONDUCT.md`, `PRIVACY.md`, `SECURITY.md`, `SUPPORT.md` and Markdown or GIF files directly under `docs/`. It checks formatting, suppressions, README headings linked by the CLI, version references and the README animation. Any other change, deletion or uncertain comparison runs full CI. The same **Required checks** job enforces both paths.
 

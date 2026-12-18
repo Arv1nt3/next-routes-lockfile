@@ -11,6 +11,7 @@ for tool in bash cat grep gzip jq node tar tee openssl base64; do
 done
 bash --noprofile --norc -eo pipefail .github/tests/scope.sh
 bash --noprofile --norc -eo pipefail .github/tests/routing.sh
+bash --noprofile --norc -eo pipefail .github/tests/labeler.sh
 cp .github/tests/stubs.sh "${sandbox}/stubs.sh"
 
 SANDBOX="${sandbox}" node --input-type=module <<'NODE'
