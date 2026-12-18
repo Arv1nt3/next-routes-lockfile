@@ -35,11 +35,18 @@ assert.equal(ci.on.pull_request, null);
 assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}");
 assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 const { authorize } = files.ci;
-assert.ok(authorize, "CI needs a maintainer approval before running PR code");
-assert.deepEqual(authorize.environment, {
-  name: "${{ github.event_name == 'pull_request' && 'pr-ci' || 'ci-automatic' }}",
-  deployment: false,
-});
+assert.ok(authorize, "CI must authorize the revision before running PR code");
+const gate = [
+  "${{ (github.event_name != 'pull_request' || (",
+  "github.repository_id == '1487689413' && github.repository_owner_id == '33637531' &&",
+  "github.event.pull_request.head.repo.id == 1487689413 &&",
+  "github.event.pull_request.user.id == 33637531 && github.event.sender.id == 33637531 &&",
+  "github.actor_id == '33637531' && github.actor == 'Arv1nt3' && github.triggering_actor == 'Arv1nt3' &&",
+  "(github.event.action == 'opened' || (github.event.action == 'synchronize' &&",
+  "github.event.after && github.event.after == github.event.pull_request.head.sha))",
+  ")) && 'ci-automatic' || 'pr-ci' }}",
+].join(" ");
+assert.deepEqual(authorize.environment, { name: gate, deployment: false });
 assert.deepEqual(workflows.title.on, {
   pull_request: { types: ["opened", "edited", "reopened", "synchronize"] },
 });
@@ -62,7 +69,7 @@ for (const job of [authorize, title]) {
   assert.equal(job.steps.some(step => step.uses), false);
 }
 assert.equal(authorize.steps.length, 1);
-assert.deepEqual(authorize.steps[0].env, { REVIEW: "${{ vars.PR_CI_REVIEW }}" });
+assert.deepEqual(authorize.steps[0].env, { GATE: gate, REVIEW: "${{ vars.PR_CI_REVIEW }}" });
 assert.equal(title.steps.length, 1);
 const [validateTitle] = title.steps;
 assert.equal(validateTitle.shell, "bash");
@@ -262,21 +269,10 @@ for stage in ci complete; do
   check "${stage}" 1 "" RESULTS=
   check "${stage}" 1 "" RESULTS=success
 done
-check authorize 0 "" GITHUB_EVENT_NAME=pull_request REVIEW=required
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request REVIEW=other
-for event in push schedule workflow_dispatch workflow_call; do
-  check authorize 0 "" "GITHUB_EVENT_NAME=${event}"
-done
-check authorize 1 "" GITHUB_EVENT_NAME=pull_request_target
+source "${repo}/.github/tests/approval.sh"
 check oldest 0 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0
 check oldest 1 "" OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.1
 check oldest 17 integration OLDEST_NODE=22.12.0 NODE_RUNTIME=v22.12.0 INTEGRATION_STATUS=17
-check owner 0 ""
-for value in GITHUB_ACTOR GITHUB_ACTOR_ID GITHUB_TRIGGERING_ACTOR GITHUB_WORKFLOW_SHA \
-  GITHUB_REPOSITORY_ID GITHUB_REPOSITORY_OWNER_ID GITHUB_WORKFLOW_REF GITHUB_REF COMMIT APPROVED; do
-  check owner 1 "" "${value}=other"
-done
 for subject in $'\u2800' $'\u200b' $'\u00a0'; do
   check title 1 "" "TITLE=fix: ${subject}"
   check title 1 "" "TITLE=Revert \"${subject}\""

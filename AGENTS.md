@@ -9,7 +9,7 @@ This CLI compares how Next.js routes render with the rows in `next-routes.lock`.
 - Run a whole test file with `npx vitest run src/core/lockfile.test.ts`. Name filters (`-t`) leave skipped tests. Each test must assert something and pass without retries.
 - Use `npm run test:unit` for coverage, `npm run test:mutation` for mutations and `npm run build && npm run test:integration` for real Next.js builds. Format with `npm run format`.
 - Run the full local gate, `npm run check`, before each commit. Require exit 0 from audit, formatting, types, lint, knip, suppressions, unit tests, mutations, build, publint, attw and integration.
-- For workflow changes, also run `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux with jq. Keep PR jobs on hosted runners. Require fresh maintainer approval through `pr-ci` for full CI on every revision, including Dependabot. Keep the title check automatic, with no checkout or token permissions.
+- For workflow changes, also run `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux with jq. Keep PR jobs on hosted runners. Run full CI automatically only when the owner opens or pushes to their own PR from this repository. Require fresh `pr-ci` approval otherwise, including for Dependabot and reopened PRs. Keep the title check automatic, with no checkout or token permissions.
 - Fix failing code or tests. Preserve 100% coverage and mutation score, test selection and timeouts. Never add suppressions, `any`, exclusions or skipped, focused or unfinished tests.
 - If a rule conflicts with another rule or Prettier, or cannot apply to the project, open an issue first. Only a maintainer-approved configuration change with a documented reason can grant an exception.
 

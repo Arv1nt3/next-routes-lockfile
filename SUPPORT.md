@@ -2,11 +2,13 @@
 
 Start with the [quick start](README.md#quick-start) or the [GitHub Action example](README.md#github-action). The exit code tells you what to check next.
 
-| Exit code | What to do                                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`       | The command succeeded.                                                                                                                                                          |
-| `1`       | Review the [route changes](docs/lockfile.md#diagnosing-a-change) or create a missing lockfile with `npx next-routes-lockfile update`. Commit only a baseline you have reviewed. |
-| `2`       | Read the first error in the step log. Check your [build command and app directory](docs/builds.md) and the [Action inputs](docs/reports.md#github-action-inputs).               |
+| Exit code | What to do                                                                                                                                                                               |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | The command succeeded.                                                                                                                                                                   |
+| `1`       | For a missing lockfile or intended [route changes](docs/lockfile.md#diagnosing-a-change), run the `update` command printed by your local `check`. Review the lockfile before committing. |
+| `2`       | Read the first error in the step log. Check your [build command and app directory](docs/builds.md) and the [Action inputs](docs/reports.md#github-action-inputs).                        |
+
+Run `update` from the same directory as `check`. The local command preserves `--dir` and any custom build command. Shared reports may hide those details.
 
 If you see a difference only in CI, compare the Next.js version, bundler, working directory and build inputs with the local run. A [known build failure](docs/builds.md#known-build-failures) can also prevent the check from completing.
 
