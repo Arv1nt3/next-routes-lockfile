@@ -9,6 +9,8 @@ mkdir "${sandbox}/bin" "${sandbox}/test"
 for tool in bash cat grep gzip jq node tar tee openssl base64; do
   ln -s "$(command -v "${tool}")" "${sandbox}/bin/${tool}"
 done
+bash --noprofile --norc -eo pipefail .github/tests/scope.sh
+bash --noprofile --norc -eo pipefail .github/tests/routing.sh
 cp .github/tests/stubs.sh "${sandbox}/stubs.sh"
 
 SANDBOX="${sandbox}" node --input-type=module <<'NODE'
@@ -17,18 +19,18 @@ import { parse } from "yaml";
 import assert from "node:assert/strict";
 const workflows = {};
 const files = {};
-for (const name of ["ci", "release", "title", "pack", "verify", "action"]) {
+for (const name of ["ci", "full", "release", "title", "pack", "verify", "action"]) {
   workflows[name] = parse(await readFile(".github/workflows/" + name + ".yml", "utf8"));
   files[name] = workflows[name].jobs;
 }
 const { guard, publish, release, complete } = files.release;
 const { verify } = files.verify;
-const { versions, next, required } = files.ci;
+const { versions, next, required } = files.full;
 const guide = await readFile("CONTRIBUTING.md", "utf8");
 const command = guide.match(/```bash\n(set -eo pipefail\ngh api [\s\S]*?)\n```/u);
 assert.ok(command, "Missing owner release listing");
 // Compare the CI steps to the local gate, including every mutation shard.
-const { check, mutations } = files.ci;
+const { check, mutations } = files.full;
 const { ci } = workflows;
 assert.deepEqual(Object.keys(ci.on).sort(), ["pull_request", "push", "schedule", "workflow_call", "workflow_dispatch"]);
 assert.equal(ci.on.pull_request, null);
@@ -75,17 +77,17 @@ const [validateTitle] = title.steps;
 assert.equal(validateTitle.shell, "bash");
 assert.deepEqual(validateTitle.env, { TITLE: "${{ github.event.pull_request.title }}" });
 assert.ok(!validateTitle.run.includes("${{"), "Pass title text as data outside the script");
-for (const [id, job] of Object.entries(files.ci)) {
-  if (id === "authorize" || id === "required") continue;
-  assert.equal(job.needs, id === "next" ? "versions" : "authorize", id);
+for (const [id, job] of Object.entries(files.full)) {
+  if (id === "required") continue;
+  assert.equal(job.needs, id === "next" ? "versions" : undefined, id);
   assert.equal(job.if, undefined, id);
 }
 const hosted = "${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}";
-for (const job of [check, files.ci["oldest-node"], mutations, next, files.action.action]) {
+for (const job of [check, files.full["oldest-node"], mutations, next, files.action.action]) {
   assert.equal(job["runs-on"], hosted);
 }
-assert.equal(files.ci.windows["runs-on"], "windows-latest");
-assert.equal(files.ci.macos["runs-on"], "macos-latest");
+assert.equal(files.full.windows["runs-on"], "windows-latest");
+assert.equal(files.full.macos["runs-on"], "macos-latest");
 assert.equal(versions["runs-on"], "ubuntu-latest");
 const { updates } = parse(await readFile(".github/dependabot.yml", "utf8"));
 assert.deepEqual(updates.map(item => item["package-ecosystem"]), ["npm", "github-actions"]);
@@ -95,7 +97,7 @@ for (const item of updates) {
   assert.deepEqual(Object.values(item.groups), [{ "applies-to": "version-updates", patterns: ["*"] }]);
 }
 assert.ok(mutations, "Missing parallel mutation jobs");
-assert.deepEqual(required.needs, Object.keys(files.ci).filter(name => name !== "required"));
+assert.deepEqual(required.needs, Object.keys(files.full).filter(name => name !== "required"));
 assert.deepEqual(mutations.strategy, {
   "fail-fast": false,
   matrix: { shard: [1, 2, 3, 4, 5, 6] },
@@ -123,7 +125,7 @@ const scripts = {
   draft: {run: command[1]},
   authorize: authorize.steps[0],
   title: validateTitle,
-  oldest: files.ci["oldest-node"].steps.at(-1),
+  oldest: files.full["oldest-node"].steps.at(-1),
   ci: required.steps.at(-1),
   complete: complete.steps.at(-1),
   registry: guard.steps.find(step => step.id === "registry"),
@@ -254,7 +256,7 @@ check() {
 }
 
 for stage in ci complete; do
-  size=9
+  size=8
   if [[ "${stage}" = complete ]]; then size=6; fi
   states=()
   for ((index=0; index<size; index++)); do states+=(success); done

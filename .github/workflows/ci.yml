@@ -50,251 +50,69 @@ jobs:
           echo "::error::CI blocked. Check the trigger, pr-ci reviewers and environment variable PR_CI_REVIEW=required before retrying."
           exit 1
 
-  check:
+  scope:
+    name: Select checks and verify documentation
     needs: authorize
-    name: Check (${{ matrix.name }})
-    runs-on: &linux ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: { contents: read }
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Node.js from .node-version, node: "" }
-          - { name: Node.js 24, node: "24" }
-          - { name: Node.js 22, node: "22" }
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      documentation: ${{ steps.docs.outcome }}
     steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: |
+          mode="$(bash --noprofile --norc -eo pipefail .github/ci-scope.sh)"
+          echo "Selected checks: $mode"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          check-latest: ${{ matrix.node != '' }}
-          node-version: ${{ matrix.node }}
-          node-version-file: ${{ matrix.node == '' && '.node-version' || '' }}
-          package-manager-cache: false
-      - run: node --version
-      - run: npm install --global "npm@${NPM_VERSION}"
-      - run: npm ci
-      - name: Exercise CI and release controls offline
-        if: matrix.node == ''
-        run: bash --noprofile --norc -eo pipefail .github/tests/workflows.sh
-      # Offline controls check the local gate against this list and the shards.
-      - name: Check the source and package
-        if: matrix.node == ''
-        run: |
-          npm run audit
-          npm run format:check
-          npm run typecheck
-          npm run lint
-          npm run knip
-          npm run suppressions
-          npm run test:unit
-          npm run build
-          npm run package:check
-          npm run test:integration
-      - name: Run the tests on this Node.js
-        if: matrix.node != ''
-        run: |
-          npm run test:unit
-          npm run build
-          npm run test:integration
-
-  windows:
-    needs: authorize
-    name: Windows
-    runs-on: windows-latest
-    timeout-minutes: 40
-    permissions: { contents: read }
-    steps:
-      - *checkout
-      - &pinned-node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.scope.outputs.mode == 'docs'
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: npm install --global "npm@$env:NPM_VERSION"
-      - run: npm ci
-      - run: npm run test:unit
-      - run: npm run build
-      - run: npm run test:integration
-
-  macos:
-    needs: authorize
-    # Exercise case-insensitive paths and a temporary directory behind a link.
-    name: macOS
-    runs-on: macos-latest
-    timeout-minutes: 40
-    permissions: { contents: read }
-    steps:
-      - *checkout
-      - *pinned-node
-      - &pin-npm { run: 'npm install --global "npm@${NPM_VERSION}"' }
-      - &install { run: npm ci }
-      - run: npm run test:unit
-      - run: npm run build
-      - run: npm run test:integration
-
-  oldest-node:
-    needs: authorize
-    # Build with the pinned tools, then test on the minimum runtime.
-    name: Node.js 22.12.0
-    runs-on: *linux
-    timeout-minutes: 30
-    permissions: { contents: read }
-    env: { OLDEST_NODE: 22.12.0 }
-    steps:
-      - *checkout
-      - *pinned-node
-      - *pin-npm
-      - *install
-      - run: npm run build
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.OLDEST_NODE }}
-          package-manager-cache: false
-      # Invoke Vitest directly because npm needs a newer runtime.
-      - name: Run the integration tests on the oldest Node.js
-        run: |
-          running="$(node --version)"
-          if [ "${running}" != "v${OLDEST_NODE}" ]; then
-            echo "::error::The integration tests would run on Node.js ${running}, not on ${OLDEST_NODE}, the oldest release that package.json allows. Read the step that sets up Node.js ${OLDEST_NODE} above."
-            exit 1
-          fi
-          node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts
-
-  mutations:
-    needs: authorize
-    name: Mutation tests (${{ matrix.shard }})
-    runs-on: *linux
-    timeout-minutes: 30
-    permissions: { contents: read }
-    strategy: { fail-fast: false, matrix: { shard: [1, 2, 3, 4, 5, 6] } }
-    steps:
-      - *checkout
-      - *pinned-node
-      - *pin-npm
-      - *install
-      - name: Test every mutant in this shard
+      - id: docs
+        name: Check documentation and the README demo
+        if: steps.scope.outputs.mode == 'docs'
         shell: bash
-        env:
-          SHARD: ${{ matrix.shard }}
-          TOTAL: ${{ strategy.job-total }}
         run: |
-          files="$(bash .github/tests/mutation-files.sh)"
-          IFS=, read -ra targets <<< "$files"
-          log="${RUNNER_TEMP}/mutation-${SHARD}.log"
-          source .github/tests/mutation-summary.sh
-          npm run test:mutation -- --mutate "$files" 2>&1 | tee "$log"
-          # A pattern Stryker did not match would otherwise only produce a warning.
-          grep -Fq " Instrumented ${#targets[@]} source file(s) with " "$log" || {
-            echo "::error::Could not confirm all ${#targets[@]} files in mutation shard ${SHARD}. Compare the Instrumented count above with ${files} and run npm run test:mutation locally."
-            exit 1
-          }
+          npm install --global "npm@${NPM_VERSION}"
+          npm ci
+          npm run format:check
+          npm run suppressions
+          npx vitest run src/shared/links.test.ts src/cli/version.test.ts
+          bash --noprofile --norc -eo pipefail .github/tests/readme.sh
 
-  action:
-    needs: authorize
+  full:
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
     permissions: { contents: read }
-    uses: ./.github/workflows/action.yml
-
-  versions:
-    needs: authorize
-    # Batch stable versions when the matrix would exceed 256 jobs.
-    name: Versions of Next.js
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: { contents: read }
-    outputs: { next: "${{ steps.pick.outputs.next }}" }
-    steps:
-      - *checkout
-      - *pinned-node
-      - name: List the versions on npm
-        shell: bash
-        # Use the bundled npm outside the checkout with its strict npm pin.
-        working-directory: ${{ runner.temp }}
-        run: |
-          npm view next versions --json > next-versions.json
-          pinned="$(node --print "require(process.env.GITHUB_WORKSPACE + '/package.json').devDependencies.next")"
-          jq -ers --arg pinned "${pinned}" '
-            if length == 1 and (.[0] | type == "array" and index($pinned) != null and
-              all(.[]; type == "string" and (test("[[:space:][:cntrl:]]") | not)))
-            then .[0][] else error("Expected a complete registry list including pinned Next.js " + $pinned) end
-          ' next-versions.json > next-versions.txt
-      - name: Pick the versions to build
-        id: pick
-        env:
-          MODE: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'some' || 'all' }}
-        run: |
-          mapfile -t published < "${RUNNER_TEMP}/next-versions.txt"
-          next="$(node scripts/next-matrix.ts "${MODE}" "${published[@]}")"
-          echo "Versions of Next.js to build: ${next}"
-          echo "next=${next}" >> "${GITHUB_OUTPUT}"
-
-  next:
-    name: Next.js ${{ matrix.next }}
-    needs: versions
-    runs-on: *linux
-    timeout-minutes: 30
-    # A canary failure alerts the nightly run and is advisory elsewhere.
-    continue-on-error: ${{ matrix.next == 'canary' && github.event_name != 'schedule' }}
-    permissions: { contents: read }
-    strategy:
-      fail-fast: false
-      matrix: { next: "${{ fromJSON(needs.versions.outputs.next) }}" }
-    steps:
-      - *checkout
-      - *pinned-node
-      - *pin-npm
-      - *install
-      - run: npm run build
-      - name: Build the fixtures with each version of Next.js of this job
-        shell: bash
-        # Report all failed versions after running the whole batch.
-        env: { NEXT_VERSIONS: "${{ matrix.next }}" }
-        run: |
-          read -ra versions <<< "${NEXT_VERSIONS}"
-          failed=()
-          for version in "${versions[@]}"; do
-            if [[ "${version}" == canary ]]; then
-              version="$(npm view next dist-tags.canary)"
-              [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-canary\.[0-9]+$ ]]
-              echo "Resolved Next.js canary to ${version}"
-            fi
-            echo "::group::Next.js ${version}"
-            if ! { npm install --no-save "next@${version}" &&
-              installed="$(node --print "require('next/package.json').version")" &&
-              echo "Installed Next.js ${installed}, expected ${version}" &&
-              test "${installed}" = "${version}" && npm run test:integration; }; then
-              failed+=("${version}")
-            fi
-            echo "::endgroup::"
-          done
-          if (( ${#failed[@]} > 0 )); then
-            echo "::error::The fixtures failed with Next.js ${failed[*]}."
-            exit 1
-          fi
+    uses: ./.github/workflows/full.yml
 
   required:
     name: Required checks
-    needs:
-      - authorize
-      - check
-      - windows
-      - macos
-      - oldest-node
-      - mutations
-      - action
-      - versions
-      - next
-    # Also when a job above failed: a skipped check would count as passed.
+    needs: [authorize, scope, full]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Fail unless every job above passed
+      - name: Require the selected checks to pass
         shell: bash
+        env:
+          AUTHORIZED: ${{ needs.authorize.result }}
+          SCOPE: ${{ needs.scope.result }}
+          MODE: ${{ needs.scope.outputs.mode }}
+          DOCS: ${{ needs.scope.outputs.documentation }}
+          FULL: ${{ needs.full.result }}
         run: |
-          echo "Results of the jobs above: ${RESULTS}"
-          test "${RESULTS}" = "success success success success success success success success success"
-        env: { RESULTS: "${{ join(needs.*.result, ' ') }}" }
+          case "$AUTHORIZED:$SCOPE:$MODE:$DOCS:$FULL" in
+            success:success:docs:success:skipped|success:success:full:skipped:success) exit 0 ;;
+          esac
+          echo "::error::Check the authorization, the selected CI mode and its job results before merging."
+          exit 1

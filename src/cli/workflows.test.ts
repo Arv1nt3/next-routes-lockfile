@@ -14,11 +14,12 @@ import { parse } from "yaml";
 vi.setConfig({ testTimeout: 5000 });
 
 const CI = ".github/workflows/ci.yml";
+const FULL = ".github/workflows/full.yml";
 const RELEASE = ".github/workflows/release.yml";
 const PACK = ".github/workflows/pack.yml";
 const VERIFY = ".github/workflows/verify.yml";
 const ACTION = ".github/workflows/action.yml";
-const NODE_JOBS = [CI, RELEASE, PACK, VERIFY, ACTION];
+const NODE_JOBS = [CI, FULL, RELEASE, PACK, VERIFY, ACTION];
 const SETUP_NODE = "actions/setup-node";
 
 const usesAction = (step: Mapping, action: string): boolean => {

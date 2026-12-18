@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 
 vi.setConfig({ testTimeout: 5000 });
 
-const CI = ".github/workflows/ci.yml";
+const CI = ".github/workflows/full.yml";
 const JOB = "oldest-node";
 // The last item of a list, for `at`.
 const LAST = -1;

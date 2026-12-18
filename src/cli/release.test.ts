@@ -11,6 +11,7 @@ vi.setConfig({ testTimeout: 5000 });
 
 const RELEASE = ".github/workflows/release.yml";
 const CI = ".github/workflows/ci.yml";
+const FULL = ".github/workflows/full.yml";
 const TITLE = ".github/workflows/title.yml";
 const PACK = ".github/workflows/pack.yml";
 const VERIFY = ".github/workflows/verify.yml";
@@ -162,7 +163,7 @@ describe("the publication archive", () => {
 });
 
 describe("the public checks", () => {
-  it.each([CI, TITLE, RELEASE, PACK, VERIFY, ACTION])(
+  it.each([CI, FULL, TITLE, RELEASE, PACK, VERIFY, ACTION])(
     "pins every external action in %s",
     async (file) => {
       expect.hasAssertions();
@@ -190,14 +191,14 @@ describe("the public checks", () => {
   it("requires every upstream job, including skipped and cancelled results", async () => {
     expect.hasAssertions();
 
-    const workflow = await readYamlFile(CI);
+    const workflow = await readYamlFile(FULL);
     const jobs = jobsOf(workflow);
     const names = Object.keys(jobs).filter((name) => name !== "required");
     const [check] = stepsIn(workflow, "required");
 
     expect(jobs["required"]).toMatchObject({
       if: "always()",
-      name: "Required checks",
+      name: "Full CI result",
       needs: names,
     });
     expect(check?.["run"]).toContain(
