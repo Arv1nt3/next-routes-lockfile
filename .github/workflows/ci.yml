@@ -1,14 +1,11 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  push: { branches: [main] }
   pull_request:
   workflow_dispatch:
   schedule:
-    # Detect new Next.js failures between releases.
     - cron: "17 4 * * *"
-  # The release runs these same jobs before it publishes.
   workflow_call:
 
 permissions: {}
@@ -22,33 +19,47 @@ env:
   NPM_VERSION: 12.2.3
   NEXT_TELEMETRY_DISABLED: "1"
 
-# Fork PRs stay on hosted runners even with a repository RUNS_ON override.
-# Disable caching throughout so setup-node does not invoke an unpinned npm
-# inside the checkout before the required package manager is installed.
+# Keep PRs on hosted runners. Caching would invoke unpinned npm at setup.
 jobs:
+  authorize:
+    name: Authorize CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'pr-ci' || 'ci-automatic' }}
+      deployment: false
+    steps:
+      - name: Check the approval environment
+        shell: bash
+        env: { REVIEW: "${{ vars.PR_CI_REVIEW }}" }
+        # GitHub can recreate a deleted environment without its reviewers.
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push|schedule|workflow_dispatch|workflow_call) exit 0 ;;
+            pull_request) [[ "$REVIEW" == required ]] && exit 0 ;;
+          esac
+          echo "::error::CI blocked. Check the trigger, pr-ci reviewers and environment variable PR_CI_REVIEW=required before retrying."
+          exit 1
+
   check:
+    needs: authorize
     name: Check (${{ matrix.name }})
-    runs-on: &linux ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: &linux ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 30
-    permissions:
-      contents: read
+    permissions: { contents: read }
     strategy:
       fail-fast: false
       matrix:
         include:
-          # An empty version means the one in .node-version.
-          - name: Node.js from .node-version
-            node: ""
-          - name: Node.js 24
-            node: "24"
-          - name: Node.js 22
-            node: "22"
+          - { name: Node.js from .node-version, node: "" }
+          - { name: Node.js 24, node: "24" }
+          - { name: Node.js 22, node: "22" }
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           check-latest: ${{ matrix.node != '' }}
           node-version: ${{ matrix.node }}
@@ -60,8 +71,7 @@ jobs:
       - name: Exercise CI and release controls offline
         if: matrix.node == ''
         run: bash --noprofile --norc -eo pipefail .github/tests/workflows.sh
-      # Mutations run in parallel. The offline controls check that together
-      # the jobs execute every command of the local gate.
+      # Offline controls check the local gate against this list and the shards.
       - name: Check the source and package
         if: matrix.node == ''
         run: |
@@ -83,16 +93,15 @@ jobs:
           npm run test:integration
 
   windows:
-    # Windows has different path and process behavior.
+    needs: authorize
     name: Windows
     runs-on: windows-latest
     timeout-minutes: 40
-    permissions:
-      contents: read
+    permissions: { contents: read }
     steps:
       - *checkout
       - &pinned-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -103,12 +112,12 @@ jobs:
       - run: npm run test:integration
 
   macos:
+    needs: authorize
     # Exercise case-insensitive paths and a temporary directory behind a link.
     name: macOS
     runs-on: macos-latest
     timeout-minutes: 40
-    permissions:
-      contents: read
+    permissions: { contents: read }
     steps:
       - *checkout
       - *pinned-node
@@ -121,21 +130,20 @@ jobs:
       - run: npm run test:integration
 
   oldest-node:
+    needs: authorize
     # Build with the pinned tools, then test on the minimum runtime.
     name: Node.js 22.12.0
     runs-on: *linux
     timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      OLDEST_NODE: 22.12.0
+    permissions: { contents: read }
+    env: { OLDEST_NODE: 22.12.0 }
     steps:
       - *checkout
       - *pinned-node
       - *pin-npm
       - *install
       - run: npm run build
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.OLDEST_NODE }}
           package-manager-cache: false
@@ -150,11 +158,11 @@ jobs:
           node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts
 
   mutations:
+    needs: authorize
     name: Mutation tests (${{ matrix.shard }})
     runs-on: *linux
     timeout-minutes: 30
-    permissions:
-      contents: read
+    permissions: { contents: read }
     strategy:
       fail-fast: false
       matrix:
@@ -181,28 +189,24 @@ jobs:
           }
 
   action:
+    needs: authorize
     permissions: { contents: read }
     uses: ./.github/workflows/action.yml
 
   versions:
-    # PRs and pushes test the floor and newest patch of each minor. Scheduled
-    # runs test the default branch tip, and like manual runs and releases
-    # request all stable versions. Batch these when a matrix would exceed 256.
+    needs: authorize
+    # Batch stable versions when the matrix would exceed 256 jobs.
     name: Versions of Next.js
-    # On a hosted runner, which has jq.
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      next: ${{ steps.pick.outputs.next }}
+    permissions: { contents: read }
+    outputs: { next: "${{ steps.pick.outputs.next }}" }
     steps:
       - *checkout
       - *pinned-node
       - name: List the versions on npm
         shell: bash
-        # Outside the checkout: there, package.json lets only its own npm
-        # version run, and this job uses the npm that comes with Node.js.
+        # Use the bundled npm outside the checkout with its strict npm pin.
         working-directory: ${{ runner.temp }}
         run: |
           npm view next versions --json > next-versions.json
@@ -229,8 +233,7 @@ jobs:
     timeout-minutes: 30
     # A canary failure alerts the nightly run and is advisory elsewhere.
     continue-on-error: ${{ matrix.next == 'canary' && github.event_name != 'schedule' }}
-    permissions:
-      contents: read
+    permissions: { contents: read }
     strategy:
       fail-fast: false
       matrix:
@@ -243,8 +246,7 @@ jobs:
       - run: npm run build
       - name: Build the fixtures with each version of Next.js of this job
         shell: bash
-        # Every version is built, also after one fails, and the step fails at
-        # the end if any did.
+        # Report all failed versions after running the whole batch.
         env:
           NEXT_VERSIONS: ${{ matrix.next }}
         run: |
@@ -271,10 +273,17 @@ jobs:
           fi
 
   required:
-    # Keep the dependency list and expected success count in sync.
     name: Required checks
     needs:
-      [check, windows, macos, oldest-node, mutations, action, versions, next]
+      - authorize
+      - check
+      - windows
+      - macos
+      - oldest-node
+      - mutations
+      - action
+      - versions
+      - next
     # Also when a job above failed: a skipped check would count as passed.
     if: always()
     runs-on: ubuntu-latest
@@ -285,6 +294,6 @@ jobs:
         shell: bash
         run: |
           echo "Results of the jobs above: ${RESULTS}"
-          test "${RESULTS}" = "success success success success success success success success"
+          test "${RESULTS}" = "success success success success success success success success success"
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

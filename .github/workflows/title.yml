@@ -19,7 +19,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
+    environment:
+      name: pr-ci
+      deployment: false
     steps:
+      - name: Check the approval environment
+        shell: bash
+        env: { REVIEW: "${{ vars.PR_CI_REVIEW }}" }
+        # GitHub can recreate a deleted environment without its reviewers.
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push|schedule|workflow_dispatch|workflow_call) exit 0 ;;
+            pull_request) [[ "$REVIEW" == required ]] && exit 0 ;;
+          esac
+          echo "::error::CI blocked. Check the trigger, pr-ci reviewers and environment variable PR_CI_REVIEW=required before retrying."
+          exit 1
       - name: Require a Conventional Commit
         shell: bash
         env:

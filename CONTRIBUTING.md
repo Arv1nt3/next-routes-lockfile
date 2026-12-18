@@ -14,9 +14,11 @@ npm ci
 npm run check
 ```
 
+Opening, reopening or pushing to a pull request requests approval for **CI** and **Pull request title**, including Dependabot changes. A maintainer reviews the commit and workflow changes, then approves the `pr-ci` environment in each run on GitHub Actions. A new push cancels superseded runs and requires fresh approval. Editing the title or description requests another title check without rerunning CI. Forks may also need GitHub’s approval for outside contributors. CodeQL runs under GitHub’s separate scanning policy.
+
 CI runs the commands from `npm run check` across several jobs with the Node.js version in `.node-version`. It also runs unit and integration tests on Windows and macOS. The Linux jobs request the newest patches of Node.js 24 and 22 and log the resolved versions. The oldest runtime job builds with the pinned tools, then checks the exact Node.js 22.12.0 runtime before running integration tests.
 
-A pull request or push to `main` tests the oldest supported Next.js release, the newest patch of each supported minor and the canary. A scheduled run checks the tip of the default branch at run time. It can miss intermediate commits. Scheduled, manual and release runs request all supported stable versions and the canary. A canary failure blocks only the scheduled run. See [Tests](#tests) for the standalone build exception.
+An approved pull request or a push to `main` tests the oldest supported Next.js release, the newest patch of each supported minor and the canary. A scheduled run checks the tip of the default branch at run time. It can miss intermediate commits. Scheduled, manual and release runs request all supported stable versions and the canary. A canary failure blocks only the scheduled run. See [Tests](#tests) for the standalone build exception.
 
 Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux after `npm ci`. They run the workflow scripts with local registry and GitHub responses. The pinned Linux job requires these tests and the source, unit, package and integration checks.
 
@@ -114,7 +116,8 @@ A route that Next.js renders the same way must get the same line on every suppor
 - The entry points, `src/bin.ts`, `src/adapter.ts` and `src/index.ts`, only start things. Logic lives in modules that tests can call.
 - The package has no runtime dependencies. Please keep it that way.
 - Every development dependency is pinned to an exact version. The peer dependency `next` is optional and stays `*`, so that npm installs the package beside any Next.js, a canary included; the command checks the version of Next.js when it runs.
-- Dependabot raises the dependencies and the actions, but not `.node-version` or the npm version. A maintainer raises those. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in `ci.yml`, `action.yml`, `pack.yml`, `release.yml` and `verify.yml` under `.github/workflows` and under [Setup](#setup), and a test fails while they differ.
+- Before a push, check the exact development pins, lockfile changes, action SHAs, Node.js and npm against their release dates and security advisories. Use the latest compatible versions at least seven days old. Apply security fixes immediately and record the advisory for each exception. Check the transitive versions in the lockfile too.
+- Dependabot checks daily and groups routine updates into one open pull request per ecosystem. Security updates are separate and have no cooldown. Maintainers update `.node-version` and npm manually. The npm version is written in `packageManager` and `devEngines` of `package.json`, as `NPM_VERSION` in `ci.yml`, `action.yml`, `pack.yml`, `release.yml` and `verify.yml` under `.github/workflows` and under [Setup](#setup), and a test fails while they differ.
 - `overrides` in `package.json` pins the `minimatch` that Stryker uses, because the version Stryker asks for has a known vulnerability that fails `npm run audit`. A maintainer keeps that pin current, and removes it once Stryker depends on a fixed version itself.
 - Comments explain why, not what.
 - Every message that a user sees says what happened, why it matters and what to do next.
@@ -172,6 +175,7 @@ A recovery must repeat the owner’s draft check before each write. It must crea
 The owner checks these on the host before each release. Local checks cannot establish the host’s permissions.
 
 - On `main` require **Required checks** and **Pull request title**, protect workflow changes and confirm the registered workflows match the reviewed files. Limit write and administration access, check ruleset bypasses, and require full commit SHAs for external actions. Use GitHub-hosted runners for untrusted jobs. Review the `RUNS_ON` variable and any accessible runner groups.
+- Require approval for all outside contributors. Keep `pr-ci` secretless with only maintainers as required reviewers and administrator bypass disabled. Set `PR_CI_REVIEW=required` only in that environment. Check the reviewers separately, since this variable detects a missing environment but cannot prove who can approve. Keep `ci-automatic` free of secrets and approval rules for pushes to `main`, nightly checks, manual runs and release CI.
 - Restrict the `npm` environment to `main` and its sole reviewer to the owner. Allow owner self-review for a solo release. Disable administrator bypass and verify that the publish job waits for approval.
 - For `v*` tags, restrict creation to the authorized release identity and forbid updates and deletion. Check the effective permissions of the workflow token before publishing. Ensure only the owner can administer releases. Stop if the configured rules cannot support this policy.
 - Confirm private vulnerability reporting is enabled and the form in [SECURITY.md](SECURITY.md) works.
