@@ -72,7 +72,7 @@
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
     "knip": "6.50.0",
     "next": "16.4.6",
