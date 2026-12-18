@@ -63,15 +63,54 @@ jobs:
       - name: Confirm the published bytes and latest version
         run: |
           root=https://registry.npmjs.org
+          # npm can accept a publish before validation finishes. The four
+          # endpoints share a wait budget. Never retry the publish itself.
+          waits=24
+          wait_for_registry() {
+            if (( waits == 0 )); then
+              echo "::error::Still waiting for $1. Check npm and the release checklist, then use Re-run failed jobs on this run. Do not publish again."
+              exit 1
+            fi
+            echo "Waiting 10 seconds for $1 ($waits waits left)."
+            waits=$((waits - 1))
+            sleep 10
+          }
+          fetch() {
+            local status
+            while true; do
+              status="$(curl -sS -o "$2" -w '%{http_code}' --max-time 10 "$root/$1")"
+              case "$status" in
+                200) return 0 ;;
+                404) wait_for_registry "$1 (HTTP 404)" ;;
+                *) echo "::error::npm returned HTTP $status for $1. Check the registry before retrying verification."; exit 1 ;;
+              esac
+            done
+          }
           for ref in "${VERSION}" latest; do
-            curl -fsS "${root}/${NAME}/${ref}" |
-              jq -es --arg name "${NAME}" --arg version "${VERSION}" --arg digest "${APPROVED}" \
-                'length == 1 and (.[0] | .name == $name and .version == $version and .dist.integrity == $digest)' > /dev/null
+            while true; do
+              fetch "$NAME/$ref" metadata.json
+              if jq -es --arg name "$NAME" --arg version "$VERSION" --arg digest "$APPROVED" \
+                'length == 1 and (.[0] | .name == $name and .version == $version and .dist.integrity == $digest)' metadata.json > /dev/null; then
+                break
+              fi
+              # Only an older stable latest can lag behind the exact version.
+              if [[ "$ref" = latest ]] && jq -es --arg name "$NAME" --arg version "$VERSION" '
+                def parts: split(".") | map(tonumber);
+                length == 1 and (.[0] | .name == $name and
+                  (.version | test("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}\\z")) and
+                  (.version | parts) < ($version | parts) and
+                  (.dist.integrity | test("^sha512-[A-Za-z0-9+/]{85}[AQgw]==\\z")))' metadata.json > /dev/null; then
+                wait_for_registry "$NAME/latest to point to $VERSION"
+              else
+                echo "::error::Unexpected metadata for $NAME/$ref. Check the version and approved digest before retrying verification."
+                exit 1
+              fi
+            done
           done
-          curl -fsS "${root}/${NAME}/-/${NAME}-${VERSION}.tgz" -o published.tgz
+          fetch "${NAME}/-/${NAME}-${VERSION}.tgz" published.tgz
           digest="sha512-$(openssl dgst -sha512 -binary published.tgz | base64 --wrap=0)"
           test "${digest}" = "${APPROVED}"
-          curl -fsS "${root}/-/npm/v1/attestations/${NAME}@${VERSION}" -o attestations.json
+          fetch "-/npm/v1/attestations/${NAME}@${VERSION}" attestations.json
       - name: Authenticate provenance with the verifier shipped in the pinned npm
         run: |
           test "$(npm --version)" = "${NPM_VERSION}"

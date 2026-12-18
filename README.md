@@ -140,7 +140,7 @@ The Action runs `next-routes-lockfile@0.1.0` by default, independently of any pr
 
 The step fails for a nonzero result and exposes `exit-code`. If your repository requires commit pins, replace each tag with its verified 40-character commit SHA. See [Action inputs, monorepos and archives](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/docs/reports.md#github-action-inputs).
 
-Enable [pull request comments](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/docs/reports.md#pull-request-comments) only for **trusted builds**. They require write access. The package, build and report share the job's permissions.
+Enable [pull request comments](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/docs/reports.md#pull-request-comments) only for **trusted builds**. They require write access. The package, build and report share the job's permissions. See [what the Action reads and shares](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/PRIVACY.md).
 
 ## From code
 
@@ -190,10 +190,10 @@ The CLI checks the recording against the final build ID, route manifests and the
 
 ## Contributing
 
-[Report a bug or request a feature](https://github.com/Arv1nt3/next-routes-lockfile/issues/new/choose). Report vulnerabilities privately using [SECURITY.md](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/SECURITY.md).
+[Get support](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/SUPPORT.md) or [report a bug or request a feature](https://github.com/Arv1nt3/next-routes-lockfile/issues/new/choose). Report vulnerabilities privately using [SECURITY.md](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/SECURITY.md).
 
 Maintained by [Arv1nt3](https://github.com/Arv1nt3). [Contributing](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/CONTRIBUTING.md) covers setup, tests and pull requests. See the [Code of Conduct](https://github.com/Arv1nt3/next-routes-lockfile/blob/main/CODE_OF_CONDUCT.md) and [release notes](https://github.com/Arv1nt3/next-routes-lockfile/releases).
 
 ## License
 
-[MIT](LICENSE)
+The [MIT License](LICENSE) applies to the GitHub Action, CLI and library. It grants you permission to use, modify and distribute the software, subject to the notice requirements in the license.

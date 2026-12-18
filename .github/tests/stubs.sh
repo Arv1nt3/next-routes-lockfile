@@ -16,8 +16,32 @@ npm() {
 }
 curl() {
   [[ "$1" = -sS && "$2" = -o ]] || exit 93
+  if [[ "${PROBE}" = publication ]]; then
+    [[ $# = 8 && "$4" = -w && "$5" = '%{http_code}' && "$6" = --max-time && "$7" = 10 ]] || exit 93
+    local key body root=https://registry.npmjs.org
+    case "$8" in
+      "$root/$NAME/$VERSION") key=version; body="$META" ;;
+      "$root/$NAME/latest") key=latest; body="${LATEST-$META}" ;;
+      "$root/$NAME/-/$NAME-$VERSION.tgz") key=archive; body="${BYTES-abc}" ;;
+      "$root/-/npm/v1/attestations/$NAME@$VERSION") key=proof; body='{"attestations":[]}' ;;
+      *) exit 93 ;;
+    esac
+    if [[ "$DELAY" = "$key" ]] && ! grep -Fxq "$key" lookups; then
+      echo "$key" >> lookups
+      if [[ -z "$STALE" ]]; then echo 404; return; fi
+      body="$STALE"
+    fi
+    printf '%s' "$body" > "$3"
+    echo "${STATUS:-200}"
+    return "${CURL_STATUS:-0}"
+  fi
   printf '%s' "${META}" > "$3"
   echo "${STATUS}"
+}
+sleep() {
+  [[ "$PROBE" = publication && "$*" = 10 ]] || exit 97
+  echo wait >> lookups
+  [[ $(grep -cx wait lookups) -le 24 ]] || exit 97
 }
 gh() {
   case "$2" in
@@ -45,7 +69,7 @@ gh() {
     *) exit 96 ;;
   esac
 }
-readonly -f gh npm curl
+readonly -f gh npm curl sleep
 
 if [[ -n "${NODE_RUNTIME}" ]]; then
   node() {

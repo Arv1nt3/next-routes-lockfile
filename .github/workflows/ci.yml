@@ -181,6 +181,7 @@ jobs:
           files="$(bash .github/tests/mutation-files.sh)"
           IFS=, read -ra targets <<< "$files"
           log="${RUNNER_TEMP}/mutation-${SHARD}.log"
+          source .github/tests/mutation-summary.sh
           npm run test:mutation -- --mutate "$files" 2>&1 | tee "$log"
           # A pattern Stryker did not match would otherwise only produce a warning.
           grep -Fq " Instrumented ${#targets[@]} source file(s) with " "$log" || {

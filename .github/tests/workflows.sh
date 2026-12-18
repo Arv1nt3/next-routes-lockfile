@@ -120,6 +120,7 @@ const scripts = {
   ci: required.steps.at(-1),
   complete: complete.steps.at(-1),
   registry: guard.steps.find(step => step.id === "registry"),
+  bytes: verify.steps.at(-2),
   file: publish.steps.find(step => step.id === "file"),
   publish: publish.steps.at(-1),
   release: release.steps.at(-1),
@@ -163,16 +164,26 @@ npm() {
   [[ "$#" = 5 && "$1" = run && "$2" = test:mutation && "$3" = -- && "$4" = --mutate && -n "$5" ]] || exit 98
   IFS=, read -ra targets <<< "$5"
   printf '%s\n' "$5" >> "${RUNNER_TEMP}/parts"
+  if [[ -n "${GITHUB_STEP_SUMMARY}" ]]; then echo "Vitest Test Report" >> "$GITHUB_STEP_SUMMARY"; fi
   echo "INFO Instrumenter Instrumented $((${#targets[@]} - MISSING)) source file(s) with 10 mutant(s)"
+  if [[ "${RESULT:-0}" = 0 ]]; then
+    printf 'All files | \033[32m100.00\033[39m | 100.00 | 9 | 1 | 0 | 0 | 0 |\n'
+  fi
   return "${RESULT:-0}"
 }
 STUB
 shard_run() {
+  : > "${sandbox}/summary"
   env -i "PATH=${sandbox}/bin" "BASH_ENV=${sandbox}/record.sh" "RUNNER_TEMP=${sandbox}" "MISSING=${4:-0}" \
+    "GITHUB_STEP_SUMMARY=${sandbox}/summary" \
     "SHARD=$1" "TOTAL=$2" "RESULT=${3:-0}" bash --noprofile --norc -eo pipefail "${sandbox}/shard.sh"
 }
 for part in {1..6}; do
   shard_run "${part}" 6 > /dev/null
+  if grep -Eq 'Vitest Test Report|Failed' "${sandbox}/summary"; then echo 'Unexpected failure report'; exit 1; fi
+  test "$(grep -c '^### Mutation tests' "${sandbox}/summary")" = 1
+  grep -Fq "shard ${part} of 6" "${sandbox}/summary"
+  grep -Fq '| 100.00% | 9 | 1 | 0 | 0 | 0 |' "${sandbox}/summary"
 done
 for bad in 0 7 1.5 invalid; do
   if shard_run "${bad}" 6 > /dev/null 2>&1; then exit 1; fi
@@ -196,7 +207,10 @@ NODE
 status=0
 shard_run 1 6 19 > /dev/null || status=$?
 test "${status}" = 19
+grep -Fq 'Failed' "${sandbox}/summary"
+grep -Fq 'Stryker totals unavailable' "${sandbox}/summary"
 if shard_run 1 6 0 1 > /dev/null; then exit 1; fi
+grep -Fq 'Failed' "${sandbox}/summary"
 
 # A case checks the observed exit and the exact write sequence, even after
 # refusal. A missing command or failed test fixture is never an expected exit.

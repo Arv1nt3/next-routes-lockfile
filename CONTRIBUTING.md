@@ -26,6 +26,8 @@ Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .githu
 
 Six Linux jobs run mutation testing in parallel. Each mutates a different set of source files. Stryker selects related tests for that set. The pinned Linux job runs the complete unit suite separately. The jobs use the same Stryker rules and 100% threshold as the local run. The offline checks compare all six sets with the source tree and require each file exactly once. Each job also checks how many files Stryker instrumented. A failed shard blocks CI.
 
+Each shard reports Stryker totals once in the job summary. Individual Vitest failures are expected when a test detects a mutation. If a shard fails, check its step log for the cause.
+
 Locally, `npm run check` still runs mutation testing in one pass. To run the mutation command from a single job on Linux, run these commands from the repository root after `npm ci`. Replace `1` with the shard number in the job name.
 
 ```bash
@@ -136,7 +138,7 @@ GitHub [releases](https://github.com/Arv1nt3/next-routes-lockfile/releases) are 
 
 ### Before dispatch
 
-1. Prepare the stable version in a pull request. For the first public release, keep the existing `0.1.0` and confirm `private: true` has been removed. For a new version, run `npm version <version> --no-git-tag-version` and update `src/cli/version.ts`, `action.yml` and every versioned example in the README, including the installation commands and Action workflow. Check that the release package is public and the version is new.
+1. Prepare the stable version in a pull request. Run `npm version <version> --no-git-tag-version` and update `src/cli/version.ts`, `action.yml` and every versioned example in the README, including the installation commands and Action workflow. Check that the release package is public and the version is new.
 2. After merge, check every [required setting](#settings-the-repository-relies-on). Review the exact release workflow and the local workflows it calls on `main`. Check out the full reviewed SHA on Linux using the pinned tools and a clean tree with the committed executable bits.
 3. Run `npm ci` and `npm run check`. Run `npm pack --json --pack-destination "$destination"` using an empty folder outside the checkout. Verify the archive contents, package identity, version, runtime and type imports, installed CLI and local Action using that same archive. Record its `integrity` field. Independently compare the base64 digest from `openssl dgst -sha512 -binary "$archive" | base64 --wrap=0` with the text after `sha512-`.
 4. Check for drafts as described below. Save the reviewed SHA, archive, integrity, approval and checks outside the job logs. Request **Release** from the Actions tab on `main` with the full SHA as `commit` and the entire `sha512-…` value as `integrity`. Save the run ID. If the branch changed before dispatch, review the new commit separately.
@@ -159,11 +161,20 @@ gh api 'repos/Arv1nt3/next-routes-lockfile/releases?per_page=100' --paginate --s
 
 The publishing job downloads by artifact ID and checks the package and bytes again. It has no checkout and uses short-lived OIDC credentials. A separate read-only job verifies the public version, latest version, downloaded bytes and signed provenance. It checks the package subject and digest against the signed statement. The signing certificate must confirm the GitHub issuer, workflow, owner and repository IDs, public repository, hosted runner, dispatch event, `npm` environment, reviewed commit and the same valid attempt of this run. Recheck the signer policy against authenticated npm attestations when updating npm. Only then can the job with repository write access create a tag and a public, stable, latest GitHub release.
 
+### GitHub Marketplace
+
+Listing the Action is optional. The release workflow publishes the versioned Action tag and GitHub release. Users can reference that tag immediately.
+
+For a Marketplace listing, the owner reviews the [publishing requirements](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace), [developer agreement](https://docs.github.com/en/site-policy/github-terms/github-marketplace-developer-agreement), [license](LICENSE), [privacy notice](PRIVACY.md) and [support information](SUPPORT.md).
+
+After the release succeeds, open the existing release for editing. If GitHub offers the Marketplace option, select it, review the categories and confirm the update. Verify the version on the listing. Keep the existing tag and assets intact. Do not dispatch another release or republish to npm for this step.
+
 ### If a run stops
 
 Repeat the owner’s draft check. Check the public npm version, both latest values, the tag and the GitHub release independently. A failed lookup or incomplete response establishes no absence. Keep the original run ID and approval record.
 
-- **No npm version, no tag and no release.** After correcting a transient failure, the owner can rerun the failed jobs. Review and approve any new request separately.
+- **npm accepted the upload or shows Validating.** A temporary 404 can occur while npm reviews the upload. Verification waits up to 24 times for 10 seconds across all registry reads if a resource returns 404 or `latest` still names an older stable version. If verification stops, wait for the version, `latest`, archive and provenance to become available. Use **Re-run failed jobs** on the original run. Do not start a new release or publish again.
+- **No upload, no npm version, no tag and no release.** After correcting a transient failure, the owner can rerun the failed jobs. Review and approve any new request separately.
 - **Tag or release without a published version.** Stop. Identify its creator and target. Do not construct a release for unpublished content or publish under a disputed tag. Select a fresh version in a pull request if ownership or identity remains uncertain.
 - **A published version with incomplete GitHub state.** Rerun only the failed jobs of the original approved run. Check the original artifact is available when needed. A matching npm digest alone cannot identify its publisher. Wait for registry propagation if necessary, then retry verification. Never repeat a publication by hand.
 - **Conflicting or missing evidence.** Stop on a different commit, run, archive, signature, tag target, or missing approval record. Investigate the discrepancy before preparing another version. Do not delete, move or force-push a release tag, or turn off protections for other releases.
@@ -180,9 +191,10 @@ The owner checks these on the host before each release. Local checks cannot esta
 - Reserve write access for trusted maintainers who can approve `pr-ci`. Other contributors should use forks. Require GitHub approval for all outside contributors and inspect workflow changes before approving a run. [GitHub loads the workflow from the PR merge commit](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target), so a change can remove the environment check before branch protection applies.
 - Keep `pr-ci` secretless with only maintainers as required reviewers and administrator bypass disabled. Set `PR_CI_REVIEW=required` only in that environment. Check the reviewers separately, since this variable detects a missing environment but cannot prove who can approve. Keep `ci-automatic` free of secrets and approval rules for pushes to `main`, nightly checks, manual runs and release CI.
 - Restrict the `npm` environment to `main` and its sole reviewer to the owner. Allow owner self-review for a solo release. Disable administrator bypass and verify that the publish job waits for approval.
-- For `v*` tags, restrict creation to the authorized release identity and forbid updates and deletion. Check the effective permissions of the workflow token before publishing. Ensure only the owner can administer releases. Stop if the configured rules cannot support this policy.
+- Block updates and deletion of `v*` tags without exceptions. While the owner is the only maintainer with write access, GitHub still permits manual tag creation. Leave creation to the Release workflow after it verifies the npm publication. Check write access for collaborators, apps, deploy keys and workflow tokens before publishing. Only the owner may administer releases.
+- Before granting another maintainer write access, restrict `v*` creation to a dedicated release identity and verify that the Release workflow can use it. Keep the rules against updates and deletion separate so the release identity cannot bypass them.
 - Confirm private vulnerability reporting is enabled and the form in [SECURITY.md](SECURITY.md) works.
-- On npm, confirm ownership of `next-routes-lockfile` and the existing placeholder `0.0.0`. Confirm a trusted publisher for `Arv1nt3/next-routes-lockfile`, `release.yml` and environment `npm`. Allow direct `npm publish` because staged publishing alone cannot complete this workflow. Set up a new publisher within two days of first use so it has not expired. Keep long-lived publishing tokens out of the repository.
+- On npm, confirm ownership of `next-routes-lockfile` and check that `latest` matches the last stable release. Confirm a trusted publisher for `Arv1nt3/next-routes-lockfile`, `release.yml` and environment `npm`. Allow direct `npm publish` because staged publishing alone cannot complete this workflow. Set up a new publisher within two days of first use so it has not expired. Keep long-lived publishing tokens out of the repository.
 
 ## Reporting a bug
 
