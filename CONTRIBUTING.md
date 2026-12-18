@@ -20,7 +20,7 @@ A pull request or push to `main` tests the oldest supported Next.js release, the
 
 Run the offline workflow tests with `bash --noprofile --norc -eo pipefail .github/tests/workflows.sh` on Linux after `npm ci`. They run the workflow scripts with local registry and GitHub responses. The pinned Linux job requires these tests and the source, unit, package and integration checks.
 
-Six Linux jobs run mutation testing in parallel. Each runs the full test discovery and mutates a different set of source files. The jobs use the same Stryker rules and 100% threshold as the local run. The offline checks compare all six sets with the source tree and require each file exactly once. Each job also checks how many files Stryker instrumented. A failed shard blocks CI.
+Six Linux jobs run mutation testing in parallel. Each mutates a different set of source files. Stryker selects related tests for that set. The pinned Linux job runs the complete unit suite separately. The jobs use the same Stryker rules and 100% threshold as the local run. The offline checks compare all six sets with the source tree and require each file exactly once. Each job also checks how many files Stryker instrumented. A failed shard blocks CI.
 
 Locally, `npm run check` still runs mutation testing in one pass. To run the mutation command from a single job on Linux, run these commands from the repository root after `npm ci`. Replace `1` with the shard number in the job name.
 
@@ -131,7 +131,7 @@ GitHub [releases](https://github.com/Arv1nt3/next-routes-lockfile/releases) are 
 
 ### Before dispatch
 
-1. Prepare the stable version in a pull request. For the first public release, keep the existing `0.1.0` and confirm `private: true` has been removed. For a new version, run `npm version <version> --no-git-tag-version` and update `src/cli/version.ts`, `action.yml` and every versioned example in the README, including both workflows. Check that the release package is public and the version is new.
+1. Prepare the stable version in a pull request. For the first public release, keep the existing `0.1.0` and confirm `private: true` has been removed. For a new version, run `npm version <version> --no-git-tag-version` and update `src/cli/version.ts`, `action.yml` and every versioned example in the README, including the installation commands and Action workflow. Check that the release package is public and the version is new.
 2. After merge, check every [required setting](#settings-the-repository-relies-on). Review the exact release workflow and the local workflows it calls on `main`. Check out the full reviewed SHA on Linux using the pinned tools and a clean tree with the committed executable bits.
 3. Run `npm ci` and `npm run check`. Run `npm pack --json --pack-destination "$destination"` using an empty folder outside the checkout. Verify the archive contents, package identity, version, runtime and type imports, installed CLI and local Action using that same archive. Record its `integrity` field. Independently compare the base64 digest from `openssl dgst -sha512 -binary "$archive" | base64 --wrap=0` with the text after `sha512-`.
 4. Check for drafts as described below. Save the reviewed SHA, archive, integrity, approval and checks outside the job logs. Request **Release** from the Actions tab on `main` with the full SHA as `commit` and the entire `sha512-…` value as `integrity`. Save the run ID. If the branch changed before dispatch, review the new commit separately.

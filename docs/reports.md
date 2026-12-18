@@ -40,6 +40,60 @@ A parsed run of `check` or `update` prints a result even when a build cannot sta
 
 Help and version requests print plain text and exit with 0, even with `--json`. A usage error such as an unknown option leaves stdout empty, writes to stderr and exits with 2.
 
+## Read-only workflow
+
+Install the CLI alongside the app. This job uses the CLI version pinned in your npm lockfile. If the job normally omits dev dependencies, use `npm ci --include=dev` to install the CLI.
+
+```yaml
+# .github/workflows/routes.yml
+name: Routes
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx next-routes-lockfile check
+```
+
+If `devEngines` requires a specific npm version, set `package-manager-cache: false` under `actions/setup-node` and install the required npm before `npm ci`.
+
+## GitHub Action inputs
+
+The [Action workflow](../README.md#github-action) installs the CLI separately. Its defaults work with the app checked out at the workspace root.
+
+| Input           | Meaning                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`           | App folder relative to the workspace. Defaults to the workspace.                                                                                        |
+| `build-command` | Shell command run from the workspace, including when `dir` is set. Defaults to a Next.js build of the app.                                              |
+| `comment`       | Set to `true` to comment. Defaults to `false`. Any other value fails the step.                                                                          |
+| `token`         | Token for comments. Defaults to the job token.                                                                                                          |
+| `package`       | An exact stable version prefixed with `next-routes-lockfile@` or a verified local archive such as `./dist/package.tgz`. URLs and UNC paths are refused. |
+
+The Action forwards the command's `0`, `1` or `2` as its `exit-code` output. It reports `2` for invalid inputs, failed installation or version checks and unexpected exit codes. A nonzero result fails the step. Use `if: always()` on the next step to inspect the output after failure.
+
+For an npm workspace named `web`, add these inputs to the Action step.
+
+```yaml
+with:
+  dir: apps/web
+  build-command: npm run build --workspace web
+```
+
+If checkout uses `path: source`, set `dir: source/apps/web` and use `cd source && npm run build --workspace web`. Run the dependency installation in the checked-out project as well. For an archive in that checkout, set `package: ./source/dist/package.tgz`. The leading `./` is required for a relative archive in a subfolder.
+
 ## GitHub annotations and job summaries
 
 In GitHub Actions, `check` annotates the lockfile when `GITHUB_ACTIONS=true`. Up to nine individual differences and a count of the rest fit in ten annotations. With ten or fewer differences, each gets an annotation. If `GITHUB_STEP_SUMMARY` is set, the CLI appends a report to the job summary. For a lockfile and working directory inside the job workspace, the collapsed prompt includes the working directory when it differs from the checkout root. Summaries and annotations need no comment token.
@@ -56,7 +110,7 @@ Use separate steps for concurrent checks. Two writers can both observe the same 
 
 ## Pull request comments
 
-Use a job with `contents: read`, `pull-requests: write` and one concurrency group per pull request. See the [complete workflow example](../README.md#github-action). Without the Action, you can use the dedicated environment variable in a trusted job.
+Only enable comments when you trust the entire build. In the [Action workflow](../README.md#github-action), keep `contents: read`, add `pull-requests: write` under the job's `permissions` and set `comment: true` under `with` on the Action step. Keep one concurrency group per pull request. Without the Action, use the dedicated environment variable in a trusted job.
 
 ```yaml
 - run: npx next-routes-lockfile check --comment

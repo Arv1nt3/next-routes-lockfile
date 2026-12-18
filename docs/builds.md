@@ -29,6 +29,8 @@ npx next-routes-lockfile check -- npm run build
 npx next-routes-lockfile check --dir apps/web -- npm run build --workspace web
 ```
 
+The second example runs from the workspace root. It assumes the app in `apps/web` is an npm workspace named `web`.
+
 Specify the app directory directly. Like Next.js, the CLI resolves `..` before following directory symlinks.
 
 Keep CLI options before the build command. Everything after `--` belongs to the build. Without the separator, the CLI starts the build command at the first positional word after `check` or `update`.
@@ -75,6 +77,8 @@ Before using the result, the CLI checks the final `BUILD_ID`, a digest of six ma
 Missing or changed evidence stops the update. A later unrecorded build in a different directory or one that reproduces all the same evidence can escape detection. Prefer one complete build of the app per invocation.
 
 ## Adapter delegation
+
+Keep the CLI in `devDependencies` when only the build needs it. A static import in `next.config` must resolve whenever that config loads, even if the wrapper returns the original input. If you run `next start` after omitting dev dependencies and your config imports the wrapper, follow the [production installation instructions](../README.md#apps-that-already-use-an-adapter).
 
 Export the wrapped config after applying plugins that choose your adapter. You can wrap an object, a factory (sync or async), a promise, or a config using the legacy `experimental.adapterPath`. In ordinary builds the wrapper returns the original input.
 
